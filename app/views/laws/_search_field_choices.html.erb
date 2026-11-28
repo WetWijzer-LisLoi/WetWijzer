@@ -1,0 +1,13 @@
+<fieldset class="mt-4">
+  <legend class="<%= filters_heading_classes %>"><%= t(:search_scope_title) %></legend>
+  <div class="grid gap-1">
+    <%= hidden_field_tag "#{prefix}_fields_present", "1", id: nil %>
+    <% fields.each do |field| %>
+      <% id = "#{prefix}_field_#{field}" %>
+      <div class="flex items-center gap-2">
+        <%= check_box_tag "#{prefix}_fields[]", field, selected_fields.include?(field), id: id, class: form_checkbox_classes %>
+        <%= label_tag id, t(field == 'title' ? :search_in_title : "search_fields.#{field}"), class: form_inline_label_classes %>
+      </div>
+    <% end %>
+  </div>
+</fieldset>

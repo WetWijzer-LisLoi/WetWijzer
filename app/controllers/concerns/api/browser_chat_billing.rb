@@ -268,6 +268,24 @@ module Api
         end
       end
 
+      # Settlement change of 1.1.122 (owner "do it" 2026-11-28; Sol 07:54:30Z, 07:55:01Z): every request this question
+      # wrote to the selected generation model was explicitly rejected, and nothing is delivered on this path (a fence,
+      # an error result, an exception before delivery). The receipt is final here: the query thread has returned or
+      # was ended, and the receipt cancelled, before any of those paths settles.
+      if receipt&.generation_rejected_throughout?
+        case waive_rejected_generation_charge!(reservation, analytic: analytic)
+        when :refunded, :pending
+          return browser_chat_settlement_credits_info(reservation, analytic: analytic, user: user)
+        when :noted
+          Rails.logger.error("Browser chatbot rejected-generation refund kept as a note: reservation #{reservation.id} left reserved")
+          return browser_chat_settlement_credits_info(reservation, analytic: analytic, user: user, pending: true)
+        when :unrecorded
+          Rails.logger.error("Browser chatbot rejected-generation refund NOT RECORDED: reservation #{reservation.id} left reserved; " \
+                             'repair by hand')
+          return browser_chat_settlement_credits_info(reservation, analytic: analytic, user: user, unknown: true)
+        end
+      end
+
       if browser_chat_work_dispatched?(reservation, receipt)
         begin
           reservation.retain_work!
@@ -315,14 +333,38 @@ module Api
       :refunded
     end
 
+    # The rejected-generation waiver, in the order of the blocked one (Sol 07:54:30Z): the note before any accounts
+    # write, the mark, then the refund, each tried BLOCKED_GENERATION_ATTEMPTS times. The same outcomes as
+    # waive_blocked_generation_charge!; :not_eligible for a row with a delivery (a delivery begun first wins), a final
+    # row and a row without recorded work, which then take the ordinary path.
+    def waive_rejected_generation_charge!(reservation, analytic:)
+      return :not_eligible unless reservation&.browser_work_tracked?
+
+      noted = reservation.note_rejected_generation!
+      marked = with_blocked_generation_retries(step: 'rejected-generation') { reservation.mark_rejected_generation! }
+      return noted ? :noted : :unrecorded if marked.nil?
+
+      refunded = marked && with_blocked_generation_retries(step: 'rejected-generation') do
+        reservation.refund!(reason: BillingReservation::REJECTED_GENERATION_REASON)
+      end
+      return :pending if refunded.nil?
+
+      reservation.clear_rejected_generation_note!
+      return :not_eligible unless refunded && reservation.refunded?
+
+      mark_analytic_refunded!(analytic)
+      Rails.logger.info('Browser chatbot charge waived: the provider rejected every request to the selected generation model')
+      :refunded
+    end
+
     # The step's value, or nil when every attempt raised.
-    def with_blocked_generation_retries
+    def with_blocked_generation_retries(step: 'blocked-generation')
       attempts = 0
       begin
         attempts += 1
         yield
       rescue StandardError => e
-        Rails.logger.error("Browser chatbot blocked-generation step failed (attempt #{attempts}): #{e.class}")
+        Rails.logger.error("Browser chatbot #{step} step failed (attempt #{attempts}): #{e.class}")
         retry if attempts < BLOCKED_GENERATION_ATTEMPTS
         nil
       end
@@ -336,7 +378,7 @@ module Api
     def browser_chat_settlement_credits_info(reservation, analytic:, user:, pending: false, unknown: false)
       if unknown
         credit_balance_info(user, deducted: nil)
-      elsif pending || reservation.blocked_generation_pending?
+      elsif pending || reservation.blocked_generation_pending? || reservation.rejected_generation_pending?
         credit_balance_info(user, deducted: nil, refund_pending: true)
       elsif reservation.settled? || (reservation.reserved? && reservation.work_dispatched?)
         project_browser_chat_analytic!(reservation, analytic) if reservation.settled?

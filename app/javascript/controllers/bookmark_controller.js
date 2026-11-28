@@ -21,12 +21,15 @@ import { Controller } from "@hotwired/stimulus"
 import { showToast } from '../utils/toast'
 import { uiText } from '../utils/ui_translations'
 import { prefs } from '../services/preferences_store'
+import { bookmarkedState } from '../utils/bookmark_state_batch'
 
 export default class extends Controller {
   static targets = ["icon", "count", "list", "emptyMessage", "exportBtn", "importInput"]
   static values = {
     numac: String,
-    title: String
+    title: String,
+    // The item's own page (a result row is not on it); the current page when absent.
+    url: String
   }
 
   connect() {
@@ -91,7 +94,7 @@ export default class extends Controller {
           body: JSON.stringify({
             numac: numac,
             title: this.titleValue || '',
-            url: window.location.href
+            url: this.urlValue ? new URL(this.urlValue, window.location.origin).href : window.location.href
           })
         })
         if (response.ok) {
@@ -108,22 +111,15 @@ export default class extends Controller {
     this.dispatchUpdate()
   }
 
+  // Every button of the page is asked about in one request (utils/bookmark_state_batch.js); a check that could not
+  // be read leaves the button as it is.
   async checkBookmarkState() {
     if (!this.numacValue) return
-    
-    try {
-      const response = await fetch(`/api/bookmarks/check?numac=${encodeURIComponent(this.numacValue)}`, {
-        credentials: 'same-origin',
-        headers: { 'Accept': 'application/json' }
-      })
-      if (response.ok) {
-        const data = await response.json()
-        this._bookmarked = data.bookmarked === true
-        this.updateUI()
-      }
-    } catch (e) {
-      // Silently fail - user might not be logged in
-    }
+
+    const saved = await bookmarkedState(this.numacValue)
+    if (saved === null) return
+    this._bookmarked = saved
+    this.updateUI()
   }
 
   // Private methods

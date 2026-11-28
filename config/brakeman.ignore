@@ -183,22 +183,22 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "19593525e594092fb9012e2363aef36a4246fe3d1a960d8f03008ddb22b7c1b5",
+      "fingerprint": "02a8d85a582813a8917679312abe7b1b3cd1731066b18b3a6f8e6be05946e288",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/services/jurisprudence_search_service.rb",
-      "line": 55,
+      "line": 78,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.execute(\"SELECT id, case_number, court, decision_date, summary\\nFROM cases #{(\"WHERE #{conditions.join(\" AND \")}\" or \"\")}\\nORDER BY #{(\"decision_date ASC\" or \"decision_date DESC\")}\\nLIMIT #{per_page.to_i.clamp(1, 200)} OFFSET #{(([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 200))}\\n\", bind_params)",
+      "code": "connection.execute(\"SELECT id, case_number, court, decision_date, summary, language_id\\nFROM cases #{\"WHERE #{((conditions << Search::OpinionClassification.sql(\"cases.case_number\")) or (conditions << \"NOT (#{Search::OpinionClassification.sql(\"cases.case_number\")})\")).join(\" AND \")}\"}\\nORDER BY #{(\"decision_date ASC\" or \"decision_date DESC\")}, id ASC\\nLIMIT #{per_page.to_i.clamp(1, 500)} OFFSET #{(([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 500))}\\n\", bind_params)",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "JurisprudenceSearchService",
         "method": "self.search"
       },
-      "user_input": "conditions.join(\" AND \")",
+      "user_input": "((conditions << Search::OpinionClassification.sql(\"cases.case_number\")) or (conditions << \"NOT (#{Search::OpinionClassification.sql(\"cases.case_number\")})\")).join(\" AND \")",
       "confidence": "Medium",
-      "note": "False positive. The interpolated string is conditions.join(' AND ') inside JurisprudenceSearchService.search. Every element of conditions is a compile-time literal SQL fragment containing ? placeholders (build_conditions, lines 91-130); all user-derived values (query tokens, court, year, subject) go into bind_params and are passed as bound parameters to db.execute. The single fragment without a placeholder, language_condition, returns one of two hardcoded strings selected by comparing the locale symbol to :fr, so no request data can reach the SQL text. ORDER BY comes from a case statement yielding only 'decision_date ASC'/'decision_date DESC', and LIMIT/OFFSET are .to_i-clamped integers. If a future edit ever interpolates a user value directly into a conditions element instead of appending to bind_params, this ignore entry no longer applies and must be removed. [FBL-022 triage, verified against code 2026-08-17. Owner: Fable hardening branch. Review: 2027-02.]"
+      "note": "False positive, re-verified against the code on 2026-11-28 after Sol's search commits (cd1290cbb, 4ee4fb44f) rewrote the query; it replaces entry 19593525e594 of the same method. The interpolated where_clause is conditions.join(' AND '). Every element comes from build_conditions and its helpers as a literal SQL fragment with ? placeholders, and every request value goes into bind_params, bound by db.execute: term_conditions binds the FTS expression to MATCH ? (its field names are SEARCH_FIELDS & fields, a whitelist) or uses Search::QueryTerms.like_condition, which raises unless every column name is a plain identifier and binds the escaped LIKE values; Search::JurisprudenceFilters.court and .subject return literal clauses or column LIKE ? with escaped, bound names; the year and the ISO dates are bound; language_condition returns one of three literal strings. The only fragment the source adds is Search::OpinionClassification.sql('cases.case_number'), built from that literal column name and fixed GLOB patterns. ORDER BY is 'decision_date ASC' or 'decision_date DESC' from a case statement, and LIMIT and OFFSET are clamped integers. If an edit ever interpolates a request value into a conditions element instead of binding it, this entry no longer applies and must be removed."
     },
     {
       "warning_type": "SQL Injection",
@@ -303,22 +303,22 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "668e195ecb77bf6f725d37d06df6256af5a82556bc4960eb43761373aa66a831",
+      "fingerprint": "fcab1e246caaf28f2dcedc70737d4aa05ddd4da9d76d1ee56ea6a8fbb2cc6058",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/services/parliamentary_search_service.rb",
-      "line": 73,
+      "line": 114,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.execute(\"WITH page_ids AS MATERIALIZED (\\n  SELECT id FROM #{documents_source(connection, conditions)} #{(\"WHERE #{conditions.join(\" AND \")}\" or \"\")}\\n  ORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n  LIMIT #{per_page.to_i.clamp(1, 200)} OFFSET #{(([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 200))}\\n)\\nSELECT id, title, parliament, dossier_number, document_date, document_number, substr(content, 1, 120)\\nFROM documents WHERE id IN (SELECT id FROM page_ids)\\nORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n\", bind_params)",
+      "code": "connection.execute(\"WITH page_ids AS MATERIALIZED (\\n  SELECT id FROM #{documents_source(connection, conditions)} #{(\"WHERE #{conditions.join(\" AND \")}\" or \"\")}\\n  ORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n  LIMIT #{per_page.to_i.clamp(1, 500)} OFFSET #{(([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 500))}\\n)\\nSELECT id, title, parliament, dossier_number, document_date, document_number, substr(content, 1, 120)\\nFROM documents WHERE id IN (SELECT id FROM page_ids)\\nORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n\", bind_params)",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "ParliamentarySearchService",
         "method": "self.search"
       },
-      "user_input": "conditions.join(\" AND \")",
+      "user_input": "documents_source(connection, conditions)",
       "confidence": "Medium",
-      "note": "False positive. The interpolated string is conditions.join(' AND ') inside ParliamentarySearchService.search. Every element of conditions is a compile-time literal SQL fragment containing ? placeholders (build_conditions, lines 95-138); all user-derived values (query tokens, parliament, year, doc_type, lang) go into bind_params and are passed as bound parameters to db.execute. Unlike the jurisprudence service there is not even a branch-selected constant fragment: every condition uses a ? bind, including the year filter (strftime('%Y', document_date) = ? with year.to_s bound). ORDER BY comes from a case statement yielding only 'document_date ASC'/'document_date DESC', and LIMIT/OFFSET are .to_i-clamped integers. If a future edit ever interpolates a user value directly into a conditions element instead of appending to bind_params, this ignore entry no longer applies and must be removed. [FBL-022 triage, verified against code 2026-08-17. Owner: Fable hardening branch. Review: 2027-02.] Since 1.1.13 the same is true of what is added around it: documents_source returns 'documents' or that name with a fixed index name, the order is built from ASC or DESC, and limit and offset are integers."
+      "note": "False positive, re-verified against the code on 2026-11-28 after Sol's search commits (cd1290cbb, 4ee4fb44f) rewrote the query; it replaces entry 668e195ecb77 of the same method. The interpolated where_clause is conditions.join(' AND '). build_conditions adds only literal fragments with ? placeholders and binds every request value: the FTS expression to MATCH ? (field names from the SEARCH_FIELDS whitelist), the linked document ids and the stored document types as JSON to json_each(?), and the parliament, year, ISO dates and language; the LIKE fallback is Search::QueryTerms.like_condition, which raises unless every column name is a plain identifier and binds the escaped values. documents_source returns 'documents' or that name with INDEXED BY and the constant DATE_LANGUAGE_INDEX; the order is 'document_date' and 'id' with ASC or DESC from a fixed ternary; LIMIT and OFFSET are clamped integers. If an edit ever interpolates a request value into a conditions element instead of binding it, this entry no longer applies and must be removed."
     },
     {
       "warning_type": "Cross-Site Scripting",
@@ -419,6 +419,6 @@
       "note": "The parameter never reaches the output. params[:numac] only selects the legislation row (served_legislation.find_by! raises otherwise); fisconet_page_code(@law, @fisconet_info) returns that row's stored base code or document type ('WIB 92', 'KB/WIB 92', 'BTW'), and TaxCrossLinking#linkify_tax_article_refs only compares it with the code a reference names (tax_other_act_reference: named_code != code) to keep another code's article as text. The output is the sanitized row HTML plus in-page anchors built from the page's own article numbers, as before the code: argument. [1.1.84, #663 follow-up, verified against code 2026-11-21. Review: 2027-02.]"
     }
   ],
-  "updated": "2026-11-21",
+  "updated": "2026-11-28",
   "brakeman_version": "8.0.5"
 }

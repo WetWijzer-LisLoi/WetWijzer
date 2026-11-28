@@ -2042,7 +2042,7 @@ class ChatbotController extends Controller {
               // explanation in `answer`. Do not replace it with the internal
               // machine code (`timeout`) in the UI.
               this._recordTurnProvenance?.(requestState, data.answer_provenance)
-              this._showTurnError(requestState, terminalErrorMessage(data))
+              this._showTurnError(requestState, terminalErrorMessage(data, this.languageValue))
             } else {
               if (requestState.conversationContextEpoch !== undefined &&
                   requestState.conversationContextEpoch !== (this._conversationContextEpoch || 0)) {

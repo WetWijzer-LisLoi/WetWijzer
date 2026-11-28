@@ -186,7 +186,7 @@ class FisconetSearchService
                 end
     return [] if languages.empty?
 
-    search_title = params[:search_in_title] != '0'
+    search_title = params[:scope_present].present? ? params[:search_in_title] == '1' : params[:search_in_title] != '0'
     search_text = params[:search_in_text] == '1'
     return [] unless search_title || search_text
 

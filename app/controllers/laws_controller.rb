@@ -16,7 +16,7 @@ require 'json'
 # @see ApplicationController
 # @see Legislation
 class LawsController < ApplicationController
-  RSS_SOURCES = %w[legislation jurisprudence parliamentary].freeze
+  RSS_SOURCES = %w[legislation jurisprudence opinions parliamentary].freeze
 
   include LawsFiltering
   include LawsExportActions
@@ -51,8 +51,14 @@ class LawsController < ApplicationController
   # nginx answered 504 (open-items.md #36). The unary + keeps idx_lang out and
   # also drops the column's integer affinity, so bind an Integer: the string
   # '1' matches nothing.
-  RSS_JURISPRUDENCE_SQL = 'SELECT id, case_number, court, decision_date FROM cases ' \
-                          'WHERE +language_id = ? ORDER BY decision_date DESC, id DESC LIMIT ?'
+  def self.rss_cases_sql(source)
+    # The same applies to the opinion key: two prefix-index scans followed by
+    # a sort would read every candidate before returning the newest ten.
+    opinion = Search::OpinionClassification.sql('+cases.case_number')
+    predicate = source == :opinions ? opinion : "NOT (#{opinion})"
+    "SELECT id, case_number, court, decision_date FROM cases WHERE +language_id = ? AND #{predicate} " \
+      'ORDER BY decision_date DESC, id DESC LIMIT ?'
+  end
 
   # Persistent class-level SQLite connections for related sources.
   # Opening multi-GB databases on every request has ~500ms overhead.
@@ -952,21 +958,21 @@ class LawsController < ApplicationController
   # @param lang_id [Integer] 1=NL, 2=FR
   # @param limit [Integer] Max items
   # @return [Array<Hash>] Recent court cases
-  def load_rss_jurisprudence(lang_id, limit)
+  def load_rss_jurisprudence(lang_id, limit, source: :jurisprudence)
     db_path = ENV.fetch('JURISPRUDENCE_SOURCE_DB') { Rails.root.join('storage', 'jurisprudence.db').to_s }
     return [] unless File.exist?(db_path)
 
     db = self.class.jurisprudence_db(db_path)
     db_lang_id = Integer(lang_id)
     # The idx_lang probe first: for a language without cases the idx_date
-    # walk of RSS_JURISPRUDENCE_SQL would read the whole table.
+    # walk would read the whole table.
     return [] unless db.get_first_value('SELECT 1 FROM cases WHERE language_id = ? LIMIT 1', [db_lang_id])
 
-    rows = db.execute(RSS_JURISPRUDENCE_SQL, [db_lang_id, limit])
+    rows = db.execute(self.class.rss_cases_sql(source), [db_lang_id, limit])
     rows.map do |r|
       {
         id: r[0], case_number: r[1], court: r[2], decision_date: r[3],
-        source: :jurisprudence
+        source: source
       }
     end
   rescue StandardError => e
@@ -998,6 +1004,13 @@ class LawsController < ApplicationController
     []
   end
 
+  def legislation_list_request?
+    frame = request.headers['Turbo-Frame']
+    return false if !classic_host? && frame == 'search_results'
+
+    frame == 'laws_list' || params[:frame].to_s == '1'
+  end
+
   # Handles the response based on the request format
   # @return [void]
   def respond_to_request
@@ -1007,7 +1020,7 @@ class LawsController < ApplicationController
       # All selected sources share one URL/history snapshot. Never re-render
       # the hero, form or page layout for a result-page/sort navigation.
       render partial: 'laws/search_results', layout: false
-    elsif request.headers['Turbo-Frame'] == 'laws_list' || params[:frame].to_s == '1'
+    elsif legislation_list_request?
       # Respond with a template that wraps the list in <turbo-frame id="laws_list">
       render :list, layout: false
     else
@@ -1045,6 +1058,7 @@ class LawsController < ApplicationController
 
             # Public RSS carries case metadata; summaries lack a verified privacy contract.
             @rss_jurisprudence = load_rss_jurisprudence(lang_id, 10) if source.nil? || source == 'jurisprudence'
+            @rss_opinions = load_rss_jurisprudence(lang_id, 10, source: :opinions) if source.nil? || source == 'opinions'
 
             # --- Parliamentary work (15 items) ---
             @rss_parliamentary = load_rss_parliamentary(15) if source.nil? || source == 'parliamentary'
@@ -1074,7 +1088,8 @@ class LawsController < ApplicationController
     # v8 (1.1.15): a feed of one source; a v7 body would serve all three for up to an hour after the deploy.
     # v9 (1.1.16): a feed of one source names it in its title. v10 (1.1.17): its site link ticks that source alone.
     # v11 (1.1.21): a parliamentary item names its type in the feed's language (ParliamentaryHelper#parliamentary_type_label).
-    "rss_feed/v11/#{Digest::SHA256.hexdigest(JSON.generate(context))}"
+    # v12 separates advisory opinions from case law in items and source links.
+    "rss_feed/v12/#{Digest::SHA256.hexdigest(JSON.generate(context))}"
   end
   private :rss_feed_cache_key
 
@@ -1123,10 +1138,11 @@ class LawsController < ApplicationController
                   :constitution, :law, :decree, :ordinance, :decision, :misc,
                   :lang_nl, :lang_fr, :lang_de, :hide_abolished, :hide_empty, :hide_missing_translation, :hide_german_translation,
                   :date_from, :date_to, :numac,
-                  :source_legislation, :source_jurisprudence, :source_parliamentary, :source_fisconet,
-                  :juris_court, :juris_year, :juris_lang, :juris_subject, :juris_search_body,
+                  :source_legislation, :source_jurisprudence, :source_opinions, :source_parliamentary, :source_fisconet,
+                  :juris_court, :juris_year, :juris_lang, :juris_subject, :juris_search_body, :juris_scope_present, :juris_fields_present, :juris_search_mode,
                   :juris_page, :juris_sort, :juris_date_from, :juris_date_to,
-                  :parl_parliament, :parl_year, :parl_search_body, :parl_doc_type, :parl_lang,
-                  :parl_page, :parl_sort, :parl_date_from, :parl_date_to)
+                  :opinions_page, :opinions_sort,
+                  :parl_parliament, :parl_year, :parl_search_body, :parl_fields_present, :parl_search_mode, :parl_doc_type, :parl_lang,
+                  :parl_page, :parl_sort, :parl_date_from, :parl_date_to, juris_fields: [], parl_fields: [])
   end
 end

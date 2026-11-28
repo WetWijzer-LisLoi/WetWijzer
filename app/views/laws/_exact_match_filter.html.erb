@@ -1,0 +1,11 @@
+<fieldset class="mt-4">
+  <legend class="<%= filters_heading_classes %>"><%= t(:search_mode_title) %></legend>
+  <div class="filters-group">
+    <div class="flex items-center gap-2">
+      <%= form.check_box name, { include_hidden: false, checked: params[name] == 'exact',
+                                 class: form_checkbox_classes, aria: { describedby: "#{name}_hint" } }, 'exact' %>
+      <%= form.label name, t(:search_mode_exact_match), class: form_inline_label_classes %>
+    </div>
+    <p id="<%= name %>_hint" class="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs"><%= t(:search_mode_hint) %></p>
+  </div>
+</fieldset>

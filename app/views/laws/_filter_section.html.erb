@@ -1,6 +1,4 @@
 <div id="filters-panel" data-filters-toggle-target="panel" data-search-validation-target="panel" class="<%= [(@validation_failed ? nil : 'hidden'), 'p-4 mt-3 bg-white/70 dark:bg-gray-900/50 border border-white/30 dark:border-white/10 rounded-xl backdrop-blur-md shadow-lg'].compact.join(' ') %>">
-  <%# A box's hidden fallback carries its name but no id: with the id it took the box's own, and each label
-      named the hidden field, so eleven boxes had no accessible name (Sol, on live 1.1.19, 17:27:36Z). %>
   <%= form.hidden_field :types_present, value: '1' %>
   <%= form.hidden_field :languages_present, value: '1' %>
   <%= form.hidden_field :scope_present, value: '1' %>
@@ -11,11 +9,6 @@
       old alias for French (LawSearchService.include_german?) %>
   <% fr_checked = explicit_lang ? (params[:lang_fr] == '1' || (!german_site? && params[:lang_de] == '1')) : I18n.locale.in?(%i[fr de en]) %>
   <% de_checked = german_site? && (explicit_lang ? params[:lang_de] == '1' : true) %>
-
-  <%# Hidden fields for default language selections %>
-  <%= form.hidden_field :lang_nl, value: (nl_checked ? '1' : '0'), id: nil unless explicit_lang %>
-  <%= form.hidden_field :lang_fr, value: (fr_checked ? '1' : '0'), id: nil unless explicit_lang %>
-  <%= form.hidden_field :lang_de, value: '1', id: nil if german_site? && !explicit_lang %>
 
     <%# The heading and the first three columns are legislation's own (types, status, languages, scope, mode, dates):
         they show only while legislation is selected (source_filters_controller.js; Sol, on live 1.1.22, 01:15:48Z: a
@@ -45,14 +38,6 @@
             <% ordinance_checked = any_type ? (params[:ordinance] == "1") : true %>
             <% decision_checked = any_type ? (params[:decision] == "1") : true %>
             <% misc_checked = any_type ? (params[:misc] == "1") : true %>
-            
-            <%# Hidden fields to send values for checked defaults %>
-            <%= form.hidden_field :constitution, value: (constitution_checked ? '1' : '0'), id: nil unless any_type %>
-            <%= form.hidden_field :law, value: (law_checked ? '1' : '0'), id: nil unless any_type %>
-            <%= form.hidden_field :decree, value: (decree_checked ? '1' : '0'), id: nil unless any_type %>
-            <%= form.hidden_field :ordinance, value: (ordinance_checked ? '1' : '0'), id: nil unless any_type %>
-            <%= form.hidden_field :decision, value: (decision_checked ? '1' : '0'), id: nil unless any_type %>
-            <%= form.hidden_field :misc, value: (misc_checked ? '1' : '0'), id: nil unless any_type %>
             
             <div class="flex items-center gap-2">
               <%= form.check_box :constitution, { include_hidden: false, checked: constitution_checked, class: form_checkbox_classes } %>
@@ -143,11 +128,6 @@
             <% text_checked  = any_scope ? (params[:search_in_text] == "1")  : false %>
             <% tags_checked  = any_scope ? (params[:search_in_tags] == "1")  : true %>
             
-            <%# Hidden fields for default scope selections %>
-            <%= form.hidden_field :search_in_title, value: (title_checked ? '1' : '0'), id: nil unless any_scope %>
-            <%= form.hidden_field :search_in_tags, value: (tags_checked ? '1' : '0'), id: nil unless any_scope %>
-            <%= form.hidden_field :search_in_text, value: (text_checked ? '1' : '0'), id: nil unless any_scope %>
-            
             <div class="flex items-center gap-2">
               <%= form.check_box :search_in_title, { include_hidden: false, checked: title_checked, class: form_checkbox_classes } %>
               <%= form.label :search_in_title, t(:search_in_title), class: form_inline_label_classes %>
@@ -163,20 +143,7 @@
           </div>
         </div>
         
-        <!-- Search Mode -->
-        <div class="mt-4">
-          <h4 class="<%= filters_heading_classes %>"><%= t(:search_mode_title) %></h4>
-          <div class="filters-group">
-            <% exact_mode_checked = params[:search_mode] == 'exact' %>
-            <div class="flex items-center gap-2">
-              <%= form.check_box :search_mode, { include_hidden: false, checked: exact_mode_checked, class: form_checkbox_classes }, 'exact', 'flexible' %>
-              <%= form.label :search_mode, t(:search_mode_exact_match), class: form_inline_label_classes %>
-            </div>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs">
-              <%= t(:search_mode_hint) %>
-            </p>
-          </div>
-        </div>
+        <%= render "exact_match_filter", form: form, name: :search_mode %>
       </div>
       
       <!-- Column 3: Advanced Filters -->
@@ -276,32 +243,27 @@
     </div>
   </div>
   
-  <!-- Jurisprudence Filters (shown when jurisprudence source is selected) -->
-  <div id="jurisprudence-filters" class="<%= params[:source_jurisprudence] != '0' ? '' : 'hidden' %> mt-6" data-source-filters-target="jurisprudenceFilters">
+  <%# Case law and opinions share the metadata and document-text filters. %>
+  <div id="jurisprudence-filters" class="<%= params[:source_jurisprudence] != '0' || opinions_source_enabled? ? '' : 'hidden' %> mt-6" data-source-filters-target="caseFilters">
     <h3 class="text-base font-semibold tracking-wider text-gray-800 dark:text-white/90 mb-4 flex items-center gap-2">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/>
       </svg>
-      <%= case I18n.locale when :fr then 'Filtres jurisprudence' when :de then 'Rechtsprechungsfilter' when :en then 'Case law filters' else 'Rechtspraakfilters' end %>
+      <%= case I18n.locale when :fr then 'Filtres pour la jurisprudence et les avis' when :de then 'Filter für Rechtsprechung und Gutachten' when :en then 'Case law and advisory opinion filters' else 'Filters voor rechtspraak en adviezen' end %>
     </h3>
     <div class="w-full flex justify-center filters-outer">
     <div class="grid filters-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 text-left items-stretch w-full max-w-7xl auto-cols-fr">
       <div class="min-w-0 w-full overflow-hidden flex flex-col">
-        <h4 class="<%= filters_heading_classes %>"><%= case I18n.locale when :fr then 'Cour et matiere' when :de then 'Gericht und Rechtsgebiet' when :en then 'Court and subject' else 'Hof en rechtsgebied' end %></h4>
+        <h4 class="<%= filters_heading_classes %>"><%= case I18n.locale when :fr then 'Institution et matière' when :de then 'Institution und Rechtsgebiet' when :en then 'Institution and subject' else 'Instantie en rechtsgebied' end %></h4>
         <div class="filters-group">
           <label for="juris_court" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-          <%= case I18n.locale when :fr then 'Cour' when :de then 'Gericht' when :en then 'Court' else 'Hof' end %>
+          <%= case I18n.locale when :fr then 'Institution' when :de then 'Institution' when :en then 'Institution' else 'Instantie' end %>
           </label>
           <%= form.select :juris_court,
           options_for_select([
-          [case I18n.locale when :fr then 'Toutes les cours' when :de then 'Alle Gerichte' when :en then 'All courts' else 'Alle hoven' end, ''],
-          ['Grondwettelijk Hof / Cour constitutionnelle', 'grondwettelijk_hof'],
-          ['Hof van Cassatie / Cour de cassation', 'cassatie'],
-          ['Raad van State / Conseil d\'État', 'raad_van_state'],
-          ['Hof van Beroep / Cour d\'appel', 'beroep'],
-          ['Arbeidsrechtbank / Tribunal du travail', 'arbeidsrechtbank'],
-          ['Rechtbank van eerste aanleg / Tribunal de première instance', 'eerste_aanleg'],
-          ['Politierechtbank / Tribunal de police', 'politierechtbank']
+          [case I18n.locale when :fr then 'Toutes les institutions' when :de then 'Alle Institutionen' when :en then 'All institutions' else 'Alle instanties' end, ''],
+          *Search::JurisprudenceFilters::COURTS.map { |value, key| [BelgianCourtService.court_info(key).values_at(:name_nl, :name_fr).join(' / '), value] },
+          [case I18n.locale when :fr then 'Autorité de protection des données et Commission de la vie privée' when :de then 'Datenschutzbehörde und Datenschutzkommission' when :en then 'Data Protection Authority and Privacy Commission' else 'Gegevensbeschermingsautoriteit en Privacycommissie' end, 'privacy_authority']
           ], params[:juris_court]),
           {},
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
@@ -311,16 +273,8 @@
           <%= case I18n.locale when :fr then 'Matière' when :de then 'Rechtsgebiet' when :en then 'Subject' else 'Rechtsgebied' end %>
           </label>
           <%= form.select :juris_subject,
-          options_for_select([
-          [case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end, ''],
-          [case I18n.locale when :fr then 'Droit civil' when :de then 'Zivilrecht' when :en then 'Civil law' else 'Burgerlijk recht' end, 'civil'],
-          [case I18n.locale when :fr then 'Droit pénal' when :de then 'Strafrecht' when :en then 'Criminal law' else 'Strafrecht' end, 'criminal'],
-          [case I18n.locale when :fr then 'Droit du travail' when :de then 'Arbeitsrecht' when :en then 'Labour law' else 'Arbeidsrecht' end, 'labour'],
-          [case I18n.locale when :fr then 'Droit fiscal' when :de then 'Steuerrecht' when :en then 'Tax law' else 'Fiscaal recht' end, 'tax'],
-          [case I18n.locale when :fr then 'Droit administratif' when :de then 'Verwaltungsrecht' when :en then 'Administrative law' else 'Bestuursrecht' end, 'administrative'],
-          [case I18n.locale when :fr then 'Droit commercial' when :de then 'Handelsrecht' when :en then 'Commercial law' else 'Handelsrecht' end, 'commercial']
-          ], params[:juris_subject]),
-          {},
+          options_for_select(Search::JurisprudenceFilters::SUBJECTS.map { |key, names| [subject_matter_label(names.first), key] }.sort, params[:juris_subject]),
+          { include_blank: (case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end) },
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
           %>
         </div>
@@ -333,28 +287,19 @@
           </label>
           <%= form.select :juris_lang,
           options_for_select([
-          [case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end, ''],
+          [case I18n.locale when :fr then 'Par défaut (français)' when :de then 'Standard (Niederländisch)' when :en then 'Default (Dutch)' else 'Standaard (Nederlands)' end, ''],
+          [case I18n.locale when :fr then 'Toutes les langues' when :de then 'Alle Sprachen' when :en then 'All languages' else 'Alle talen' end, 'all'],
           ['Nederlands', 'nl'],
-          ['Français', 'fr']
-          ], params[:juris_lang]),
+          ['Français', 'fr'],
+          ['Deutsch', 'de']
+          ], { '1' => 'nl', '2' => 'fr', '3' => 'de' }.fetch(params[:juris_lang], params[:juris_lang].to_s.downcase)),
           {},
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
           %>
         </div>
-        <h4 class="<%= filters_heading_classes %> mt-4"><%= t(:search_scope_title) %></h4>
-        <div class="filters-group">
-          <div class="flex items-center gap-2">
-            <%# The decision text is searched unless the reader unticks this (the search always read it through cases_fts,
-                whatever the box said, and the help promised "case number and court only": Sol, on live 1.1.16 and
-                1.1.21). The marker tells an unticked box from a form that did not send it. %>
-            <%= hidden_field_tag :juris_scope_present, '1', id: nil %>
-            <%= form.check_box :juris_search_body, { include_hidden: false, checked: juris_search_body_checked?, class: form_checkbox_classes } %>
-            <%= form.label :juris_search_body, (case I18n.locale when :fr then 'Rechercher dans le texte de la decision' when :de then 'Im Entscheidungstext suchen' when :en then 'Search in the decision text' else 'Zoeken in de tekst van de uitspraak' end), class: form_inline_label_classes %>
-          </div>
-          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            <%= case I18n.locale when :fr then "Décoché : seulement le numéro de rôle, la juridiction, le résumé, la matière et les parties." when :de then 'Abgewählt: nur Rollennummer, Gericht, Zusammenfassung, Rechtsgebiet und Parteien.' when :en then 'Unticked: only the case number, court, summary, subject and parties.' else 'Uitgevinkt: alleen rolnummer, gerecht, samenvatting, rechtsgebied en partijen.' end %>
-          </p>
-        </div>
+        <%= render "search_field_choices", prefix: "juris", fields: JurisprudenceSearchService::SEARCH_FIELDS,
+                   selected_fields: juris_search_fields %>
+        <%= render "exact_match_filter", form: form, name: :juris_search_mode %>
       </div>
       <div class="min-w-0 w-full overflow-hidden flex flex-col">
         <h4 class="<%= filters_heading_classes %>"><%= t(:advanced_filters_title) %></h4>
@@ -396,7 +341,7 @@
       <div class="min-w-0 w-full overflow-hidden flex flex-col">
         <h4 class="<%= filters_heading_classes %>"><%= t(:display_options_title) %></h4>
         <div class="filters-group">
-          <div>
+          <div data-source-filters-target="jurisprudenceFilters" class="<%= 'hidden' if params[:source_jurisprudence] == '0' %>">
             <label for="juris_sort" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               <%= t(:sort_jurisprudence) %>
             </label>
@@ -405,6 +350,19 @@
                 [t(:sort_date_desc), 'date_desc'],
                 [t(:sort_date_asc), 'date_asc']
               ], params[:juris_sort] || 'date_desc'),
+              {},
+              { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200 focus:border-(--accent-500) focus:ring-(--accent-500)" }
+            %>
+          </div>
+          <div data-source-filters-target="opinionsFilters" class="<%= 'hidden' unless opinions_source_enabled? %>">
+            <label for="opinions_sort" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <%= case I18n.locale when :fr then 'Trier les avis' when :de then 'Gutachten sortieren' when :en then 'Sort advisory opinions' else 'Adviezen sorteren' end %>
+            </label>
+            <%= form.select :opinions_sort,
+              options_for_select([
+                [t(:sort_date_desc), 'date_desc'],
+                [t(:sort_date_asc), 'date_asc']
+              ], params[:opinions_sort] || 'date_desc'),
               {},
               { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200 focus:border-(--accent-500) focus:ring-(--accent-500)" }
             %>
@@ -455,6 +413,7 @@
           [case I18n.locale when :fr then 'Amendement' when :de then 'Änderungsantrag' when :en then 'Amendment' else 'Amendement' end, 'amendement'],
           [case I18n.locale when :fr then 'Rapport' when :de then 'Bericht' when :en then 'Report' else 'Verslag' end, 'verslag'],
           [case I18n.locale when :fr then 'Résolution' when :de then 'Resolution' when :en then 'Resolution' else 'Resolutie' end, 'resolutie'],
+          [parliamentary_type_label('voorstel van resolutie'), 'voorstel van resolutie'],
           [case I18n.locale when :fr then 'Motion' when :de then 'Antrag' when :en then 'Motion' else 'Motie' end, 'motie'],
           [case I18n.locale when :fr then 'Avis' when :de then 'Gutachten' when :en then 'Advisory' else 'Advies' end, 'advies'],
           [case I18n.locale when :fr then 'Annexe' when :de then 'Anhang' when :en then 'Annex' else 'Bijlage' end, 'bijlage']
@@ -480,16 +439,9 @@
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
           %>
         </div>
-        <h4 class="<%= filters_heading_classes %> mt-4"><%= t(:search_scope_title) %></h4>
-        <div class="filters-group">
-          <div class="flex items-center gap-2">
-          <%= form.check_box :parl_search_body, { include_hidden: false, checked: params[:parl_search_body] == '1', class: form_checkbox_classes } %>
-          <%= form.label :parl_search_body, (case I18n.locale when :fr then 'Rechercher dans le contenu' when :de then 'Im Inhalt suchen' when :en then 'Search in content' else 'Zoeken in de inhoud' end), class: form_inline_label_classes %>
-          </div>
-          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-          <%= case I18n.locale when :fr then 'Par défaut : recherche sur le titre et le numéro de dossier uniquement.' when :de then 'Standard: Nur Titel und Dossiernummer.' when :en then 'Default: title and dossier number only.' else 'Standaard: alleen titel en dossiernummer.' end %>
-          </p>
-        </div>
+        <%= render "search_field_choices", prefix: "parl", fields: ParliamentarySearchService::SEARCH_FIELDS,
+                   selected_fields: ParliamentarySearchService.selected_fields(params) %>
+        <%= render "exact_match_filter", form: form, name: :parl_search_mode %>
       </div>
       <div class="min-w-0 w-full overflow-hidden flex flex-col">
         <h4 class="<%= filters_heading_classes %>"><%= t(:advanced_filters_title) %></h4>
@@ -498,7 +450,7 @@
           <%= case I18n.locale when :fr then 'Année' when :de then 'Jahr' when :en then 'Year' else 'Jaar' end %>
           </label>
           <%= form.select :parl_year,
-          options_for_select([[case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end, '']] + (Date.current.year).downto(1990).map { |y| [y, y] }, params[:parl_year]),
+          options_for_select([[case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end, '']] + ParliamentarySearchService.available_years.map { |y| [y, y] }, params[:parl_year]),
           {},
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
           %>

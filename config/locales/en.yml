@@ -197,7 +197,7 @@ en:
   articles_text: "text"
   go_to: "Go to…"
   search_legislation: "Search Legislation"
-  search_placeholder: "Search legislation, case law, parl. preparatory works... (e.g. 'labour law', 'Civil Code book 3', 'ECLI', or NUMAC)"
+  search_placeholder: "Search legislation, case law, advisory opinions, parliamentary documents... (e.g. 'labour law', 'Civil Code book 3', 'ECLI', or NUMAC)"
   search_placeholder_classic: "Search legislation by title... (e.g. 'labour law', 'Civil Code book 3', or NUMAC)"
   search_tags_note: "Tip: Searching by 'Title' also matches tags/abbreviations (e.g. CC, CCA, C. civ.)."
   search_mode_title: "Search mode"
@@ -205,7 +205,7 @@ en:
   search_mode_hint: "Default: flexible (all words). Check: exact word order."
   search_hints_no_results_with_exact: "No results found. Try using less specific search terms or uncheck the 'exact match' option."
   search_hints_no_results_without_exact: " Try with the 'Exact match' filter for precise results."
-  search_hints_no_source: "No source is selected. Choose legislation, case law or parliamentary documents to search."
+  search_hints_no_source: "No source is selected. Choose at least one source to search."
   # WW-LINK-01..03: the law page's related-sources panel and the parliamentary
   # index's relation banner
   related_sources:
@@ -257,11 +257,7 @@ en:
     show: "show"
     hide: "hide"
     catalogue:
-      civil_book_seven: "Civil Code - Book 7 \"Special contracts\""
       future_from_september_2027: "(enters into force: 1 September 2027)"
-      criminal_code_1867: "Criminal Code 1867"
-      new_criminal_code_book_one: "Criminal Code - Book I"
-      new_criminal_code_book_two: "Criminal Code - Book II"
     categories:
       civil: "Civil Law"
       criminal: "Criminal Law"
@@ -284,7 +280,7 @@ en:
   legislation_types_title: "Legislation Types"
   languages_title: "Languages"
   search_scope_title: "Search in"
-  search_in_title: "Title"
+  search_in_title: "Title / common name"
   search_in_tags: "Abbreviations"
   search_in_text: "Text"
   prioritize_tags: "Show abbreviations first"

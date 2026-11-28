@@ -84,6 +84,7 @@
                 data-controller="bookmark"
                 data-bookmark-numac-value="<%= law.numac %>"
                 data-bookmark-title-value="<%= escape_once(law.title.to_s.truncate(200)) %>"
+                data-bookmark-url-value="<%= show_law_path(law, { language_id: law.language_id }) %>"
                 data-action="click->bookmark#toggle"
                 title="<%= t('bookmarks.add') %>">
           <svg data-bookmark-target="icon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

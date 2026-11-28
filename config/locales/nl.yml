@@ -220,7 +220,7 @@ nl:
   articles_text: "tekst"
   go_to: "Ga naar…"
   search_legislation: "Wetgeving Zoeken"
-  search_placeholder: "Zoek wetgeving, rechtspraak, parl. voorbereiding... (bv. 'arbeidsrecht', 'BW boek 3', 'ECLI', of NUMAC)"
+  search_placeholder: "Zoek wetgeving, rechtspraak, adviezen, parlementaire stukken... (bv. 'arbeidsrecht', 'BW boek 3', 'ECLI', of NUMAC)"
   search_placeholder_classic: "Zoek wetgeving op titel... (bv. 'arbeidsrecht', 'BW boek 3', of NUMAC)"
   search_tags_note: "Tip: Zoeken op 'Titel' matcht ook op tags/afkortingen (bv. BW, WVV, C. civ.)."
   search_mode_title: "Zoekmodus"
@@ -228,7 +228,7 @@ nl:
   search_mode_hint: "Standaard: flexibel (alle woorden). Aanvinken: exacte woordvolgorde."
   search_hints_no_results_with_exact: "Geen resultaten gevonden. Probeer minder specifieke zoektermen te gebruiken of schakel de optie 'exacte match' uit."
   search_hints_no_results_without_exact: " Probeer met de filter 'Exacte overeenkomst' voor precieze resultaten."
-  search_hints_no_source: "Er is geen bron gekozen. Kies wetgeving, rechtspraak of parlementaire stukken om te zoeken."
+  search_hints_no_source: "Er is geen bron gekozen. Kies minstens één bron om te zoeken."
   # WW-LINK-01..03: the law page's related-sources panel and the parliamentary
   # index's relation banner
   related_sources:
@@ -280,11 +280,7 @@ nl:
     show: "toon"
     hide: "verberg"
     catalogue:
-      civil_book_seven: "Burgerlijk Wetboek - Boek 7 \"Bijzondere contracten\""
       future_from_september_2027: "(inwerkingtreding: 1 september 2027)"
-      criminal_code_1867: "Strafwetboek 1867"
-      new_criminal_code_book_one: "Strafwetboek - Boek I"
-      new_criminal_code_book_two: "Strafwetboek - Boek II"
     categories:
       civil: "Burgerlijk recht"
       criminal: "Strafrecht"
@@ -307,7 +303,7 @@ nl:
   legislation_types_title: "Soorten Wetgeving"
   languages_title: "Talen"
   search_scope_title: "Zoeken in"
-  search_in_title: "Titel"
+  search_in_title: "Titel / Populaire benaming"
   search_in_tags: "Afkortingen"
   search_in_text: "Tekst"
   prioritize_tags: "Toon afkortingen eerst"

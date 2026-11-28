@@ -2,13 +2,15 @@ import { Controller } from "@hotwired/stimulus"
 import { showToast } from '../utils/toast'
 import { getLocale } from '../utils/locale'
 import { uiText } from '../utils/ui_translations'
+import { KEY_FORMAT, bookmarkHref, bookmarkReference } from '../utils/bookmark_keys'
+import { normalizeFolders, importBatches, fetchAllPages } from '../utils/bookmark_records'
 
 // WW-SEC-15 follow-up: an imported file is untrusted. Only identifiers the
-// server would accept (Api::BookmarksController::NUMAC_FORMAT) are kept, and
-// imported text reaches the page as text, never as markup.
-const NUMAC_FORMAT = /^[0-9A-Za-z_-]{1,50}$/
+// server would accept (Bookmark::KEY_FORMAT, utils/bookmark_keys.js) are
+// kept, and imported text reaches the page as text, never as markup.
 const TITLE_MAX = 500
 const FOLDER_MAX = 100
+const URL_MAX = 1000
 
 /**
  * Bookmarks Page Controller
@@ -35,33 +37,32 @@ export default class extends Controller {
     this.pendingDeleteNumac = null
     this._bookmarksCache = []
     this._foldersCache = []
+    // New folders made on this page: the server keeps folders only through their bookmarks.
+    this._localFolders = []
+    this._complete = false
     
     // Load bookmarks from server
     this.fetchBookmarksFromServer()
   }
 
+  // The server's whole list: GET /api/bookmarks gives at most 500 rows a page, with next_cursor for the rest (Sol
+  // 2026-11-28 14:44:14Z: the page read the first page only, so an export or a clear-all could leave the remainder
+  // out). _complete says whether every page came; a whole-collection operation needs it. A visit that was never
+  // answered because nobody is signed in is a signed-out visit (_signedOut). True when every page came.
   async fetchBookmarksFromServer() {
-    try {
-      const response = await fetch('/api/bookmarks', {
-        credentials: 'same-origin',
-        headers: { 'Accept': 'application/json' }
-      })
-      if (response.ok) {
-        const data = await response.json()
-        this._bookmarksCache = (data.bookmarks || []).map(b => ({
-          numac: b.numac,
-          title: b.title || b.numac,
-          addedAt: b.created_at || b.addedAt,
-          folder: b.folder,
-          url: b.url
-        }))
-        this._foldersCache = data.folders || []
-      }
-    } catch (e) {
-      console.warn('Failed to load bookmarks:', e)
+    const result = await fetchAllPages(url => fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } }))
+    if (result.answered) {
+      this._answered = true
+      this._signedOut = false
+      this._bookmarksCache = result.rows
+      this._foldersCache = normalizeFolders([...result.folders, ...(this._localFolders || []).map(name => ({ name }))])
+    } else if (result.unauthorized && !this._answered) {
+      this._signedOut = true
     }
+    this._complete = result.complete
     this.loadBookmarks()
     this.renderFolders()
+    return result.complete
   }
 
   // ─── SORTING ──────────────────────────────────────────────────────────
@@ -100,20 +101,11 @@ export default class extends Controller {
     return this._foldersCache || []
   }
 
+  // A folder without bookmarks lives in this page only: the server keeps folders through their bookmarks, and
+  // there is no write for it (Sol 2026-11-28 15:17:47Z: the page posted a bookmark creation without a key, which the
+  // server refused with 422).
   saveFolders(folders) {
     this._foldersCache = folders
-    // Sync to server
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
-    fetch('/api/bookmarks', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
-      },
-      body: JSON.stringify({ action: 'save_folders', folders })
-    }).catch(() => {})
   }
 
   renderFolders() {
@@ -206,47 +198,36 @@ export default class extends Controller {
     }
 
     folders.push({ name, createdAt: new Date().toISOString() })
+    this._localFolders = [...(this._localFolders || []), name]
     this.saveFolders(folders)
     this.hideCreateFolder()
     this.renderFolders()
     showToast(uiText('folderCreated', { name }))
   }
 
-  deleteFolder(name) {
+  async deleteFolder(name) {
     const msg = uiText('folderDeleteConfirm', { name })
     if (!confirm(msg)) return
+    if (!this._complete) return showToast(uiText('bookmarksIncomplete'))
 
-    // Remove folder from folder list
-    const folders = this.getFolders().filter(f => f.name !== name)
-    this.saveFolders(folders)
-
-    // Move bookmarks in that folder to unfiled
-    const bookmarks = this.getBookmarks().map(b => {
-      if (b.folder === name) return { ...b, folder: undefined }
-      return b
-    })
-    this.saveBookmarks(bookmarks)
-
+    // Its bookmarks become unfiled, each on its own endpoint: the server keeps folders only through their bookmarks.
+    this._localFolders = (this._localFolders || []).filter(local => local !== name)
+    this._foldersCache = this.getFolders().filter(f => f.name !== name)
+    const moved = this.getBookmarks().filter(b => b.folder === name).map(b => b.numac)
+    const done = await this._writeEach(moved, numac => this._writeBookmark('PATCH', numac, { folder: null }))
     if (this.currentFolder === name) this.currentFolder = null
-    this.renderFolders()
-    this.loadBookmarks()
+    await this.fetchBookmarksFromServer()
+    if (done < moved.length) showToast(uiText('bookmarksPartial', { done, total: moved.length }))
   }
 
-  moveToFolder(event) {
+  async moveToFolder(event) {
     const numac = event.currentTarget.dataset.numac
     const folder = event.currentTarget.dataset.folder
-    const bookmarks = this.getBookmarks().map(b => {
-      if (b.numac === numac) return { ...b, folder: folder || undefined }
-      return b
-    })
-    this.saveBookmarks(bookmarks)
-    this.loadBookmarks()
-    this.renderFolders()
+    const saved = await this._writeBookmark('PATCH', numac, { folder: folder || null })
+    await this.fetchBookmarksFromServer()
+    if (!saved) return showToast(uiText('bookmarkWriteFailed'))
 
-    const msg = folder
-      ? uiText('folderMoved', { name: folder })
-      : uiText('bookmarkUnfiled')
-    showToast(msg)
+    showToast(folder ? uiText('folderMoved', { name: folder }) : uiText('bookmarkUnfiled'))
   }
 
   // ─── DELETE CONFIRMATION ──────────────────────────────────────────────
@@ -261,15 +242,14 @@ export default class extends Controller {
     }
   }
 
-  confirmDelete() {
+  async confirmDelete() {
     if (this.pendingDeleteNumac) {
-      const bookmarks = this.getBookmarks().filter(b => b.numac !== this.pendingDeleteNumac)
-      this.saveBookmarks(bookmarks)
+      const removed = this.pendingDeleteNumac
       this.pendingDeleteNumac = null
       this.cancelDelete()
-      this.loadBookmarks()
-      this.renderFolders()
-      showToast(uiText('bookmarkRemoved'))
+      const deleted = await this._writeBookmark('DELETE', removed)
+      await this.fetchBookmarksFromServer()
+      showToast(deleted ? uiText('bookmarkRemoved') : uiText('bookmarkWriteFailed'))
     }
   }
 
@@ -327,8 +307,10 @@ export default class extends Controller {
       // Title and link
       const title = bookmark.title || bookmark.numac
       link.textContent = title
-      link.href = `/laws/${encodeURIComponent(bookmark.numac)}?language_id=${locale === 'nl' ? 1 : locale === 'de' ? 3 : 2}`
-      numac.textContent = `NUMAC ${bookmark.numac}`
+      const href = bookmarkHref(bookmark, locale)
+      if (href) link.href = href
+      else link.removeAttribute('href')
+      numac.textContent = bookmarkReference(bookmark)
 
       // Date added
       if (bookmark.addedAt && dateEl) {
@@ -376,7 +358,8 @@ export default class extends Controller {
   // ─── EXPORT / IMPORT / CLEAR ──────────────────────────────────────────
 
   exportBookmarks() {
-    const bookmarks = this.getBookmarks()
+    if (!this._complete && this.getBookmarks().length > 0) return showToast(uiText('bookmarksIncomplete'))
+    const bookmarks = this.getBookmarks().map(({ numac, title, addedAt, folder, url }) => ({ numac, title, addedAt, folder, url }))
     const folders = this.getFolders()
     if (bookmarks.length === 0) {
       showToast(uiText('bookmarksExportEmpty'))
@@ -417,26 +400,32 @@ export default class extends Controller {
           throw new Error('Invalid format')
         }
 
-        // Merge bookmarks
+        // Only the new rows go to the server, in batches it accepts; the keys it already holds are left alone.
         const existing = this.getBookmarks()
         const existingNumacs = new Set(existing.map(b => b.numac))
-        let added = 0
+        const rows = []
+        let invalid = 0
         imported.forEach(bookmark => {
           const numac = typeof bookmark?.numac === 'string' ? bookmark.numac.trim() : ''
-          if (!NUMAC_FORMAT.test(numac) || existingNumacs.has(numac)) return
+          if (!KEY_FORMAT.test(numac)) {
+            invalid++
+            return
+          }
+          if (existingNumacs.has(numac)) return
 
           existingNumacs.add(numac)
-          existing.push({
+          rows.push({
             numac,
             title: String(bookmark.title || numac).slice(0, TITLE_MAX),
             addedAt: typeof bookmark.addedAt === 'string' ? bookmark.addedAt : new Date().toISOString(),
-            folder: typeof bookmark.folder === 'string' && bookmark.folder ? bookmark.folder.slice(0, FOLDER_MAX) : undefined
+            folder: typeof bookmark.folder === 'string' && bookmark.folder ? bookmark.folder.slice(0, FOLDER_MAX) : undefined,
+            url: typeof bookmark.url === 'string' && bookmark.url ? bookmark.url.slice(0, URL_MAX) : undefined
           })
-          added++
         })
-        this.saveBookmarks(existing)
+        this._importRows(rows, existing, invalid)
 
-        // Merge folders
+        // Merge folders. A folder of the file that holds no bookmark lives in this visit only, as a new folder does:
+        // it joins the page's own folders, so the reload of the list after the import keeps it.
         if (importedFolders.length > 0) {
           const existingFolders = this.getFolders()
           const existingNames = new Set(existingFolders.map(f => f.name))
@@ -445,14 +434,13 @@ export default class extends Controller {
             if (name && !existingNames.has(name)) {
               existingNames.add(name)
               existingFolders.push({ name, createdAt: typeof f.createdAt === 'string' ? f.createdAt : new Date().toISOString() })
+              this._localFolders = [...(this._localFolders || []), name]
             }
           })
           this.saveFolders(existingFolders)
+          this.renderFolders()
         }
 
-        this.loadBookmarks()
-        this.renderFolders()
-        showToast(uiText('bookmarksImported', { count: added }))
       } catch {
         showToast(uiText('invalidFile'))
       }
@@ -479,15 +467,17 @@ export default class extends Controller {
 
     // Override confirmDelete for this case
     const origConfirm = this.confirmDelete.bind(this)
-    this.confirmDelete = () => {
+    this.confirmDelete = async () => {
       if (this.pendingDeleteNumac === '__CLEAR_ALL__') {
-        this.saveBookmarks([])
         this.pendingDeleteNumac = null
         this.cancelDelete()
-        this.loadBookmarks()
-        this.renderFolders()
-        showToast(uiText('bookmarksRemoved'))
         this.confirmDelete = origConfirm
+        if (!this._complete) return showToast(uiText('bookmarksIncomplete'))
+
+        const all = this.getBookmarks().map(b => b.numac)
+        const done = await this._writeEach(all, numac => this._writeBookmark('DELETE', numac))
+        await this.fetchBookmarksFromServer()
+        showToast(done === all.length ? uiText('bookmarksRemoved') : uiText('bookmarksPartial', { done, total: all.length }))
       } else {
         origConfirm()
       }
@@ -501,20 +491,92 @@ export default class extends Controller {
     return this._bookmarksCache || []
   }
 
-  saveBookmarks(bookmarks) {
-    this._bookmarksCache = bookmarks
-    // Sync to server
+  _headers() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
-    fetch('/api/bookmarks/import', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
-      },
-      body: JSON.stringify({ bookmarks, replace: true })
-    }).catch(() => {})
+    return {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+    }
+  }
+
+  // A delete or a folder move of one bookmark, on its own endpoint; true only once the server confirmed it (the
+  // import endpoint adds new keys only, so a delete, move or clear sent there came back on the next load).
+  async _writeBookmark(method, numac, body = null) {
+    try {
+      const response = await fetch(`/api/bookmarks/${encodeURIComponent(numac)}`, {
+        method,
+        credentials: 'same-origin',
+        headers: this._headers(),
+        ...(body ? { body: JSON.stringify(body) } : {})
+      })
+      return response.ok
+    } catch {
+      return false
+    }
+  }
+
+  // One write after the other; how many the server confirmed.
+  async _writeEach(keys, write) {
+    let done = 0
+    for (const key of keys) {
+      if (await write(key)) done++
+    }
+    return done
+  }
+
+  // An import's new rows, in batches the import endpoint accepts, counted as the server answers. A visit signed out
+  // from the start keeps nothing: the page shows the rows for this visit only and says so. When the session ends
+  // during the import (401), nothing more is sent, and the page tells what the server confirmed and what it did not;
+  // the same file imported again after signing in sends what is still missing (Sol 2026-11-28 15:17:47Z: a 401
+  // dropped the confirmed counts and reported every row as imported).
+  async _importRows(rows, existing, invalid) {
+    if (this._signedOut) {
+      this._bookmarksCache = [...existing, ...rows]
+      this.loadBookmarks()
+      this.renderFolders()
+      return showToast(uiText('bookmarksPreviewOnly', { count: rows.length }))
+    }
+    let imported = 0
+    let skipped = 0
+    let failed = 0
+    let expired = false
+    for (const batch of importBatches(rows)) {
+      let response = null
+      try {
+        response = await fetch('/api/bookmarks/import', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: this._headers(),
+          body: JSON.stringify({ bookmarks: batch })
+        })
+      } catch {
+        response = null
+      }
+      if (response?.status === 401) {
+        expired = true
+        break
+      }
+      if (!response?.ok) {
+        failed += batch.length
+        continue
+      }
+      let data = {}
+      try {
+        data = await response.json()
+      } catch {
+        data = {}
+      }
+      imported += Number(data.imported) || 0
+      skipped += Number(data.skipped_existing) || 0
+      failed += Array.isArray(data.errors) ? data.errors.length : 0
+    }
+    await this.fetchBookmarksFromServer()
+    if (expired) return showToast(uiText('bookmarksSessionExpired', { saved: imported, unsaved: rows.length - imported - skipped }))
+
+    showToast(skipped || invalid || failed
+      ? uiText('bookmarksImportDetail', { imported, skipped, invalid, failed })
+      : uiText('bookmarksImported', { count: imported }))
   }
 
   // ─── UI HELPERS ───────────────────────────────────────────────────────

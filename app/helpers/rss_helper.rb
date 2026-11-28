@@ -44,33 +44,29 @@ module RssHelper
   # A feed of one source names that source (Sol, on live 1.1.15: the judgments feed was called "Laatste wetten").
   # The controller keeps the source in the cache key, so each title has its own body.
   RSS_SOURCE_TITLES = {
+    'all' => { fr: 'Dernières publications', de: 'Neueste Veröffentlichungen', en: 'Latest publications', nl: 'Laatste publicaties' },
+    'legislation' => { fr: 'Dernières lois', de: 'Neueste Gesetze', en: 'Latest laws', nl: 'Laatste wetten' },
     'jurisprudence' => { fr: 'Jurisprudence récente', de: 'Neueste Rechtsprechung', en: 'Latest case law',
                          nl: 'Laatste rechtspraak' },
+    'opinions' => { fr: 'Derniers avis', de: 'Neueste Gutachten', en: 'Latest advisory opinions', nl: 'Laatste adviezen' },
     'parliamentary' => { fr: 'Derniers documents parlementaires', de: 'Neueste parlamentarische Dokumente',
                          en: 'Latest parliamentary documents', nl: 'Laatste parlementaire stukken' }
   }.freeze
 
   # @return [String] RSS feed title
   def rss_title
-    source_titles = RSS_SOURCE_TITLES[params[:source].to_s]
-    return "#{t(:app_title)} - #{source_titles.fetch(I18n.locale, source_titles[:nl])}" if source_titles
-
-    suffix = if any_type_filter?
+    source = @rss_feed_params.to_h['source']
+    suffix = if (source.nil? || source == 'legislation') && any_type_filter?
                active_type_filters.join(', ')
              else
-               case I18n.locale
-               when :fr then 'Dernières lois'
-               when :de then 'Neueste Gesetze'
-               when :en then 'Latest laws'
-               else 'Laatste wetten'
-               end
+               titles = RSS_SOURCE_TITLES.fetch(source || 'all')
+               titles.fetch(I18n.locale, titles.fetch(:nl))
              end
     "#{t(:app_title)} - #{suffix}"
   end
 
-  # The channel's link back to the site. The search form reads source_legislation, source_jurisprudence and
-  # source_parliamentary, not source, so a one-source feed links with its own source ticked alone (Sol, on live
-  # 1.1.15: `laws.html?source=jurisprudence` opened with all three ticked). The self link keeps source=.
+  # A single-source feed links back to the website with only its source checked.
+  # Its self link keeps the RSS parameter `source`.
   # @return [Hash] query parameters for laws_url
   def rss_site_params
     site = @rss_feed_params.to_h.stringify_keys
@@ -82,10 +78,10 @@ module RssHelper
   # @return [String] RSS feed description
   def rss_description
     case I18n.locale
-    when :fr then 'Législation, jurisprudence et travaux parlementaires belges'
-    when :de then 'Belgische Gesetzgebung, Rechtsprechung und parlamentarische Arbeit'
-    when :en then 'Belgian legislation, case law and parliamentary work'
-    else 'Belgische wetgeving, rechtspraak en parlementaire stukken'
+    when :fr then 'Législation, jurisprudence, avis et travaux parlementaires belges'
+    when :de then 'Belgische Gesetzgebung, Rechtsprechung, Gutachten und parlamentarische Arbeit'
+    when :en then 'Belgian legislation, case law, advisory opinions and parliamentary work'
+    else 'Belgische wetgeving, rechtspraak, adviezen en parlementaire stukken'
     end
   end
 

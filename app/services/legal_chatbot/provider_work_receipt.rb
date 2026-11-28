@@ -31,8 +31,13 @@ module LegalChatbot
     end
 
     KINDS = %w[question_embedding hyde generation question_translation answer_translation].freeze
+    GENERATION_KIND = 'generation'
+    # What a written request to the selected generation model came to (LlmClient#send_provider_request): :rejected,
+    # an explicit refusal by the provider (LegalChatbot::ProviderRejection); :succeeded, HTTP 200; :ambiguous, any
+    # other status. A send whose response was never read stays :pending.
+    GENERATION_OUTCOMES = %i[rejected succeeded ambiguous].freeze
 
-    attr_reader :reservation, :dispatch_count, :first_kind, :kinds
+    attr_reader :reservation, :dispatch_count, :first_kind, :kinds, :generation_outcomes
 
     # reservation: the browser BillingReservation (nil for unbilled service
     # requests, which are tracked in memory only).
@@ -46,6 +51,7 @@ module LegalChatbot
       @dispatch_count = 0
       @first_kind = nil
       @kinds = [].freeze
+      @generation_outcomes = [].freeze
       @cancelled = false
       @refusal = nil
     end
@@ -72,9 +78,36 @@ module LegalChatbot
           @dispatch_count += 1
           # Replaced whole, never changed in place, so readers need no lock.
           @kinds = (@kinds | [kind]).freeze
+          # Every written generation request is one send, Azure's retried 429s included (Sol 07:54:30Z).
+          @generation_outcomes = (@generation_outcomes + [:pending]).freeze if kind == GENERATION_KIND
         end
       end
       true
+    end
+
+    # The read response of the latest generation send (sends to the generation model are sequential, in the
+    # question's query thread). False when no send is pending: nothing is invented for a response without a send.
+    def generation_send_answered!(outcome)
+      raise ArgumentError, "unknown generation outcome: #{outcome.inspect}" unless GENERATION_OUTCOMES.include?(outcome)
+
+      @mutex.synchronize do
+        index = @generation_outcomes.rindex(:pending)
+        next false unless index
+
+        outcomes = @generation_outcomes.dup
+        outcomes[index] = outcome
+        @generation_outcomes = outcomes.freeze
+        true
+      end
+    end
+
+    # Settlement change of 1.1.122 (owner "do it" 2026-11-28; Sol 07:54:30Z): true only when at least one request was
+    # written to the selected generation model and every one was explicitly rejected. A pending send (its response
+    # never read: a timeout, a reset, a kill), an ambiguous status or a success makes it false. HyDE, the embedding and
+    # both German translations share this receipt and never count. Read it once the question's query thread has ended.
+    def generation_rejected_throughout?
+      outcomes = @generation_outcomes
+      outcomes.any? && outcomes.all?(:rejected)
     end
 
     # Called by the controller's supervisor or outer rescue, from another

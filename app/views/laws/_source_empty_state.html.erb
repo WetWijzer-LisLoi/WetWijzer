@@ -1,9 +1,11 @@
 <%# A searched source with nothing to list says so, and says whether the search finished: a case-law-only search
     showed an empty area with no count and no message (Sol, on live 1.1.22, 01:28:20Z; the owner's legacy item 17;
-    whether that search finished, and what it found, is not known). Locals: source (:jurisprudence or :parliamentary), timed_out. %>
+    whether that search finished, and what it found, is not known). Locals: source, error. %>
 <% names = { jurisprudence: { fr: 'Jurisprudence', de: 'Rechtsprechung', en: 'Case law', nl: 'Rechtspraak' },
              parliamentary: { fr: 'Documents parlementaires', de: 'Parlamentarische Dokumente', en: 'Parliamentary documents', nl: 'Parlementaire stukken' } }
-   empty = { jurisprudence: { fr: 'Aucune décision trouvée pour cette recherche.', de: 'Keine Entscheidungen für diese Suche gefunden.',
+   empty = { opinions: { fr: 'Aucun avis trouvé pour cette recherche.', de: 'Keine Gutachten für diese Suche gefunden.',
+                        en: 'No advisory opinions found for this search.', nl: 'Geen adviezen gevonden voor deze zoekopdracht.' },
+             jurisprudence: { fr: 'Aucune décision trouvée pour cette recherche.', de: 'Keine Entscheidungen für diese Suche gefunden.',
                               en: 'No decisions found for this search.', nl: 'Geen uitspraken gevonden voor deze zoekopdracht.' },
              parliamentary: { fr: 'Aucun document parlementaire trouvé pour cette recherche.', de: 'Keine parlamentarischen Dokumente für diese Suche gefunden.',
                               en: 'No parliamentary documents found for this search.', nl: 'Geen parlementaire stukken gevonden voor deze zoekopdracht.' } }
@@ -11,14 +13,24 @@
                   de: 'Die Suche konnte nicht rechtzeitig abgeschlossen werden. Versuchen Sie es erneut oder grenzen Sie die Suche ein.',
                   en: 'The search could not finish in time. Try again or narrow the search.',
                   nl: 'De zoekopdracht kon niet op tijd worden afgerond. Probeer opnieuw of verfijn de zoekopdracht.' }
+   unavailable = { fr: 'Cette source est temporairement indisponible.', de: 'Diese Quelle ist vorübergehend nicht verfügbar.',
+                   en: 'This source is temporarily unavailable.', nl: 'Deze bron is tijdelijk niet beschikbaar.' }
+   retry_labels = { fr: 'Relancer la recherche', de: 'Suche wiederholen', en: 'Retry search', nl: 'Zoekopdracht opnieuw uitvoeren' }
    locale = I18n.locale.to_s.to_sym
    pick = ->(texts) { texts.fetch(locale, texts[:nl]) } %>
-<section class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden" data-source-empty-state="<%= source %>" data-timed-out="<%= timed_out ? 'true' : 'false' %>">
+<section class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden" data-source-empty-state="<%= source %>" data-timed-out="<%= error == :timeout %>" data-source-error="<%= error %>">
   <h2 class="text-sm sm:text-base font-bold text-gray-900 dark:text-white px-4 py-3 border-b border-gray-100 dark:border-gray-700/50 m-0">
-    <%= pick.(names.fetch(source)) %>
-    <% unless timed_out %><span class="font-normal text-gray-500 dark:text-gray-400">(0)</span><% end %>
+    <%= source == :opinions ? t('search_sources.opinions') : pick.(names.fetch(source)) %>
+    <% unless error %><span class="font-normal text-gray-500 dark:text-gray-400">(0)</span><% end %>
   </h2>
   <p class="px-4 py-3 text-sm text-gray-600 dark:text-gray-300 m-0" role="status">
-    <%= timed_out ? pick.(unfinished) : pick.(empty.fetch(source)) %>
+    <% if error == :unavailable %>
+      <%= pick.(unavailable) %>
+      <%= link_to pick.(retry_labels), laws_path(request.query_parameters.except('frame')), class: 'underline', data: { turbo_frame: 'search_results', turbo_action: 'replace' } %>
+    <% elsif error == :timeout %>
+      <%= pick.(unfinished) %>
+    <% else %>
+      <%= pick.(empty.fetch(source)) %>
+    <% end %>
   </p>
 </section>

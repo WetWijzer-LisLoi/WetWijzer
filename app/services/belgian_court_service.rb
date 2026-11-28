@@ -4,10 +4,12 @@
 # Based on Belgian Constitution, Judicial Code (Gerechtelijk Wetboek)
 #
 # Court hierarchy:
-#   Level 1: Supreme Courts (Hoogste Rechtscolleges)
+#   Level 1: Supreme Courts (Hoogste rechtscolleges)
 #   Level 2: Appeal Courts (Hoven)
 #   Level 3: First Instance Courts (Rechtbanken)
-#   Level 4: Minor Courts (Lagere Rechtbanken)
+#   Level 4: Minor Courts (Lagere rechtbanken)
+# The case-law filter lists the administrative jurisdictions below the Council of State, such as the
+# Handhavingscollege, in a group of their own (5, Administratieve rechtscolleges).
 class BelgianCourtService
   # Court categories
   CATEGORIES = {
@@ -23,7 +25,7 @@ class BelgianCourtService
       level: 1,
       category: :judicial,
       name_nl: 'Hof van Cassatie',
-      name_fr: 'Cour de Cassation',
+      name_fr: 'Cour de cassation',
       appeal_to: nil,
       appeal_deadline_days: nil,
       description_nl: 'Hoogste rechterlijke instantie, toetst alleen rechtsvragen',
@@ -33,7 +35,7 @@ class BelgianCourtService
       level: 1,
       category: :constitutional,
       name_nl: 'Grondwettelijk Hof',
-      name_fr: 'Cour Constitutionnelle',
+      name_fr: 'Cour constitutionnelle',
       appeal_to: nil,
       appeal_deadline_days: nil,
       description_nl: 'Toetst grondwettigheid van wetten, decreten en ordonnanties',
@@ -54,7 +56,7 @@ class BelgianCourtService
     hof_van_beroep: {
       level: 2,
       category: :judicial,
-      name_nl: 'Hof van Beroep',
+      name_nl: 'Hof van beroep',
       name_fr: "Cour d'appel",
       appeal_to: :hof_van_cassatie,
       appeal_deadline_days: 90,
@@ -74,7 +76,7 @@ class BelgianCourtService
     hof_van_assisen: {
       level: 2,
       category: :judicial,
-      name_nl: 'Hof van Assisen',
+      name_nl: 'Hof van assisen',
       name_fr: "Cour d'assises",
       appeal_to: :hof_van_cassatie,
       appeal_deadline_days: 15,
@@ -86,7 +88,7 @@ class BelgianCourtService
     rechtbank_eerste_aanleg: {
       level: 3,
       category: :judicial,
-      name_nl: 'Rechtbank van Eerste Aanleg',
+      name_nl: 'Rechtbank van eerste aanleg',
       name_fr: 'Tribunal de première instance',
       appeal_to: :hof_van_beroep,
       appeal_deadline_days: 30,
@@ -159,6 +161,21 @@ class BelgianCourtService
     }
   }.freeze
 
+  # The captions of the case-law filter's court groups, in each site's language and in sentence case, naming their
+  # members (Sol 2026-11-28 15:17:47Z and 15:52:50Z; the German and English sites had "Level 1" to "Level 4").
+  LEVEL_LABELS = {
+    1 => { nl: 'Hoogste rechtscolleges', fr: 'Cours suprêmes', de: 'Oberste Gerichte und Staatsrat',
+           en: 'Highest courts and Council of State' },
+    2 => { nl: 'Hoven', fr: "Cours d'appel, du travail et d'assises", de: 'Appellations- und Assisenhöfe', en: 'Appeal and assize courts' },
+    3 => { nl: 'Rechtbanken', fr: 'Tribunaux', de: 'Gerichte erster Instanz und Fachgerichte',
+           en: 'First-instance and specialist courts' },
+    4 => { nl: 'Lagere rechtbanken', fr: 'Juridictions inférieures', de: 'Friedensgerichte und Polizeigerichte',
+           en: 'Justices of the peace and police courts' },
+    5 => { nl: 'Administratieve rechtscolleges', fr: 'Juridictions administratives', de: 'Verwaltungsgerichte',
+           en: 'Administrative jurisdictions' }
+  }.freeze
+  ADMINISTRATIVE_GROUP = 5
+
   class << self
     # Get court info by key
     def court_info(court_key)
@@ -173,16 +190,19 @@ class BelgianCourtService
       locale == :nl ? info[:name_nl] : info[:name_fr]
     end
 
-    # Get hierarchy level label
+    # The caption of a court group in the site's language; the French one for any other locale.
     def level_label(level, locale = :nl)
-      labels = {
-        1 => { nl: 'Hoogste Rechtscolleges', fr: 'Cours Supr\u00eames' },
-        2 => { nl: 'Hoven', fr: "Cours d'appel" },
-        3 => { nl: 'Rechtbanken', fr: 'Tribunaux' },
-        4 => { nl: 'Lagere Rechtbanken', fr: 'Juridictions inf\u00e9rieures' }
-      }
+      LEVEL_LABELS.dig(level, locale.to_sym) || LEVEL_LABELS.dig(level, :fr) || "Level #{level}"
+    end
 
-      labels.dig(level, locale) || "Level #{level}"
+    # The group a court is listed under in the case-law filter: its level, or the administrative jurisdictions for an
+    # administrative one below the Council of State (Sol 2026-11-28 15:52:50Z: the Handhavingscollege is no court of
+    # appeal).
+    def selector_level(court_key)
+      info = court_info(court_key)
+      return nil unless info
+
+      info[:category] == :administrative && info[:level] > 1 ? ADMINISTRATIVE_GROUP : info[:level]
     end
   end
 end

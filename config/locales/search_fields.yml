@@ -1,0 +1,40 @@
+nl:
+  search_fields:
+    case_number: Zaaknummer / ECLI
+    court: Instantie
+    summary: Samenvatting
+    subject_matter: Rechtsgebied
+    appellant: Partijen
+    full_text: Volledige tekst
+    dossier_number: Dossiernummer
+    content: Inhoud
+fr:
+  search_fields:
+    case_number: Numéro d’affaire / ECLI
+    court: Institution
+    summary: Résumé
+    subject_matter: Matière
+    appellant: Parties
+    full_text: Texte intégral
+    dossier_number: Numéro de dossier
+    content: Contenu
+de:
+  search_fields:
+    case_number: Aktenzeichen / ECLI
+    court: Institution
+    summary: Zusammenfassung
+    subject_matter: Rechtsgebiet
+    appellant: Parteien
+    full_text: Volltext
+    dossier_number: Dossiernummer
+    content: Inhalt
+en:
+  search_fields:
+    case_number: Case number / ECLI
+    court: Institution
+    summary: Summary
+    subject_matter: Area of law
+    appellant: Parties
+    full_text: Full text
+    dossier_number: Dossier number
+    content: Content

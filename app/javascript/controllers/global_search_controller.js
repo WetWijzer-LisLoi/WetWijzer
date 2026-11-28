@@ -4,7 +4,7 @@ import { uiText } from '../utils/ui_translations'
 
 // ═══════════════════════════════════════════════════════════════════
 // Global Search - Tabbed autocomplete with instant article lookup
-// Tabs: Alles | Wetgeving | Rechtspraak | Dossiers
+// Tabs: Alles | Wetgeving | Rechtspraak | Adviezen | Dossiers
 // ═══════════════════════════════════════════════════════════════════
 
 export default class extends Controller {
@@ -14,23 +14,37 @@ export default class extends Controller {
   connect() {
     this.timeout = null
     this.abortController = null
-    this.activeTab = 'all'  // 'all', 'legislation', 'jurisprudence', 'parliamentary'
+    this.activeTab = 'all'
     this.lastData = null
     this.selectedIndex = -1
     this.handleOutsidePointer = (event) => this.closeOnOutsidePointer(event)
     document.addEventListener('pointerdown', this.handleOutsidePointer, true)
+    this.sourceForm = this.inputTarget.form
+    this.handleSourceChange = (event) => {
+      if (!event.target.matches('input[type="checkbox"][data-source-filters-target]')) return
+      this.clearTimeout()
+      this.abortRequest()
+      this.lastData = null
+      this._tabInitialized = false
+      this.hideResults()
+    }
+    this.sourceForm?.addEventListener('change', this.handleSourceChange)
   }
 
   disconnect() {
     this.clearTimeout()
     this.abortRequest()
     document.removeEventListener('pointerdown', this.handleOutsidePointer, true)
+    this.sourceForm?.removeEventListener('change', this.handleSourceChange)
   }
 
   search() {
     const query = this.inputTarget.value.trim()
 
     if (query.length < 2) {
+      this.clearTimeout()
+      this.abortRequest()
+      this.lastData = null
       this.hideResults()
       return
     }
@@ -41,21 +55,29 @@ export default class extends Controller {
 
   async performSearch(query) {
     this.abortRequest()
-    this.abortController = new AbortController()
+    const request = new AbortController()
+    this.abortController = request
+    const params = new URLSearchParams({ q: query })
+    const checked = []
+    for (const checkbox of this.sourceForm?.querySelectorAll('input[type="checkbox"][data-source-filters-target]') || []) {
+      params.set(checkbox.name, checkbox.checked ? '1' : '0')
+      if (checkbox.checked) checked.push(checkbox.dataset.sourceFiltersTarget)
+    }
 
     try {
-      const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
-        signal: this.abortController.signal,
+      const response = await fetch(`/api/search?${params}`, {
+        signal: request.signal,
         headers: { 'Accept': 'application/json' }
       })
 
       if (!response.ok) throw new Error('Search failed')
 
       const data = await response.json()
+      if (request.signal.aborted) return
       this.lastData = data
       // Only reset to initial tab on first search, not on every keystroke
       if (!this._tabInitialized) {
-        this.activeTab = this._detectInitialTab()
+        this.activeTab = checked.length === 1 ? checked[0] : 'all'
         this._tabInitialized = true
       }
       this.selectedIndex = -1
@@ -65,27 +87,6 @@ export default class extends Controller {
         console.error('Global search error:', e)
       }
     }
-  }
-
-  // Detect which tab to start with based on the page's source pills
-  _detectInitialTab() {
-    const legEl = document.querySelector('[data-source-filters-target="legislation"]')
-    const jurEl = document.querySelector('[data-source-filters-target="jurisprudence"]')
-    const parEl = document.querySelector('[data-source-filters-target="parliamentary"]')
-
-    const legOn = legEl ? legEl.checked : true
-    const jurOn = jurEl ? jurEl.checked : false
-    const parOn = parEl ? parEl.checked : false
-
-    const checkedCount = [legOn, jurOn, parOn].filter(Boolean).length
-
-    // If only one source is checked, jump straight to that tab
-    if (checkedCount === 1) {
-      if (legOn) return 'legislation'
-      if (jurOn) return 'jurisprudence'
-      if (parOn) return 'parliamentary'
-    }
-    return 'all'
   }
 
   // ── Tab switching (client-side, no re-fetch) ──
@@ -106,9 +107,10 @@ export default class extends Controller {
     const hasArticles = data.articles?.length > 0
     const hasLegislation = data.legislation?.length > 0
     const hasJurisprudence = data.jurisprudence?.length > 0
+    const hasOpinions = data.opinions?.length > 0
     const hasParliamentary = data.parliamentary?.length > 0
 
-    if (!hasArticles && !hasLegislation && !hasJurisprudence && !hasParliamentary) {
+    if (!hasArticles && !hasLegislation && !hasJurisprudence && !hasOpinions && !hasParliamentary) {
       this.resultsTarget.innerHTML = `
         <div class="p-4 text-sm text-gray-500 dark:text-gray-400">
           ${this.noResultsText()}
@@ -120,9 +122,10 @@ export default class extends Controller {
 
     // Count results per tab
     const counts = {
-      all: (data.articles?.length || 0) + (data.legislation?.length || 0) + (data.jurisprudence?.length || 0) + (data.parliamentary?.length || 0),
+      all: (data.articles?.length || 0) + (data.legislation?.length || 0) + (data.jurisprudence?.length || 0) + (data.opinions?.length || 0) + (data.parliamentary?.length || 0),
       legislation: (data.articles?.length || 0) + (data.legislation?.length || 0),
       jurisprudence: data.jurisprudence?.length || 0,
+      opinions: data.opinions?.length || 0,
       parliamentary: data.parliamentary?.length || 0
     }
 
@@ -147,7 +150,7 @@ export default class extends Controller {
         data.legislation,
         'law',
         `/?q=${encodeURIComponent(data.query)}`,
-        hasJurisprudence || hasParliamentary
+        hasJurisprudence || hasOpinions || hasParliamentary
       )
     }
 
@@ -156,7 +159,17 @@ export default class extends Controller {
         this.jurisprudenceLabel(),
         data.jurisprudence,
         'case',
-        `/jurisprudence?q=${encodeURIComponent(data.query)}`,
+        `/search?q=${encodeURIComponent(data.query)}&amp;sources[]=jurisprudence`,
+        hasOpinions || hasParliamentary
+      )
+    }
+
+    if ((tab === 'all' || tab === 'opinions') && hasOpinions) {
+      html += this.renderSection(
+        this.tabLabel('opinions'),
+        data.opinions,
+        'article',
+        `/search?q=${encodeURIComponent(data.query)}&amp;sources[]=opinions`,
         hasParliamentary
       )
     }
@@ -166,7 +179,9 @@ export default class extends Controller {
         this.parliamentaryLabel(),
         data.parliamentary,
         'doc',
-        `/parliamentary_work?q=${encodeURIComponent(data.query)}`,
+        data.parliamentary.some(item => item.related_law)
+          ? `/search?q=${encodeURIComponent(data.query)}&amp;sources[]=parliamentary`
+          : `/parliamentary_work?q=${encodeURIComponent(data.query)}`,
         false
       )
     }
@@ -190,6 +205,7 @@ export default class extends Controller {
       { key: 'all',           label: this.tabLabel('all'),           count: counts.all },
       { key: 'legislation',   label: this.tabLabel('legislation'),   count: counts.legislation },
       { key: 'jurisprudence', label: this.tabLabel('jurisprudence'), count: counts.jurisprudence },
+      { key: 'opinions',      label: this.tabLabel('opinions'),      count: counts.opinions },
       { key: 'parliamentary', label: this.tabLabel('parliamentary'), count: counts.parliamentary }
     ]
 
@@ -404,10 +420,10 @@ export default class extends Controller {
 
   tabLabel(key) {
     const labels = {
-      nl: { all: 'Alles', legislation: 'Wetgeving', jurisprudence: 'Rechtspraak', parliamentary: 'Dossiers' },
-      fr: { all: 'Tout', legislation: 'Législation', jurisprudence: 'Jurisprudence', parliamentary: 'Dossiers' },
-      de: { all: 'Alle', legislation: 'Gesetzgebung', jurisprudence: 'Rechtsprechung', parliamentary: 'Dossiers' },
-      en: { all: 'All', legislation: 'Legislation', jurisprudence: 'Case law', parliamentary: 'Parliamentary work' }
+      nl: { all: 'Alles', legislation: 'Wetgeving', jurisprudence: 'Rechtspraak', opinions: 'Adviezen', parliamentary: 'Dossiers' },
+      fr: { all: 'Tout', legislation: 'Législation', jurisprudence: 'Jurisprudence', opinions: 'Avis', parliamentary: 'Dossiers' },
+      de: { all: 'Alle', legislation: 'Gesetzgebung', jurisprudence: 'Rechtsprechung', opinions: 'Gutachten', parliamentary: 'Dossiers' },
+      en: { all: 'All', legislation: 'Legislation', jurisprudence: 'Case law', opinions: 'Advisory opinions', parliamentary: 'Parliamentary work' }
     }
     return (labels[this.locale] || labels.nl)[key] || key
   }

@@ -2,6 +2,7 @@
 
 class UnifiedSearchController < ApplicationController
   JURISPRUDENCE_DATE_INDEX = 'idx_date'
+  SOURCES = %i[legislation jurisprudence opinions parliamentary].freeze
 
   def index
     @title = case I18n.locale when :fr then 'Recherche unifiée' when :de then 'Einheitliche Suche' when :en then 'Unified search' else 'Gecombineerd zoeken' end
@@ -41,12 +42,10 @@ class UnifiedSearchController < ApplicationController
   private
 
   def parse_sources(sources_param)
-    # Jurisprudence re-enabled May 2026 after GDPR pseudonymization verified (98.5% clean, 0 real names)
-    return %i[legislation jurisprudence parliamentary] if sources_param.blank?
+    return SOURCES if sources_param.blank?
 
-    allowed = %i[legislation jurisprudence parliamentary]
     Array(sources_param).filter_map do |value|
-      next unless value.is_a?(String) && allowed.map(&:to_s).include?(value)
+      next unless value.is_a?(String) && SOURCES.map(&:to_s).include?(value)
 
       value.to_sym
     end.uniq
@@ -60,8 +59,8 @@ class UnifiedSearchController < ApplicationController
       case source
       when :legislation
         results[:legislation] = search_legislation(query, per_page, offset)
-      when :jurisprudence
-        results[:jurisprudence] = search_jurisprudence(query, per_page, offset)
+      when :jurisprudence, :opinions
+        results[source] = search_jurisprudence(query, per_page, offset, source)
       when :parliamentary
         results[:parliamentary] = search_parliamentary(query, per_page, offset)
       end
@@ -104,22 +103,24 @@ class UnifiedSearchController < ApplicationController
     { items: [], total: 0 }
   end
 
-  def search_jurisprudence(query, limit, offset)
+  def search_jurisprudence(query, limit, offset, category)
     return { items: [], total: 0 } unless File.exist?(jurisprudence_db_path)
 
     db = @_jurisprudence_db ||= SQLite3::Database.new(jurisprudence_db_path)
     fts_query = query.gsub(/[^\p{L}\p{N}\s]/, ' ').squish
     source = jurisprudence_source(db)
+    # Select by indexed case number in a separate id set, so the date-index
+    # scan can still count and page without reading the decisions' full text.
+    opinion_ids = "SELECT id FROM cases WHERE #{Search::OpinionClassification.sql('case_number')}"
+    membership = category == :opinions ? 'IN' : 'NOT IN'
+    matches = "id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?) AND id #{membership} (#{opinion_ids})"
 
-    total = db.execute(
-      "SELECT COUNT(*) FROM #{source} WHERE id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)",
-      [fts_query]
-    ).first[0]
+    total = db.get_first_value("SELECT COUNT(*) FROM #{source} WHERE #{matches}", [fts_query])
     return { items: [], total: total } if offset >= total
 
     rows = db.execute(<<~SQL, [fts_query, limit, offset])
       WITH page_ids AS MATERIALIZED (
-        SELECT id FROM #{source} WHERE id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)
+        SELECT id FROM #{source} WHERE #{matches}
         ORDER BY decision_date DESC, id ASC LIMIT ? OFFSET ?
       )
       SELECT id, case_number, court, decision_date, language_id
@@ -129,13 +130,14 @@ class UnifiedSearchController < ApplicationController
 
     items = rows.map do |row|
       lang_id = row[4].to_s == '2' ? 2 : 1
+      kind = I18n.t('search_sources.decision') if Search::OpinionClassification.privacy_decision?(row[1])
       {
         id: row[0],
         title: row[1],
-        subtitle: "#{row[2]} - #{row[3]}",
+        subtitle: [kind, row[2], row[3]].compact_blank.join(' - '),
         url: jurisprudence_path(row[1], language_id: lang_id),
         language_id: lang_id,
-        source: :jurisprudence
+        source: category
       }
     end
 
@@ -160,17 +162,24 @@ class UnifiedSearchController < ApplicationController
 
     db = @_chamber_db ||= SQLite3::Database.new(chamber_db_path)
     fts_query = ParliamentaryFtsQuery.build(query)
+    bindings = { query: fts_query }
+    matches = 'id IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH :query)'
+    order = 'id DESC'
+    related_ids = Search::ParliamentaryLawMatches.document_ids(query, db: db)
+    if related_ids.any?
+      linked = 'id IN (SELECT value FROM json_each(:related_ids))'
+      bindings[:related_ids] = related_ids.to_json
+      matches = "(#{matches} OR #{linked})"
+      order = "#{linked} DESC, #{order}"
+    end
 
-    total = db.execute(
-      'SELECT COUNT(*) FROM documents WHERE id IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?)',
-      [fts_query]
-    ).first[0]
+    total = db.get_first_value("SELECT COUNT(*) FROM documents WHERE #{matches}", bindings)
     return { items: [], total: total } if offset >= total
 
     rows = db.execute(
       'SELECT id, title, parliament, dossier_number, document_date, language, document_type, document_number FROM documents ' \
-      'WHERE id IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?) ORDER BY id DESC LIMIT ? OFFSET ?',
-      [fts_query, limit, offset]
+      "WHERE #{matches} ORDER BY #{order} LIMIT :limit OFFSET :offset",
+      bindings.merge(limit: limit, offset: offset)
     )
 
     { items: rows.map { |row| parliamentary_item(row) }, total: total }
@@ -278,6 +287,7 @@ class UnifiedSearchController < ApplicationController
     [
       { key: :legislation, label: case I18n.locale when :fr then 'Législation' when :de then 'Gesetzgebung' when :en then 'Legislation' else 'Wetgeving' end, icon: 'document' },
       { key: :jurisprudence, label: case I18n.locale when :fr then 'Jurisprudence' when :de then 'Rechtsprechung' when :en then 'Case law' else 'Rechtspraak' end, icon: 'scale' },
+      { key: :opinions, label: I18n.t('search_sources.opinions'), icon: 'document' },
       { key: :parliamentary, label: case I18n.locale when :fr then 'Travaux parlementaires' when :de then 'Parlamentarische Arbeit' when :en then 'Parliamentary work' else 'Parlementaire stukken' end, icon: 'building' }
     ]
   end

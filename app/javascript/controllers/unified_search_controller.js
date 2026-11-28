@@ -103,7 +103,7 @@ export default class extends Controller {
         this.focusIndexValue = -1
         this.clearHighlights()
         break
-      case "1": case "2": case "3": case "4":
+      case "1": case "2": case "3": case "4": case "5":
         // Tab switching via number keys
         event.preventDefault()
         const tabIndex = parseInt(event.key) - 1

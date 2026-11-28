@@ -8,6 +8,29 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.122] - 2026-11-28
+
+### Added
+
+- The public search filters of the homepage, /laws and /search take the same fields. Case law and advisory opinions each have their own search fields, and parliamentary documents their own; phrase matching and an empty selection are kept as chosen. Both title scopes read "Titel / Populaire benaming", and language, institution, legal subject, document type and older year selections are applied.
+- Advisory opinions (Council of State opinions and AVIS documents) are a source of their own beside case law, with their own count, pages, sort, suggestions, search tab and feed. A source that could not be searched no longer shows zero results on /laws.
+- The advanced form offers all nine legal subjects in the site's language, the labour court of appeal, the court of assizes, the enterprise court (also under its former commercial-court names) and the justice of the peace, and a separate choice for proposals for resolutions among the parliamentary document types. Court and subject keys of existing links keep working.
+- Every catalogue name of the popular laws, in all four languages, finds its law and the parliamentary documents already linked to it; other title matches stay in the results.
+
+### Changed
+
+- A chatbot question whose every request to the selected AI model was refused by the provider before any answer was generated, as the provider's documentation describes that refusal, and that delivered no answer, costs nothing: its credits come back once. Every other failure after AI processing started keeps the charge. The FAQ entry "When is a question charged?" names this case and the budget limit of 2026-11-24 in all four languages.
+- Provider error logs name only the HTTP status and a documented error code. The Azure error line no longer contains the start of the provider's response, and its content-filter line names only the documented categories and values.
+- The court names of the advanced search and of the case-law filters are written as the courts are named, such as "Cour de cassation", "Cour constitutionnelle", "Rechtbank van eerste aanleg" and "Hof van beroep"; proper names such as "Hof van Cassatie" keep theirs.
+
+### Fixed
+
+- A search from the homepage form shows its legislation results with the page itself. They were loaded in a second request, which on a first search could fail ("Laden mislukt") until the section was retried.
+- The chat says that nothing was charged only when the server states a zero charge, and says so when the credits of a question are still to be returned, also for an error shown at the end of a streamed answer.
+- The court groups of the case-law filter are captioned in the site's language and in sentence case, and name their members. The French captions showed escape codes ("Cours Suprêmes", now "Cours suprêmes"), the German and English sites read "Level 1" to "Level 4", and the Dutch captions were in title case. The Handhavingscollege is listed among the administrative jurisdictions instead of the courts of appeal.
+- Bookmarks of judgments, advisory opinions and parliamentary documents saved from the search results (since 1.1.1) open at that judgment or document on the bookmarks page, show its case number or source instead of a NUMAC, show their saved state on the results, and survive an export and a new import. A results page checks all its bookmark buttons in one request.
+- The bookmarks page had older defects, now fixed: deleting, moving or clearing bookmarks there was never saved in the account, so they came back after a reload; it worked on the first 500 bookmarks only; after a reload it showed no folders and no dates; an import sent every bookmark again and reported them all as imported, also when the server kept none, as after the session had ended; and a law saved in another language edition reopened in the page's language. It now works on the whole list, saves every change on the account and says when part of a change could not be saved, keeps folders, dates and the language edition, and imports only new bookmarks. An import cut short by the end of the session says how many bookmarks were kept, and the same file imported again after signing in adds the rest; signed out, the page says that an imported file is shown for that visit only.
+
 ## [1.1.121] - 2026-11-28
 
 ### Added

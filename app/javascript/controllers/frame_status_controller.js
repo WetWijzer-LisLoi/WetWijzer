@@ -14,6 +14,9 @@ export default class extends Controller {
     loading: String,
     duration: { type: Number, default: 1200 },
     mountSelector: String,
+    // A list rendered with its page (no request of its own, so no frame load): it announces its completed line once,
+    // on connect, as a loaded frame does (Sol 2026-11-28 13:23:39Z, the legislation list of a full-page search).
+    announce: Boolean,
   };
 
   connect() {
@@ -39,6 +42,8 @@ export default class extends Controller {
     if (this.element.tagName === 'TURBO-FRAME' && this.element.getAttribute('src')) {
       if (this.element.hasAttribute('complete')) this.showCompletedPill();
       else this.onFrameRequestStart();
+    } else if (this.announceValue) {
+      this.showCompletedPill();
     }
   }
 

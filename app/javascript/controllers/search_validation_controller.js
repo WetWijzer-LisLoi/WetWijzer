@@ -116,26 +116,14 @@ export default class extends Controller {
   /**
    * Validates form before submission
    * Checks for required selections and provides visual feedback
-   * @param {Event} event - The form submit event
    * @return {void}
    */
-  validate(event) {
-    const missing = [];
-
-    const typesOk = this.anyChecked(this.typesTarget);
-    if (!typesOk) missing.push({ key: "types", el: this.typesTarget });
-
-    const langsOk = this.anyChecked(this.languagesTarget);
-    if (!langsOk) missing.push({ key: "languages", el: this.languagesTarget });
-
-    const scopeOk = this.scopeSelected(this.scopeTarget);
-    if (!scopeOk) missing.push({ key: "scope", el: this.scopeTarget });
-
-    // Do not prevent submit; allow server to render translated validation messages.
-    // Optionally add a brief visual hint before navigation begins.
-    if (missing.length > 0) {
-      // Briefly highlight each missing section
-      missing.forEach((m) => this.highlight(m.el));
+  validate() {
+    const legislation = this.element.querySelector('input[type="checkbox"][name="source_legislation"]');
+    if (legislation?.checked !== false) {
+      for (const group of [this.typesTarget, this.languagesTarget, this.scopeTarget]) {
+        if (!this.anyChecked(group)) this.highlight(group);
+      }
     }
 
     // Immediately show loading UI feedback while Turbo navigates.
@@ -158,21 +146,6 @@ export default class extends Controller {
       if (box.checked) return true;
     }
     return false;
-  }
-
-  /**
-   * Checks if at least one search scope is selected
-   * @param {HTMLElement} container - The scope container element
-   * @return {boolean} True if title or text search is selected
-   */
-  scopeSelected(container) {
-    if (!container) return false;
-    const title = container.querySelector('input[name="search_in_title"]');
-    const text = container.querySelector('input[name="search_in_text"]');
-    // search_in_title defaults to checked unless explicitly turned off
-    const titleOn = !!(title && title.checked);
-    const textOn = !!(text && text.checked);
-    return titleOn || textOn;
   }
 
   /**

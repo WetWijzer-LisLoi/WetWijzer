@@ -61,8 +61,8 @@ xml.rss version: '2.0', 'xmlns:atom' => 'http://www.w3.org/2005/Atom' do
       end
     end
 
-    # === Jurisprudence items ===
-    Array(@rss_jurisprudence).each do |kase|
+    # Both record types link to their existing document pages.
+    (Array(@rss_jurisprudence) + Array(@rss_opinions)).each do |kase|
       xml.item do
         title = "#{kase[:court]} – #{kase[:case_number]}"
         xml.title title
@@ -80,10 +80,12 @@ xml.rss version: '2.0', 'xmlns:atom' => 'http://www.w3.org/2005/Atom' do
           xml.pubDate pub_date.to_time.rfc2822 if pub_date
         end
 
-        category = case I18n.locale
-                   when :en, :de then I18n.t('credits.source_jurisprudence')
-                   when :fr then 'Jurisprudence'
-                   else 'Rechtspraak'
+        category = if kase[:source] == :opinions
+                     I18n.t('search_sources.opinions')
+                   elsif Search::OpinionClassification.privacy_decision?(kase[:case_number])
+                     I18n.t('search_sources.decision')
+                   else
+                     I18n.t('global_search.jurisprudence')
                    end
         xml.category category
 
@@ -92,10 +94,8 @@ xml.rss version: '2.0', 'xmlns:atom' => 'http://www.w3.org/2005/Atom' do
         description << "<br>#{ERB::Util.html_escape(String.new(kase[:court].to_s))} – #{ERB::Util.html_escape(String.new(kase[:case_number].to_s))}"
         if kase[:decision_date].present?
           label = case I18n.locale
-                  when :fr then 'Date de décision'
-                  when :en then 'Date of decision'
-                  when :de then 'Entscheidungsdatum'
-                  else 'Beslissingsdatum'
+                  when :fr, :en then 'Date'
+                  else 'Datum'
                   end
           description << "<br>#{label}: #{ERB::Util.html_escape(String.new(kase[:decision_date].to_s))}"
         end

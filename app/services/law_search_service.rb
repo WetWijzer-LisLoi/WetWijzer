@@ -126,13 +126,17 @@ class LawSearchService
 
     ensure_sqlite_timeout if sqlite_adapter?
 
+    scope = filtered_scope(params, german_site: german_site)
+    scope = by_text_or_title(scope, params)
+    apply_sort(scope, params)
+  end
+
+  def self.filtered_scope(params, german_site: false)
     scope = base_scope(german_site: german_site)
     scope = by_language(scope, params, german_site: german_site)
     scope = by_type(scope, params, german_site: german_site)
     scope = by_status_flags(scope, params)
-    scope = by_date_range(scope, params)
-    scope = by_text_or_title(scope, params)
-    apply_sort(scope, params)
+    by_date_range(scope, params)
   end
 
   # The rows a search may return: Dutch and French, and on the German site
@@ -383,23 +387,53 @@ class LawSearchService
     title = params[:title]
     return scope if title.blank?
 
-    # Auto-detect NUMAC: if query is exactly 10 digits, search in NUMAC field
-    cleaned_query = title.to_s.gsub(/[^0-9]/, '')
-    return scope.where('numac LIKE ?', "%#{sanitize_sql_like(cleaned_query)}%") if cleaned_query.length == 10
-
     # Determine search mode (default: flexible for better UX)
     mode = params[:search_mode] == 'exact' ? :exact : :flexible
 
-    return perform_article_text_search(scope, title, params, mode) if params[:search_in_text] == '1'
-    return scope unless search_in_title_on?(params)
+    explicit_scope = params[:scope_present].present?
+    search_text = params[:search_in_text] == '1'
+    # Before the form had a scope marker, enabling text dispatched directly to
+    # article search. Keep those links working. Submitted forms send only their
+    # checked boxes, so an absent Title or Tags is an explicit exclusion.
+    search_title = title_scope_enabled?(params)
+    params = params.merge(search_in_tags: '0') if explicit_scope && !params.key?(:search_in_tags)
 
-    # `scope` already carries language/type/status/date restrictions. A title
-    # alias must neither escape those nor replace a body-only search.
+    # A NUMAC is an identifier on the record. Text-only and tags-only form
+    # submissions can also look for references to that number in those fields.
+    cleaned_query = title.to_s.gsub(/[^0-9]/, '')
+    return scope.where('numac LIKE ?', "%#{sanitize_sql_like(cleaned_query)}%") if cleaned_query.length == 10 && (!explicit_scope || search_title)
+
+    if search_text
+      matches = perform_article_text_search(scope, title, params, mode)
+      return matches unless search_title
+
+      # The article strategy already includes tags if requested.
+      titles = perform_title_search(scope, title, params.merge(search_in_tags: '0'), mode)
+      matches = matches.distinct.or(titles.distinct)
+    elsif search_title
+      matches = perform_title_search(scope, title, params, mode)
+    elsif params[:search_in_tags] == '1'
+      return search_tags_only(scope, title, mode)
+    else
+      return explicit_scope ? scope.none : scope
+    end
+
     common_numacs = LawCommonNames.numacs_for(title)
-    return scope.where(numac: common_numacs) if common_numacs.any?
+    return matches if common_numacs.empty?
 
-    perform_title_search(scope, title, params, mode)
+    # Keep title and tag matches (including amending laws). Put the catalogue
+    # instrument first even when its official title lacks the search term.
+    matches.or(scope.where(numac: common_numacs).distinct(matches.distinct_value))
+           .in_order_of(:numac, common_numacs, filter: false)
   end
+
+  def self.search_tags_only(scope, title, mode)
+    terms = mode == :exact ? [normalize_query(title)] : extract_tokens(title)
+    return scope.none if terms.empty?
+
+    terms.reduce(scope) { |matches, term| matches.where("LOWER(tags) LIKE ? ESCAPE '\\'", "%#{sanitize_sql_like(term)}%") }
+  end
+  private_class_method :search_tags_only
 
   def self.perform_article_text_search(scope, title, params, mode)
     if mode == :flexible
@@ -427,12 +461,12 @@ class LawSearchService
       tag_sql, binds = build_tags_predicate_and_binds(title)
       tag_matches = scope.where("(tags IS NOT NULL AND (#{tag_sql}))", *binds)
       result = if matching_pairs.any?
-                 scope.where(numac: matching_pairs.map { |p| p[0] }).or(tag_matches).distinct
+                 scope.where(%i[numac language_id] => matching_pairs).or(tag_matches).distinct
                else
                  tag_matches.distinct
                end
     elsif matching_pairs.any?
-      result = scope.where(numac: matching_pairs.map { |p| p[0] }).distinct
+      result = scope.where(%i[numac language_id] => matching_pairs).distinct
     else
       result = scope.none
     end
@@ -668,8 +702,8 @@ class LawSearchService
     #   2. "%\" #{t} %" - token in middle (space before)
     #   3. "%\" #{t}\"%" - token at end after space
     #   4. "%\"#{t}.%" - token with dot notation (e.g., "BW.", "C. Civ.")
-    ors = tokens.map { '(LOWER(tags) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(tags) LIKE ?)' }.join(' OR ')
-    binds = tokens.flat_map { |t| ["%\"#{t} %", "% #{t} %", "% #{t}\"%", "%\"#{t}.%"] }
+    ors = tokens.map { '(LOWER(tags) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(tags) LIKE ?)' }.join(' OR ')
+    binds = tokens.flat_map { |t| ["%\"#{t}\"%", "%\"#{t} %", "% #{t} %", "% #{t}\"%", "%\"#{t}.%"] }
     ["(tags IS NOT NULL AND (#{ors}))", binds]
   end
   private_class_method :build_tags_predicate_and_binds
@@ -836,11 +870,11 @@ class LawSearchService
   end
   private_class_method :use_fts?
 
-  # Returns true if title search should be applied. Defaults to true when param missing.
-  def self.search_in_title_on?(params)
-    params[:search_in_title] != '0'
+  def self.title_scope_enabled?(params)
+    return params[:search_in_title] == '1' if params[:scope_present].present?
+
+    params[:search_in_text] != '1' && params[:search_in_title] != '0'
   end
-  private_class_method :search_in_title_on?
 
   # Normalize and clamp the query string
   def self.normalize_query(str)

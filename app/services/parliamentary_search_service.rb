@@ -10,13 +10,50 @@
 #   ParliamentarySearchService.search(query: "klimaat", parliament: "Kamer", year: "2024")
 class ParliamentarySearchService
   DEFAULT_PER_PAGE = 20
-  SearchResult = Struct.new(:results, :total_count, keyword_init: true)
+  SEARCH_FIELDS = %w[title dossier_number content].freeze
+  DEFAULT_FIELDS = %w[title dossier_number].freeze
+  SearchResult = Struct.new(:results, :total_count, :error, keyword_init: true)
   PARLIAMENT_ALIASES = { 'kamer' => 'chamber', 'senaat' => 'senate' }.freeze
+  # A category accepts complete Dutch or French type names. In particular, a
+  # proposal for a resolution is a different document from a resolution.
+  DOCUMENT_TYPES = {
+    'wetsontwerp' => ['wetsontwerp', 'projet de loi'],
+    'wetsvoorstel' => ['wetsvoorstel', 'proposition de loi'],
+    'amendement' => %w[amendement amendementen amendements],
+    'verslag' => ['verslag', 'rapport', 'verslag (verwijzend)', 'aanvullend verslag', 'rapport complémentaire', 'informatieverslag', "rapport d'information"],
+    'resolutie' => %w[resolutie résolution],
+    'voorstel van resolutie' => ['voorstel van resolutie', 'proposition de résolution'],
+    'motie' => %w[motie motion],
+    'advies' => ['advies', 'avis', 'advies van de raad van state', "avis du conseil d'état"],
+    'bijlage' => %w[bijlage annexe]
+  }.freeze
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
   # The LIKE fallback reads the title; the index holds neither the parliament nor the document type.
-  CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|document_type/
+  CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|document_type|json_each/
 
   class << self
+    def selected_fields(params)
+      return SEARCH_FIELDS & Array(params[:parl_fields]) if params.key?(:parl_fields_present) || params.key?(:parl_fields)
+
+      params[:parl_search_body] == '1' ? SEARCH_FIELDS : DEFAULT_FIELDS
+    end
+
+    def available_years
+      path = ParliamentaryRelations.chamber_db_path
+      return [] unless File.file?(path)
+
+      Rails.cache.fetch(['parliamentary-search-years', path, File.mtime(path).to_i], expires_in: 1.day) do
+        db = SQLite3::Database.new(path, readonly: true)
+        years = db.execute("SELECT DISTINCT substr(document_date, 1, 4) FROM documents WHERE document_date >= '1830'")
+        years.flatten.map(&:to_i).grep(1830..(Date.current.year + 1)).sort.reverse
+      ensure
+        db&.close
+      end
+    rescue SQLite3::Exception, SystemCallError => e
+      Rails.logger.warn("[ParliamentarySearch] year list unavailable (#{e.class})")
+      []
+    end
+
     # Saved searches used the Dutch labels as values. The corpus uses these
     # canonical keys, irrespective of the visitor's interface language.
     def normalize_parliament(value)
@@ -32,13 +69,17 @@ class ParliamentarySearchService
     # @param sort [String] Sort order: date_desc, date_asc
     # @return [SearchResult] Struct with :results array and :total_count
     def search(query: nil, parliament: nil, year: nil, doc_type: nil, lang: nil,
-               search_body: false, date_from: nil, date_to: nil,
+               search_body: false, fields: nil, exact: false, date_from: nil, date_to: nil,
                page: 1, per_page: DEFAULT_PER_PAGE, sort: 'date_desc')
-      return SearchResult.new(results: [], total_count: 0) unless db_path_exists?
+      return SearchResult.new(results: [], error: :unavailable) unless db_path_exists?
+
+      fields ||= search_body ? SEARCH_FIELDS : DEFAULT_FIELDS
+      fields = SEARCH_FIELDS & Array(fields)
+      return SearchResult.new(results: [], total_count: 0) if query.present? && fields.empty?
 
       db = connection
       conditions, bind_params = build_conditions(db, query, parliament, year, doc_type: doc_type,
-                                                                              lang: lang, search_body: search_body,
+                                                                              lang: lang, fields: fields, exact: exact,
                                                                               date_from: date_from, date_to: date_to)
 
       where_clause = conditions.any? ? "WHERE #{conditions.join(' AND ')}" : ''
@@ -55,7 +96,7 @@ class ParliamentarySearchService
 
       # Pagination
       safe_page = [page.to_i, 1].max
-      safe_per_page = per_page.to_i.clamp(1, 200)
+      safe_per_page = per_page.to_i.clamp(1, 500)
       offset = (safe_page - 1) * safe_per_page
 
       # The rows of the page are chosen first, and only those rows are read: see documents_source.
@@ -81,8 +122,8 @@ class ParliamentarySearchService
 
       SearchResult.new(results: rows, total_count: total)
     rescue StandardError => e
-      Rails.logger.error("ParliamentarySearchService error: #{e.message}")
-      SearchResult.new(results: [], total_count: 0)
+      Rails.logger.error("[ParliamentarySearch] source unavailable (#{e.class})")
+      SearchResult.new(results: [], error: :unavailable)
     end
 
     private
@@ -104,50 +145,48 @@ class ParliamentarySearchService
     end
 
     def db_path_exists?
-      File.exist?(db_path)
+      File.file?(db_path)
     end
 
     def connection
-      @connection ||= SQLite3::Database.new(db_path)
+      @connection ||= SQLite3::Database.new(db_path, readonly: true)
     end
 
-    def fts5_available?(db)
-      return @fts5_available unless @fts5_available.nil?
-
-      @fts5_available = begin
-        db.execute('SELECT 1 FROM documents_fts LIMIT 0')
-        true
-      rescue StandardError => e
-        Rails.logger.warn("[ParliamentarySearch] Operation failed: #{e.message}")
-        false
-      end
+    def fts_covers?(db, fields)
+      indexed_columns = db.execute('PRAGMA table_info(documents_fts)').map { |column| column[1] }
+      (fields - indexed_columns).empty?
     end
 
-    def build_conditions(db, query, parliament, year, doc_type: nil, lang: nil, search_body: false,
+    def build_conditions(db, query, parliament, year, doc_type: nil, lang: nil, fields: DEFAULT_FIELDS, exact: false,
                          date_from: nil, date_to: nil)
       conditions = []
       bind_params = []
 
       if query.present?
-        fts_expr = ParliamentaryFtsQuery.build(query, word: /\p{Word}+/, quote_words: true)
-        if fts5_available?(db) && fts_expr.present?
+        linked_ids = fields.include?('title') ? Search::ParliamentaryLawMatches.document_ids(query, db: db) : []
+        fts_expr = exact ? Search::QueryTerms.fts_phrase(query) : ParliamentaryFtsQuery.build(query, word: /\p{Word}+/, quote_words: true)
+        if fts_expr.present? && fts_covers?(db, fields)
           # Quote each token so FTS5 punctuation (covid-19, art. 7, parentheses)
           # is literal text, not MATCH operators; raw input raised or returned 0.
           # An opinion number is a phrase of its own (ParliamentaryFtsQuery).
-          conditions << 'id IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?)'
+          row_ids = 'SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?'
           # FTS indexes body text as well as metadata. Its availability must
           # not silently enable the unchecked body scope, nor search unrelated
           # parliament/document-type metadata that the LIKE fallback omits.
-          columns = search_body ? 'title content dossier_number' : 'title dossier_number'
-          bind_params << "{#{columns}} : (#{fts_expr})"
-        elsif search_body
-          # LIKE fallback with body search enabled
-          conditions << '(title LIKE ? OR content LIKE ? OR dossier_number LIKE ?)'
-          bind_params += ["%#{query}%", "%#{query}%", "%#{query}%"]
+          bind_params << "{#{fields.join(' ')}} : (#{fts_expr})"
+          if linked_ids.any?
+            row_ids += ' UNION ALL SELECT value FROM json_each(?)'
+            bind_params << linked_ids.to_json
+          end
+          conditions << "id IN (#{row_ids})"
         else
-          # LIKE fallback without body search (fast, title-only)
-          conditions << '(title LIKE ? OR dossier_number LIKE ?)'
-          bind_params += ["%#{query}%", "%#{query}%"]
+          matches, values = Search::QueryTerms.like_condition(fields, query, exact: exact)
+          bind_params.concat(values)
+          if linked_ids.any?
+            matches = "(#{matches}) OR id IN (SELECT value FROM json_each(?))"
+            bind_params << linked_ids.to_json
+          end
+          conditions << "(#{matches})"
         end
       end
 
@@ -175,8 +214,16 @@ class ParliamentarySearchService
       end
 
       if doc_type.present?
-        conditions << 'document_type = ?'
-        bind_params << doc_type
+        # The corpus indexes the original, case-sensitive spelling. Fold its
+        # small list of distinct labels in Ruby (SQLite NOCASE is ASCII-only)
+        # and keep the indexed equality lookup for the count and result page.
+        key = doc_type.to_s.downcase.tr('_’', " '")
+        names = DOCUMENT_TYPES.fetch(key) { [key] }
+        types = db.execute('SELECT DISTINCT document_type FROM documents WHERE document_type IS NOT NULL').flatten.select do |stored|
+          names.include?(stored.downcase.tr('_’', " '"))
+        end
+        conditions << 'document_type IN (SELECT value FROM json_each(?))'
+        bind_params << types.to_json
       end
 
       if lang.present?

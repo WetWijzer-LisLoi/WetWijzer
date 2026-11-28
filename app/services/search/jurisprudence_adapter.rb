@@ -3,8 +3,9 @@
 module Search
   class JurisprudenceAdapter < BaseAdapter
     def search(query, filters: {}, limit: 10)
-      conditions = []
+      conditions = [classification_filter, "cases.case_number <> ''"]
       params = []
+      build_filters(filters, conditions, params)
 
       if query.present?
         # FTS phrase match in a bounded rowid subquery, replacing what used to
@@ -18,15 +19,14 @@ module Search
         # unbounded, MATCH 'arrest' streams the whole match set into the
         # date sort (measured 2.7s live); the 300 best-ranked rows cost
         # 143ms and the date ordering below still gets applied to them.
-        conditions << 'id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?' \
-                      ' ORDER BY rank LIMIT 300)'
-        params << phrase
+        # Select eligible rows before the rank cutoff; the other group can
+        # otherwise fill all 300 slots even when this group has good matches.
+        conditions = ['id IN (SELECT cases_fts.rowid FROM cases_fts JOIN cases ON cases.id = cases_fts.rowid ' \
+                      "WHERE cases_fts MATCH ? AND #{conditions.join(' AND ')} ORDER BY cases_fts.rank LIMIT 300)"]
+        params.unshift(phrase)
       end
 
-      build_filters(filters, conditions, params)
-
-      where_clause = conditions.any? ? "WHERE #{conditions.join(' AND ')}" : ''
-      sql = "SELECT id, case_number, court, decision_date, language_id FROM cases #{where_clause} ORDER BY decision_date DESC LIMIT ?"
+      sql = "SELECT id, case_number, court, decision_date, language_id FROM cases WHERE #{conditions.join(' AND ')} ORDER BY decision_date DESC LIMIT ?"
       params << limit
 
       db.execute(sql, params).filter_map do |row|
@@ -36,21 +36,18 @@ module Search
         {
           id: row[0],
           title: truncate(row[1], 60),
-          subtitle: "#{row[2]} - #{row[3]}",
+          subtitle: [decision_label(row[1]), row[2], row[3]].compact_blank.join(' - '),
           # WW-SEC-15: the imported case number is encoded as a path segment.
           url: Rails.application.routes.url_helpers.jurisprudence_path(ecli: row[1].to_s, language_id: lang_id),
           source: source_name,
           score: 1.0
         }
       end
-    rescue StandardError => e
-      Rails.logger.error("JurisprudenceAdapter#search error: #{e.message}")
-      []
     end
 
     def get_context(id)
       row = db.execute(
-        'SELECT id, case_number, court, decision_date, full_text FROM cases WHERE id = ?',
+        "SELECT id, case_number, court, decision_date, full_text FROM cases WHERE id = ? AND #{classification_filter}",
         [id]
       ).first
       return nil unless row
@@ -80,6 +77,17 @@ module Search
 
     private
 
+    def classification_filter
+      opinion = OpinionClassification.sql('cases.case_number')
+      source_name == :opinions ? "(#{opinion})" : "NOT (#{opinion})"
+    end
+
+    def decision_label(case_number)
+      return unless OpinionClassification.privacy_decision?(case_number)
+
+      I18n.t('search_sources.decision', locale: options.fetch(:locale, I18n.locale))
+    end
+
     def db
       @db ||= open_corpus_db(db_path)
     end
@@ -92,22 +100,22 @@ module Search
 
     def build_filters(filters, conditions, params)
       if filters[:court].present?
-        conditions << 'court LIKE ?'
+        conditions << 'cases.court LIKE ?'
         params << "%#{filters[:court]}%"
       end
 
       if filters[:year].present?
-        conditions << 'decision_date LIKE ?'
+        conditions << 'cases.decision_date LIKE ?'
         params << "#{filters[:year]}-%"
       end
 
       if filters[:date_from].present?
-        conditions << 'decision_date >= ?'
+        conditions << 'cases.decision_date >= ?'
         params << filters[:date_from]
       end
 
       if filters[:date_to].present?
-        conditions << 'decision_date <= ?'
+        conditions << 'cases.decision_date <= ?'
         params << filters[:date_to]
       end
 
@@ -115,9 +123,9 @@ module Search
 
       # DB uses integer language_id: 1=NL, 2=FR. Also check ECLI suffix as fallback.
       conditions << if filters[:lang].to_s.upcase == 'FR' || filters[:lang] == '2'
-                      "(language_id = 2 OR case_number LIKE '%-FR')"
+                      "(cases.language_id = 2 OR cases.case_number LIKE '%-FR')"
                     else
-                      "(language_id = 1 OR case_number LIKE '%-NL')"
+                      "(cases.language_id = 1 OR cases.case_number LIKE '%-NL')"
                     end
     end
   end

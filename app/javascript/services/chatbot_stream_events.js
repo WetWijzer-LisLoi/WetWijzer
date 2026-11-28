@@ -118,27 +118,37 @@ const NOTHING_CHARGED = {
   en: 'Nothing was charged.'
 }
 
+// A refund the server owes while the question's amount is still reserved
+// (credits_info.refund_pending): it is recorded and will be given, but the
+// balance does not show it yet.
+const REFUND_PENDING = {
+  nl: 'U krijgt de credits voor deze vraag nog terug.',
+  fr: 'Les crédits de cette question vous seront restitués.',
+  de: 'Sie erhalten die Credits für diese Frage noch zurück.',
+  en: 'You will get the credits for this question back.'
+}
+
 // A code-only error event or body says in its own words whether this
 // question's credits came back. The server states a retained charge in
 // `charge_notice`, already localized, exactly once; it is appended as sent.
-// Without it, a code that used to promise "nothing was charged" (a fence
-// after the model ran) still does, truthfully, when the payload reports no
-// deduction. Our own budget caps say so too (owner decision 2026-11-24: a
-// question they stop before the selected generation model was called costs
-// nothing, even after its embedding), but only on a stated zero (Sol
-// 21:28:20Z): an explicit free preflight or a confirmed refund carries
-// credits_deducted 0; a missing credits_info, or a refund still pending
-// (credits_deducted null), establishes neither.
+// A refund still owed says that it is coming, whatever the code. Without
+// either, the account fence and our own budget caps (owner decision
+// 2026-11-24: a question they stop before the selected generation model was
+// called costs nothing, even after its embedding) say that nothing was
+// charged, but only on a stated numeric zero (Sol 21:28:20Z, and for the
+// fence Sol 2026-11-28 13:23:39Z): an explicit free preflight or a confirmed
+// refund carries credits_deducted 0; a missing credits_info or a deduction
+// that is null or unknown claims neither, and a positive one is never free.
 const BUDGET_REFUSALS = ['model_daily_cap', 'provider_monthly_cap', 'provider_budget_unavailable']
 
 export function withChargeNotice(message, parsed, language) {
   const lang = language || 'nl'
   const notice = typeof parsed?.charge_notice === 'string' ? parsed.charge_notice.trim() : ''
   if (notice) return `${message}\n\n${notice}`
-  const deducted = parsed?.credits_info ? parsed.credits_info.credits_deducted : undefined
-  const free = BUDGET_REFUSALS.includes(parsed?.error)
-    ? deducted === 0
-    : parsed?.error === 'account_inactive' && !(deducted > 0)
+  const info = parsed?.credits_info
+  if (info?.refund_pending === true) return `${message} ${REFUND_PENDING[lang] || REFUND_PENDING.nl}`
+  const statedZero = info?.credits_deducted === 0
+  const free = statedZero && (BUDGET_REFUSALS.includes(parsed?.error) || parsed?.error === 'account_inactive')
   return free ? `${message} ${NOTHING_CHARGED[lang] || NOTHING_CHARGED.nl}` : message
 }
 
@@ -225,11 +235,19 @@ export function heartbeatProgress(elapsedSeconds, language) {
   return { percent: Math.min(90, 60 + elapsed), label: `${label}...` }
 }
 
-// A terminal timeout is a normal result payload: the server already refunded
-// and supplies a localized explanation in `answer`. Never show the internal
-// machine code (`timeout`) in the UI.
-export function terminalErrorMessage(data) {
-  return data.error === 'timeout' ? (data.answer || data.error) : data.error
+// A result payload shown as an error: a provider error, a timeout or a
+// safety block. A terminal timeout is a normal result payload: the server
+// supplies a localized explanation in `answer`. Never show the internal
+// machine code (`timeout`) in the UI. The server writes a retained charge into
+// the shown text itself (attach_work_charge_notice!), so the charge sentence
+// is never added a second time; a refund still owed and the other states are
+// told as for a JSON error (Sol 2026-11-28 14:44:14Z: the streamed result
+// ignored credits_info, so a pending refund was not mentioned).
+export function terminalErrorMessage(data, language) {
+  const message = data.error === 'timeout' ? (data.answer || data.error) : data.error
+  const notice = typeof data.charge_notice === 'string' ? data.charge_notice.trim() : ''
+  const stated = notice && typeof message === 'string' && message.includes(notice)
+  return withChargeNotice(message, stated ? { ...data, charge_notice: undefined } : data, language)
 }
 
 export function incompleteResponseMessage(language) {

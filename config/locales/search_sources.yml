@@ -1,0 +1,16 @@
+nl:
+  search_sources:
+    opinions: Adviezen
+    decision: Beslissing
+fr:
+  search_sources:
+    opinions: Avis
+    decision: Décision
+de:
+  search_sources:
+    opinions: Gutachten
+    decision: Entscheidung
+en:
+  search_sources:
+    opinions: Advisory opinions
+    decision: Decision

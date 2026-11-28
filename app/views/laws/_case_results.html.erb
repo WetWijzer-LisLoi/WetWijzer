@@ -1,0 +1,139 @@
+<%
+  source_label = source == :opinions ? t('search_sources.opinions') : t('global_search.jurisprudence')
+  selected_sort = params[sort_param].presence || 'date_desc'
+  sort_label = selected_sort == 'date_asc' ? (case I18n.locale when :fr then 'Date ↑' when :en then 'Date ↑' else 'Datum ↑' end) : (case I18n.locale when :fr then 'Date ↓' when :en then 'Date ↓' else 'Datum ↓' end)
+%>
+<details open data-results-section="<%= source %>" class="search-results-disclosure scroll-mt-24 bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden group">
+  <summary class="flex items-center justify-between px-4 py-3 cursor-pointer select-none border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
+    <h2 class="text-sm sm:text-base font-bold text-gray-900 dark:text-white flex items-center gap-2 m-0">
+      <svg class="w-4 h-4 text-(--accent-600) shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/>
+      </svg>
+      <%= source_label %>
+      <span class="font-normal text-gray-500 dark:text-gray-400">(<%= number_with_delimiter(total) %>)</span>
+    </h2>
+    <svg class="search-section-chevron w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+  </summary>
+  <%# Results bar with sort %>
+  <div class="search-results-tools flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-700/50">
+    <span class="text-xs text-gray-500 dark:text-gray-400 font-medium">
+      <%= t(:results_found, count: total) %>
+    </span>
+    <div class="relative inline-block text-left" data-controller="dropdown">
+      <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-sky/10 focus:outline-hidden focus:ring-2 focus:ring-offset-1 focus:ring-(--accent-500)" data-action="click->dropdown#toggle" data-dropdown-target="button" aria-haspopup="true">
+        <svg class="w-4 h-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h9m5-4v12m0 0l-4-4m4 4l4-4"/>
+        </svg>
+        <span><%= t(:sort_order) %>: <span class="font-semibold"><%= sort_label %></span></span>
+        <svg class="w-4 h-4 text-gray-400 transition-transform" data-dropdown-target="arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+      </button>
+      <div class="hidden absolute right-0 z-20 mt-1 w-48 origin-top-right rounded-md bg-white dark:bg-gray-800 shadow-lg ring-1 ring-black/5 dark:ring-sky/30 focus:outline-hidden" data-dropdown-target="menu" role="menu">
+        <div class="py-1" role="none">
+          <% [['date_desc', (case I18n.locale when :fr then 'Date ↓ (récent)' when :de then 'Datum ↓ (neueste)' when :en then 'Date ↓ (newest)' else 'Datum ↓ (nieuwste)' end)], ['date_asc', (case I18n.locale when :fr then 'Date ↑ (ancien)' when :de then 'Datum ↑ (älteste)' when :en then 'Date ↑ (oldest)' else 'Datum ↑ (oudste)' end)]].each do |key, label| %>
+            <% is_current = selected_sort == key %>
+            <% sort_params = request.query_parameters.except('frame', page_param).merge(sort_param => key) %>
+            <%= link_to laws_path(sort_params), class: "flex items-center px-4 py-2 text-sm #{is_current ? 'bg-(--accent-50) dark:bg-(--accent-500)/20 text-(--accent-700) dark:text-(--accent-400) font-medium' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-sky/10'}", role: "menuitem", data: { turbo_frame: 'search_results', turbo_action: 'advance' } do %>
+              <% if is_current %>
+                <svg class="w-4 h-4 mr-2 text-(--accent-600)" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+              <% else %>
+                <span class="w-4 mr-2"></span>
+              <% end %>
+              <%= label %>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="overflow-x-auto w-full">
+    <table role="table" class="w-full results-table results-table--case" aria-label="<%= source_label %>">
+      <thead role="rowgroup" class="bg-linear-to-r from-(--accent-500)/5 to-(--accent-500)/10 dark:from-(--accent-500)/20 dark:to-(--accent-500)/30">
+        <tr role="row" class="border-b-2 border-(--accent-500)/20 dark:border-(--accent-500)/50">
+          <th role="columnheader" scope="col" class="w-28 px-2 py-3 text-center text-xs leading-4 font-medium text-gray-700 dark:text-gray-300 tracking-wider whitespace-nowrap">
+            <%= case I18n.locale when :fr then 'Date' when :de then 'Datum' when :en then 'Date' else 'Datum' end %>
+          </th>
+          <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs leading-4 font-medium text-gray-700 dark:text-gray-300 tracking-wider" style="width:40%">
+            <%= case I18n.locale when :fr then 'Numéro / Institution' when :de then 'Nummer / Institution' when :en then 'Number / Institution' else 'Nummer / Instantie' end %>
+          </th>
+          <th role="columnheader" scope="col" class="w-full px-4 py-3 text-left text-xs leading-4 font-medium text-gray-700 dark:text-gray-300 tracking-wider">
+            <%= case I18n.locale when :fr then 'Titre / résumé' when :de then 'Titel / Zusammenfassung' when :en then 'Title / summary' else 'Titel / samenvatting' end %>
+          </th>
+          <th role="columnheader" scope="col" class="w-10 px-1 py-3 text-center text-xs leading-4 font-medium text-gray-700 dark:text-gray-300 tracking-wider whitespace-nowrap no-print">
+            <span class="sr-only"><%= t('bookmarks.title') %></span>
+            <span class="inline-flex items-center justify-center w-6 h-6 mx-auto">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" title="<%= t('bookmarks.title') %>">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+              </svg>
+            </span>
+          </th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup" class="divide-y divide-gray-100 dark:divide-(--border-divider) dark:bg-gray-800">
+        <% results.each_with_index do |result, idx| %>
+          <tr role="row" class="<%= idx.odd? ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-900' %> hover:bg-(--accent-active-bg) transition-colors duration-200">
+            <td role="cell" class="result-date w-28 px-2 py-3 align-top text-sm leading-5 font-medium text-gray-700 dark:text-gray-300 text-center whitespace-nowrap">
+              <span class="badge-date">
+                <% if result[:decision_date].present? %>
+                  <% begin %>
+                    <%= Date.parse(result[:decision_date]).strftime('%d/%m/%Y') %>
+                  <% rescue %>
+                    <%= result[:decision_date] %>
+                  <% end %>
+                <% else %>
+                  –
+                <% end %>
+              </span>
+            </td>
+            <td role="cell" class="result-content px-4 py-3 align-top text-sm leading-5" style="width:40%">
+              <a data-turbo-frame="_top" href="<%= jurisprudence_path(result[:case_number]) %>" class="font-medium text-(--accent-700) dark:text-(--accent-400) hover:underline">
+                <%= result[:case_number] %>
+              </a>
+              <% if Search::OpinionClassification.privacy_decision?(result[:case_number]) %>
+                <span class="ml-1 text-xs text-gray-600 dark:text-gray-300"><%= t('search_sources.decision') %></span>
+              <% end %>
+              <% if result[:court].present? %>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"><%= result[:court] %></p>
+              <% end %>
+            </td>
+            <td role="cell" class="result-content w-full px-4 py-3 align-top whitespace-normal text-sm leading-5 text-gray-600 dark:text-gray-300">
+              <% kind, text = jurisprudence_summary_kind(result[:summary])
+                 title = result[:title].presence
+                 title ||= text if kind == :source_title
+                 title ||= clean_jurisprudence_summary(result[:summary], truncate: false).squish if kind == :title
+                 summary = text if kind == :summary %>
+              <% if title %>
+                <p class="line-clamp-2 font-medium text-gray-900 dark:text-gray-100"><%= title %></p>
+              <% end %>
+              <% if summary && (!title || !summary.casecmp?(title)) %>
+                <p class="line-clamp-2"><%= truncate(summary, length: 200) %></p>
+              <% elsif !title %>
+                <span class="text-gray-400 dark:text-gray-500 italic text-xs">–</span>
+              <% end %>
+            </td>
+            <td role="cell" class="result-action w-10 px-1 py-3 align-top text-center whitespace-nowrap no-print">
+              <button type="button"
+                class="bookmark-btn inline-flex items-center justify-center w-6 h-6 mx-auto text-gray-400 hover:text-(--accent-500) dark:text-gray-500 dark:hover:text-(--accent-400) transition-colors duration-200"
+                data-controller="bookmark"
+                data-bookmark-numac-value="juris:<%= result[:id] %>"
+                data-bookmark-url-value="<%= jurisprudence_path(result[:case_number]) %>"
+                data-bookmark-title-value="<%= escape_once("#{result[:case_number]} – #{result[:court]}".truncate(200)) %>"
+                data-action="click->bookmark#toggle"
+                title="<%= t('bookmarks.add') %>">
+                <svg data-bookmark-target="icon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                </svg>
+              </button>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <% if pager && pager.last > 1 %>
+    <div class="flex items-center justify-between px-4 sm:px-6 py-3 bg-white dark:bg-gray-800">
+      <div class="flex-1">
+        <%= render 'shared/pagy/nav', pagy: pager, frame_target: 'search_results' %>
+      </div>
+    </div>
+  <% end %>
+</details>

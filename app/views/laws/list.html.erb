@@ -8,6 +8,7 @@
         frame_status_duration_value: 0, 
         frame_status_mount_selector_value: '#search-status-mount', 
         frame_status_results_value: legislation_status,
+        frame_status_announce_value: (true if local_assigns[:announce]),
         turbo_action: 'advance'
       } do %>
   <!-- Hidden marker for frame-status to build persistent message with results count -->

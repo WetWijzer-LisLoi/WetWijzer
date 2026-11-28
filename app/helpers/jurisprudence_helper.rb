@@ -392,7 +392,7 @@ module JurisprudenceHelper
 
     content_tag(:span, "L#{level}",
                 class: "inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-medium #{colors[level] || colors[4]}",
-                title: BelgianCourtService.level_label(level, I18n.locale))
+                title: BelgianCourtService.level_label(BelgianCourtService.selector_level(court_key), I18n.locale))
   end
 
   # Extract a human-readable court title from an ECLI code

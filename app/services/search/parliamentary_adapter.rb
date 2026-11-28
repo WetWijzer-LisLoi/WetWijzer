@@ -6,36 +6,46 @@ module Search
       return [] unless File.exist?(db_path)
 
       conditions = []
-      params = []
-
-      if query.present?
-        sanitized = query.gsub('%', '\%').gsub('_', '\_')
-        conditions << '(title LIKE ? OR dossier_number LIKE ?)'
-        like_query = "%#{sanitized}%"
-        params += [like_query, like_query]
-      end
-
+      params = {}
       if filters[:parliament].present?
-        conditions << 'parliament = ?'
-        params << filters[:parliament]
+        conditions << 'parliament = :parliament'
+        params[:parliament] = filters[:parliament]
       end
 
       if filters[:year].present?
-        conditions << "strftime('%Y', document_date) = ?"
-        params << filters[:year].to_s
+        conditions << "strftime('%Y', document_date) = :year"
+        params[:year] = filters[:year].to_s
       end
 
-      where_clause = conditions.any? ? "WHERE #{conditions.join(' AND ')}" : ''
-      sql = "SELECT id, title, parliament, dossier_number, document_date, language FROM documents #{where_clause} ORDER BY document_date DESC LIMIT ?"
-      params << limit
+      # Ranking a table-wide LIKE search with ORDER BY linkedness forces a
+      # full scan of the 4.5 GiB corpus. Fetch linked rows by primary key, then
+      # use the existing date-ordered search only for places still available.
+      rows = []
+      related_ids = Search::ParliamentaryLawMatches.document_ids(query, db: db)
+      if related_ids.any?
+        linked = 'id IN (SELECT value FROM json_each(:related_ids))'
+        rows = fetch_rows(conditions + [linked], params.merge(related_ids: related_ids.to_json), limit)
+      end
+      if rows.size < limit
+        if query.present?
+          conditions << '(title LIKE :term OR dossier_number LIKE :term)'
+          params[:term] = "%#{ActiveRecord::Base.sanitize_sql_like(query)}%"
+        end
+        if rows.any?
+          conditions << 'id NOT IN (SELECT value FROM json_each(:shown))'
+          params[:shown] = rows.map(&:first).to_json
+        end
+        rows += fetch_rows(conditions, params, limit - rows.size)
+      end
 
-      db.execute(sql, params).map do |row|
+      rows.map do |row|
         lang_id = row[5].to_s.upcase.start_with?('F') ? 2 : 1
         {
           id: row[0],
           title: truncate(ParliamentaryHelper.repair_windows1252_controls(row[1]), 80),
           subtitle: "#{parliament_label(row[2])} - #{row[3]} - #{row[4]}",
           url: "/parliamentary_work/chamber/#{row[0]}?language_id=#{lang_id}",
+          related_law: related_ids.include?(row[0]),
           source: source_name,
           score: 1.0
         }
@@ -78,6 +88,14 @@ module Search
     end
 
     private
+
+    def fetch_rows(conditions, params, limit)
+      where = "WHERE #{conditions.join(' AND ')}" if conditions.any?
+      db.execute(<<~SQL, params.merge(limit: limit))
+        SELECT id, title, parliament, dossier_number, document_date, language
+        FROM documents #{where} ORDER BY document_date DESC, id DESC LIMIT :limit
+      SQL
+    end
 
     def db
       @db ||= open_corpus_db(db_path)

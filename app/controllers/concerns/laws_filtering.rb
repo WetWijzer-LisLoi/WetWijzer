@@ -4,7 +4,7 @@ module LawsFiltering
   extend ActiveSupport::Concern
 
   included do
-    helper_method :juris_search_body_checked?
+    helper_method :juris_search_fields, :opinions_source_enabled?
   end
 
   private
@@ -18,7 +18,7 @@ module LawsFiltering
   # submitted search too (inbox 2026-10-08 10:49, B.4); sort, page and other
   # metadata alone are not.
   def filters_submitted?
-    params[:commit].present? || (classic_host? && classic_filters_in_request?)
+    params[:commit].present? || (params[:title].present? && params[:scope_present].present?) || (classic_host? && classic_filters_in_request?)
   end
 
   # The request's own query, before apply_classic_language_defaults.
@@ -36,12 +36,14 @@ module LawsFiltering
 
   # Performs server-side validation and sets instance variables used by the view
   def perform_validation
-    params_hash = search_params.to_h.symbolize_keys
+    return if params[:source_legislation] == '0'
+
+    params_hash = search_params.to_h
 
     missing = []
-    missing << :types unless types_selected?(params_hash)
-    missing << :languages unless languages_selected?(params_hash)
-    missing << :scope unless scope_selected?(params_hash)
+    missing << :types unless selected_in_group?(params_hash, :types_present, %i[constitution law decree ordinance decision misc])
+    missing << :languages unless selected_in_group?(params_hash, :languages_present, LANGUAGE_FILTER_KEYS)
+    missing << :scope unless selected_in_group?(params_hash, :scope_present, %i[search_in_title search_in_tags search_in_text])
 
     return if missing.empty?
 
@@ -53,7 +55,8 @@ module LawsFiltering
 
   # Runs the search only when needed and safe to do so
   def run_search_if_needed
-    return if @validation_failed
+    # A field missing from the legislation form does not prevent a keyword search in the other sources.
+    return if @validation_failed && (classic_host? || params[:title].blank?)
 
     @search_incomplete = false
 
@@ -72,22 +75,27 @@ module LawsFiltering
     # only when the user supplied a source-specific filter or search term; an
     # empty Turbo-frame or crawler request must not scan them merely because
     # their source checkbox defaults to enabled.
-    search_legislation = params[:source_legislation] != '0'
+    # The nested legislation frame renders only laws. Its parent already
+    # looked up the case-law, opinion and parliamentary sections.
+    search_other_sources = !legislation_list_request? && !request.format.rss?
+    search_legislation = params[:source_legislation] != '0' && !@validation_failed
     search_jurisprudence =
-      params[:source_jurisprudence] != '0' && jurisprudence_query_present?
+      search_other_sources && params[:source_jurisprudence] != '0' && jurisprudence_query_present?
+    search_opinions = search_other_sources && !classic_host? && opinions_source_enabled? && jurisprudence_query_present?
     search_parliamentary =
-      params[:source_parliamentary] != '0' && parliamentary_query_present?
+      search_other_sources && params[:source_parliamentary] != '0' && parliamentary_query_present?
 
     all_results = nil
     @jurisprudence_results = []
     @jurisprudence_total_count = 0
+    @opinions_results = []
+    @opinions_total_count = 0
     @parliamentary_results = []
     @parliamentary_total_count = 0
     # Which sources were searched, and which did not finish, so the page can say "none found" or "not finished".
     @jurisprudence_searched = search_jurisprudence
+    @opinions_searched = search_opinions
     @parliamentary_searched = search_parliamentary
-    @jurisprudence_timed_out = false
-    @parliamentary_timed_out = false
 
     # Get legislation results (FiscoNet tax legislation is always included with Wetgeving)
     if search_legislation
@@ -113,18 +121,16 @@ module LawsFiltering
         Rails.logger.warn('[SEARCH TIMEOUT] LawSearchService.search timed out')
         # Fallback: simple LIKE search, fast but less feature-rich
         term = effective_params[:title].to_s.strip.downcase
-        canonical_scope = if german_site?
-                            Legislation.served_on_german_site
-                          else
-                            Legislation.where(language_id: LawSearchService::CANONICAL_LANGUAGE_IDS)
-                          end
-        legislation_scope = if term.present?
+        canonical_scope = LawSearchService.filtered_scope(effective_params, german_site: german_site?)
+        legislation_scope = if term.blank?
+                              canonical_scope
+                            elsif LawSearchService.title_scope_enabled?(effective_params)
                               canonical_scope.where(
-                                'LOWER(title) LIKE ?',
-                                "%#{ActiveRecord::Base.sanitize_sql_like(term)}%"
+                                "LOWER(title) LIKE ? ESCAPE '\\' OR numac IN (?)",
+                                "%#{ActiveRecord::Base.sanitize_sql_like(term)}%", LawCommonNames.numacs_for(term)
                               )
                             else
-                              canonical_scope
+                              canonical_scope.none
                             end
       end
 
@@ -143,44 +149,19 @@ module LawsFiltering
       all_results ||= legislation_scope
     end
 
-    # Get jurisprudence results if selected
     if search_jurisprudence
-      juris_page = (params[:juris_page] || 1).to_i
-      juris_sort = params[:juris_sort].presence || 'date_desc'
-      begin
-        juris_result = Timeout.timeout(8) { search_jurisprudence_source(page: juris_page, per_page: @per_page, sort: juris_sort) }
-        @jurisprudence_results = juris_result.results
-        @jurisprudence_total_count = juris_result.total_count
-        if juris_result.total_count.positive?
-          @juris_pagy = Pagy::Offset.new(count: juris_result.total_count, page: juris_page, limit: @per_page, page_key: 'juris_page', request: request)
-        end
-      rescue Timeout::Error
-        @search_incomplete = true
-        Rails.logger.warn('[SEARCH TIMEOUT] Jurisprudence search timed out')
-        @jurisprudence_timed_out = true
-        @jurisprudence_results = []
-        @jurisprudence_total_count = 0
-      end
+      @jurisprudence_results, @jurisprudence_total_count, @juris_pagy, @jurisprudence_error =
+        source_results_page(classic_host? ? :all : :jurisprudence, 'juris_page', 'juris_sort')
+    end
+    if search_opinions
+      @opinions_results, @opinions_total_count, @opinions_pagy, @opinions_error =
+        source_results_page(:opinions, 'opinions_page', 'opinions_sort')
     end
 
     # Get parliamentary results if selected
     if search_parliamentary
-      parl_page = (params[:parl_page] || 1).to_i
-      parl_sort = params[:parl_sort].presence || 'date_desc'
-      begin
-        parl_result = Timeout.timeout(8) { search_parliamentary_source(page: parl_page, per_page: @per_page, sort: parl_sort) }
-        @parliamentary_results = parl_result.results
-        @parliamentary_total_count = parl_result.total_count
-        if parl_result.total_count.positive?
-          @parl_pagy = Pagy::Offset.new(count: parl_result.total_count, page: parl_page, limit: @per_page, page_key: 'parl_page', request: request)
-        end
-      rescue Timeout::Error
-        @search_incomplete = true
-        Rails.logger.warn('[SEARCH TIMEOUT] Parliamentary search timed out')
-        @parliamentary_timed_out = true
-        @parliamentary_results = []
-        @parliamentary_total_count = 0
-      end
+      @parliamentary_results, @parliamentary_total_count, @parl_pagy, @parliamentary_error =
+        source_results_page(:parliamentary, 'parl_page', 'parl_sort')
     end
 
     # Paginate legislation results
@@ -196,24 +177,65 @@ module LawsFiltering
       @pagy = nil
       @laws = []
     end
+    @legislation_inline = prepare_inline_legislation_list
+  end
+
+  # Sol 2026-11-28 13:23:39Z: a full-page search already holds its first legislation page here, yet the page asked for
+  # it again in a second request (the lazy laws_list frame), and on live 1.1.120 and 1.1.121 that request failed on a
+  # signed-in first search without ever reaching the application. The page now renders the prepared list itself. Its
+  # rows are read here, so that a failure leaves the lazy frame, with its own error state and retry, instead of
+  # breaking the page; Classic, the Turbo frame requests and every other format keep their own paths.
+  def prepare_inline_legislation_list
+    return false unless @pagy && request.format.html? && !classic_host? && !turbo_frame_request? && !legislation_list_request?
+
+    # Loaded where it stands: a relation stays a relation (with its records, so the page reads them once), and the
+    # mixed FiscoNet list is an array already.
+    @laws.load if @laws.respond_to?(:load)
+    true
+  rescue StandardError => e
+    Rails.logger.warn("[SEARCH] legislation list left to its frame: #{e.class}")
+    @laws = nil
+    false
   end
 
   # Delegate to dedicated search services (extracted for testability and consistency
   # with LawSearchService and FisconetSearchService patterns)
-  def search_jurisprudence_source(page: 1, per_page: 20, sort: 'date_desc')
-    locale = if params[:juris_lang].present?
-               params[:juris_lang].to_s.upcase == 'FR' || params[:juris_lang] == '2' ? :fr : :nl
-             else
-               I18n.locale
+  def source_results_page(source, page_key, sort_key)
+    page = [params[page_key].to_i, 1].max
+    sort = params[sort_key].presence || 'date_desc'
+    result = Timeout.timeout(8) do
+      if source == :parliamentary
+        search_parliamentary_source(page: page, per_page: @per_page, sort: sort)
+      else
+        search_jurisprudence_source(source: source, page: page, per_page: @per_page, sort: sort)
+      end
+    end
+    @search_incomplete = true if result.error
+    pager = Pagy::Offset.new(count: result.total_count, page: page, limit: @per_page, page_key: page_key, request: request) if result.total_count&.positive?
+    [result.results, result.total_count, pager, result.error]
+  rescue Timeout::Error
+    @search_incomplete = true
+    Rails.logger.warn("[SEARCH TIMEOUT] #{source} search timed out")
+    [[], nil, nil, :timeout]
+  end
+
+  def search_jurisprudence_source(source:, page:, per_page:, sort:)
+    locale = case params[:juris_lang].to_s.downcase
+             when 'all' then :all
+             when 'fr', '2' then :fr
+             when 'nl', '1' then :nl
+             when 'de', '3' then :de
+             else I18n.locale == :fr ? :fr : :nl
              end
     JurisprudenceSearchService.search(
+      source: source,
       query: params[:title].to_s.strip,
       court: params[:juris_court],
       year: params[:juris_year],
       subject: params[:juris_subject],
       locale: locale,
-      search_body: juris_search_body_checked?,
-      metadata_only: !juris_search_body_checked?,
+      fields: juris_search_fields,
+      search_mode: params[:juris_search_mode],
       date_from: params[:juris_date_from],
       date_to: params[:juris_date_to],
       page: page,
@@ -229,7 +251,8 @@ module LawsFiltering
       year: params[:parl_year],
       doc_type: params[:parl_doc_type],
       lang: params[:parl_lang],
-      search_body: params[:parl_search_body] == '1',
+      fields: ParliamentarySearchService.selected_fields(params),
+      exact: params[:parl_search_mode] == 'exact',
       date_from: params[:parl_date_from],
       date_to: params[:parl_date_to],
       page: page,
@@ -243,9 +266,11 @@ module LawsFiltering
   # Turbo Frame fetch results instead (with immediate loading feedback).
   def search_query_present?
     permitted = search_params.to_h.symbolize_keys
-    # Ignore non-filtering params and the hidden languages_present flag
+    # Choosing a text field or match mode does not itself supply search terms.
     filtering = permitted.except(:per_page, :limit, :page, :sort, :commit, :frame,
-                                 :languages_present, :types_present, :scope_present)
+                                 :languages_present, :types_present, :scope_present, :juris_scope_present,
+                                 :juris_fields_present, :juris_fields, :juris_search_mode,
+                                 :parl_fields_present, :parl_fields, :parl_search_mode)
     filtering.values.any?(&:present?)
   end
 
@@ -275,44 +300,18 @@ module LawsFiltering
 
   # --- Boolean helpers -------------------------------------------------------
 
-  def types_selected?(params_hash)
-    # If no type checkboxes sent at all, validation passes (use defaults)
-    has_any_type_param = %i[constitution law decree ordinance decision misc].any? { |k| params_hash.key?(k) }
-    return true unless has_any_type_param
-
-    # If type params exist, at least one must be '1'
-    %i[constitution law decree ordinance decision misc].any? { |k| params_hash[k] == '1' }
+  # Bookmarks made before opinions had a separate checkbox inherit their case-law choice.
+  def opinions_source_enabled?
+    params.fetch(:source_opinions, params[:source_jurisprudence]) != '0'
   end
 
-  # The case-law "search in the decision text" box: ticked unless a form that showed it came back without it.
-  def juris_search_body_checked?
-    params[:juris_scope_present].present? ? params[:juris_search_body] == '1' : true
+  def juris_search_fields
+    JurisprudenceSearchService.selected_fields(params)
   end
 
-  def languages_selected?(params_hash)
-    # If no language checkboxes sent at all, validation passes (use defaults)
-    has_any_lang_param = params_hash.key?(:lang_nl) || params_hash.key?(:lang_fr) || params_hash.key?(:lang_de)
-    return true unless has_any_lang_param
+  def selected_in_group?(params_hash, marker, fields)
+    return true if params_hash[marker].blank? && fields.none? { |key| params_hash.key?(key) }
 
-    # If language params exist, at least one must be '1'
-    (params_hash[:lang_nl] == '1') || (params_hash[:lang_fr] == '1') || (params_hash[:lang_de] == '1')
-  end
-
-  def scope_selected?(params_hash)
-    explicit = params_hash[:scope_present].present? || params_hash[:commit].present?
-    if explicit
-      # If no scope checkboxes sent at all, validation passes (use defaults)
-      has_any_scope_param = params_hash.key?(:search_in_title) || params_hash.key?(:search_in_tags) || params_hash.key?(:search_in_text)
-      return true unless has_any_scope_param
-
-      # If scope params exist, at least one must be '1'
-      title_on = params_hash[:search_in_title] == '1'
-      tags_on  = params_hash[:search_in_tags] == '1'
-      text_on  = params_hash[:search_in_text] == '1'
-      title_on || tags_on || text_on
-    else
-      # Default behavior when not explicitly submitted: Title considered on
-      params_hash[:search_in_title] != '0'
-    end
+    fields.any? { |key| params_hash[key] == '1' }
   end
 end

@@ -220,7 +220,7 @@ fr:
   articles_text: "texte "
   go_to: "Aller à…"
   search_legislation: "Recherche de législation"
-  search_placeholder: "Rechercher législation, jurisprudence, travaux parl... (ex. 'droit du travail', 'C. civ.', 'ECLI', ou NUMAC)"
+  search_placeholder: "Rechercher législation, jurisprudence, avis, travaux parl... (ex. 'droit du travail', 'C. civ.', 'ECLI', ou NUMAC)"
   search_placeholder_classic: "Rechercher la législation par titre... (ex. 'droit du travail', 'C. civ.', ou NUMAC)"
   search_tags_note: "Astuce : la recherche par 'Titre' correspond aussi aux tags/abréviations (p.ex. BW, WVV, C. civ.)."
   search_mode_title: "Mode de recherche"
@@ -228,7 +228,7 @@ fr:
   search_mode_hint: "Par défaut : flexible (tous les mots). Cocher : ordre exact."
   search_hints_no_results_with_exact: "Aucun résultat trouvé. Essayez des termes de recherche moins spécifiques ou désactivez l'option 'correspondance exacte'."
   search_hints_no_results_without_exact: "Aucun résultat trouvé. Essayez des termes de recherche moins spécifiques ou alternatifs."
-  search_hints_no_source: "Aucune source n'est choisie. Choisissez la législation, la jurisprudence ou les documents parlementaires pour chercher."
+  search_hints_no_source: "Aucune source sélectionnée. Choisissez au moins une source pour lancer la recherche."
   # WW-LINK-01..03: the law page's related-sources panel and the parliamentary
   # index's relation banner
   related_sources:
@@ -280,11 +280,7 @@ fr:
     show: "afficher"
     hide: "masquer"
     catalogue:
-      civil_book_seven: "Code civil - Livre 7 \"Les contrats spéciaux\""
       future_from_september_2027: "(entrée en vigueur : 1er septembre 2027)"
-      criminal_code_1867: "Code pénal de 1867"
-      new_criminal_code_book_one: "Code pénal - Livre I"
-      new_criminal_code_book_two: "Code pénal - Livre II"
     categories:
       civil: "Droit civil"
       criminal: "Droit pénal"
@@ -307,7 +303,7 @@ fr:
   legislation_types_title: "Types de législation"
   languages_title: "Langues"
   search_scope_title: "Rechercher dans"
-  search_in_title: "Le titre"
+  search_in_title: "Titre / appellation courante"
   search_in_tags: "Les abréviations"
   search_in_text: "Le texte"
   prioritize_tags: "Afficher les abréviations d'abord"

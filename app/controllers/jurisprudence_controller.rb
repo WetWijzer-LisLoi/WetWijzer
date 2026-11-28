@@ -35,7 +35,7 @@ class JurisprudenceController < ApplicationController
   # French, so it lists German and French together; the Dutch and French
   # sites keep their own language. Anything unrecognised is French, as the
   # old ternary made it.
-  LISTING_LANGUAGE_IDS = { 'NL' => [1], 'FR' => [2], 'DE' => [3, 2] }.freeze
+  LISTING_LANGUAGE_IDS = { 'NL' => [1], 'FR' => [2], 'DE' => [3, 2], 'ALL' => [] }.freeze
   # `status` is REQUIRED so that a case_documents table without it is ignored
   # rather than served: the text is rendered and exported verbatim, and the
   # status filter is the only thing between an unreviewed document and the page.
@@ -782,8 +782,8 @@ class JurisprudenceController < ApplicationController
       params << filters[:date_to]
     end
 
-    if filters[:lang].present?
-      language_ids = listing_language_ids(filters[:lang])
+    language_ids = filters[:lang].present? ? listing_language_ids(filters[:lang]) : []
+    if language_ids.any?
       # Sol, on live 1.1.16: one day of French judgments took 50 s. SQLite chose idx_lang and read every French judgment
       # to keep one day's; with a date the unary + leaves it the date index (0.002 s by hand on production, 2026-11-06).
       dated = filters[:year].present? || filters[:date_from].present? || filters[:date_to].present?
@@ -794,8 +794,9 @@ class JurisprudenceController < ApplicationController
 
     return unless filters[:subject].present?
 
-    conditions << 'subject_matter LIKE ?'
-    params << "%#{filters[:subject]}%"
+    clause, names = Search::JurisprudenceFilters.subject(filters[:subject])
+    conditions << clause
+    params.concat(names)
   end
 
   # The default listing: the decision-date index walked to one row past the
@@ -807,9 +808,9 @@ class JurisprudenceController < ApplicationController
   # whole language to sort it. No total is counted: the pager links the next
   # page while there is one.
   def self.recent_listing_sql(language_count, order)
-    placeholders = (['?'] * language_count).join(', ')
-    ["SELECT #{LISTING_COLUMNS} FROM cases WHERE +language_id IN (#{placeholders})",
-     "AND case_number NOT LIKE 'ADB:%' ORDER BY decision_date #{order}, id #{order} LIMIT ? OFFSET ?"].join(' ')
+    conditions = ["case_number NOT LIKE 'ADB:%'"]
+    conditions << "+language_id IN (#{(['?'] * language_count).join(', ')})" if language_count.positive?
+    "SELECT #{LISTING_COLUMNS} FROM cases WHERE #{conditions.join(' AND ')} ORDER BY decision_date #{order}, id #{order} LIMIT ? OFFSET ?"
   end
 
   def recent_cases(limit, offset)
@@ -901,8 +902,8 @@ class JurisprudenceController < ApplicationController
       'Handhavingscollege' => :handhavingscollege
     }
 
-    # Group available courts by level
-    grouped = { 1 => [], 2 => [], 3 => [], 4 => [] }
+    # Group available courts by level; the administrative jurisdictions below the Council have a group of their own
+    grouped = Hash.new { |groups, level| groups[level] = [] }
     other_courts = []
 
     raw_courts.each do |court_name|
@@ -918,7 +919,7 @@ class JurisprudenceController < ApplicationController
 
       key = court_mapping[court_name]
       if key && (info = BelgianCourtService.court_info(key))
-        level = info[:level]
+        level = BelgianCourtService.selector_level(key)
         display_name = locale == :nl ? info[:name_nl] : info[:name_fr]
         grouped[level] << [display_name, court_name]
       else
@@ -928,8 +929,8 @@ class JurisprudenceController < ApplicationController
 
     # Build result with level labels
     result = {}
-    [1, 2, 3, 4].each do |level|
-      next if grouped[level].empty?
+    BelgianCourtService::LEVEL_LABELS.each_key do |level|
+      next unless grouped.key?(level)
 
       label = BelgianCourtService.level_label(level, locale)
       result[label] = grouped[level].sort_by(&:first)

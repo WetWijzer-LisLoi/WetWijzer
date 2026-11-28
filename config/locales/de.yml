@@ -196,7 +196,7 @@ de:
   articles_text: "Text"
   go_to: "Gehe zu…"
   search_legislation: "Gesetzgebung suchen"
-  search_placeholder: "Gesetzgebung, Rechtsprechung, parl. Vorarbeiten suchen... (z.B. 'Arbeitsrecht', 'BGB Buch 3', 'ECLI', oder NUMAC)"
+  search_placeholder: "Gesetzgebung, Rechtsprechung, Gutachten, parl. Vorarbeiten suchen... (z.B. 'Arbeitsrecht', 'BGB Buch 3', 'ECLI', oder NUMAC)"
   search_placeholder_classic: "Gesetzgebung nach Titel suchen... (z.B. 'Arbeitsrecht', 'BGB Buch 3', oder NUMAC)"
   search_tags_note: "Tipp: Suche nach 'Titel' findet auch Tags/Abkürzungen (z.B. BGB, GmbHG, ZPO)."
   search_mode_title: "Suchmodus"
@@ -204,7 +204,7 @@ de:
   search_mode_hint: "Standard: flexibel (alle Wörter). Aktivieren: exakte Wortreihenfolge."
   search_hints_no_results_with_exact: "Keine Ergebnisse gefunden. Versuchen Sie weniger spezifische Suchbegriffe oder deaktivieren Sie die Option 'Exakte Übereinstimmung'."
   search_hints_no_results_without_exact: " Versuchen Sie den Filter 'Exakte Übereinstimmung' für präzise Ergebnisse."
-  search_hints_no_source: "Keine Quelle ausgewählt. Wählen Sie Gesetzgebung, Rechtsprechung oder parlamentarische Dokumente, um zu suchen."
+  search_hints_no_source: "Keine Quelle ausgewählt. Wählen Sie mindestens eine Quelle für Ihre Suche."
   # WW-LINK-01..03: the law page's related-sources panel and the parliamentary
   # index's relation banner
   related_sources:
@@ -256,11 +256,7 @@ de:
     show: "anzeigen"
     hide: "ausblenden"
     catalogue:
-      civil_book_seven: "Zivilgesetzbuch - Buch 7 \"Besondere Verträge\""
       future_from_september_2027: "(tritt am 1. September 2027 in Kraft)"
-      criminal_code_1867: "Strafgesetzbuch von 1867"
-      new_criminal_code_book_one: "Strafgesetzbuch - Buch I"
-      new_criminal_code_book_two: "Strafgesetzbuch - Buch II"
     categories:
       civil: "Zivilrecht"
       criminal: "Strafrecht"
@@ -283,7 +279,7 @@ de:
   legislation_types_title: "Gesetzesarten"
   languages_title: "Sprachen"
   search_scope_title: "Suchen in"
-  search_in_title: "Titel"
+  search_in_title: "Titel / gebräuchliche Bezeichnung"
   search_in_tags: "Abkürzungen"
   search_in_text: "Text"
   prioritize_tags: "Abkürzungen zuerst anzeigen"

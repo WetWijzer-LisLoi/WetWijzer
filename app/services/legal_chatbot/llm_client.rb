@@ -35,6 +35,20 @@ module LegalChatbot
 
     class IncompleteProviderResponse < StandardError; end
 
+    # Settlement change of 1.1.122: an explicit refusal by the provider (LegalChatbot::ProviderRejection), with its HTTP
+    # status and, when it is a documented one, the provider's code (never its message or body). Its message is the one
+    # each provider error always had ("Mistral API error 400"), and it stays a RuntimeError, as that error was.
+    class ProviderRejected < RuntimeError
+      attr_reader :provider, :status, :code
+
+      def initialize(message, provider:, status:, code: nil)
+        @provider = provider
+        @status = status
+        @code = code
+        super(message)
+      end
+    end
+
     attr_reader :last_evidence_context, :last_provider_model, :generation_trace, :provider_call_count,
                 :last_provider_duration_seconds
     # The browser question's dispatch receipt (owner policy 2026-10-18) and
@@ -60,10 +74,18 @@ module LegalChatbot
     # "hate=filtered:false,severity:safe violence=filtered:true,severity:medium"; nil for any other body. Sol 2026-11-24
     # 15:43:06Z (#1272): the 500-character body snippet stopped before the category that fired. The verdicts hold no
     # request text. Sol 20:11:39Z: any shape (an array, null, a nested field that is no object) gives nil or
-    # "categories=unknown" and never raises, so the caller still raises with the provider's own status; only bounded
-    # category names and recognized values are logged.
-    CONTENT_FILTER_CATEGORY = /\A[a-z][a-z0-9_]{0,39}\z/
-    CONTENT_FILTER_MAX_CATEGORIES = 12
+    # "categories=unknown" and never raises, so the caller still raises with the provider's own status.
+    # Sol 2026-11-28 13:23:39Z: a bounded, well-shaped name was not enough (an invented category with detected:true
+    # reached the log). Only the categories of a prompt's content filter result in the Azure OpenAI chat REST reference
+    # (v1, AzureContentFilterResultForPrompt, read 2026-11-28) are named, each with the fields that reference gives it:
+    # a severity result has filtered and severity (safe, low, medium, high), a detection result has detected and
+    # filtered, and the blocklist and custom-topic results have filtered (their ids are the customer's own names and are
+    # never logged). Any other name, field or value is left out, wherever it stands in the response.
+    CONTENT_FILTER_CATEGORIES = {
+      'hate' => %w[filtered severity], 'self_harm' => %w[filtered severity], 'sexual' => %w[filtered severity],
+      'violence' => %w[filtered severity], 'jailbreak' => %w[filtered detected], 'indirect_attack' => %w[filtered detected],
+      'profanity' => %w[filtered detected], 'custom_blocklists' => %w[filtered], 'custom_topics' => %w[filtered]
+    }.freeze
     CONTENT_FILTER_VALUES = {
       'filtered' => [true, false], 'detected' => [true, false], 'severity' => %w[safe low medium high]
     }.freeze
@@ -77,20 +99,22 @@ module LegalChatbot
       result = inner.is_a?(Hash) ? inner['content_filter_result'] : nil
       return 'categories=unknown' unless result.is_a?(Hash)
 
-      verdicts = result.first(CONTENT_FILTER_MAX_CATEGORIES).filter_map do |category, verdict|
-        next unless category.is_a?(String) && category.match?(CONTENT_FILTER_CATEGORY)
+      # In the response's order; each documented name occurs at most once, so the line stays bounded.
+      verdicts = result.filter_map do |category, verdict|
+        fields = CONTENT_FILTER_CATEGORIES[category]
+        next unless fields
 
-        "#{category}=#{content_filter_flags(verdict).join(',').presence || '?'}"
+        "#{category}=#{content_filter_flags(verdict, fields).join(',').presence || '?'}"
       end
       verdicts.empty? ? 'categories=unknown' : verdicts.join(' ')
     rescue StandardError
       nil
     end
 
-    def self.content_filter_flags(verdict)
+    def self.content_filter_flags(verdict, fields)
       return [] unless verdict.is_a?(Hash)
 
-      CONTENT_FILTER_VALUES.filter_map { |key, known| "#{key}:#{verdict[key]}" if known.include?(verdict[key]) }
+      fields.filter_map { |key| "#{key}:#{verdict[key]}" if CONTENT_FILTER_VALUES.fetch(key).include?(verdict[key]) }
     end
     private_class_method :content_filter_flags
 
@@ -407,7 +431,7 @@ module LegalChatbot
       @provider_request_started = true
       transient_attempts = 0
       response = loop do
-        candidate = send_provider_request(http, request)
+        candidate = send_provider_request(http, request, provider: :openai)
         # A 429 is known not to have executed the completion and is safe to
         # retry. A 5xx, read timeout, or reset can happen after the provider
         # accepted/billed the request, so retrying those risks duplicate spend.
@@ -425,14 +449,15 @@ module LegalChatbot
         next
       end
       unless response.code == '200'
-        body_snippet = response.body.to_s.gsub(/\s+/, ' ')[0, 500]
+        # Sol 2026-11-28 07:54:30Z: the status and a documented code only, never the body (this line used to log its
+        # first 500 characters). The content-filter verdicts below are bounded names and recognized values.
+        code = ProviderRejection.known_code(:openai, response)
         Rails.logger.error(
-          "[LLM] Azure OpenAI chat error model=#{model} deployment=#{deployment_name} " \
-          "status=#{response.code} body=#{body_snippet.inspect}"
+          "[LLM] Azure OpenAI chat error model=#{model} deployment=#{deployment_name} status=#{response.code}#{" code=#{code}" if code}"
         )
         verdicts = self.class.content_filter_verdicts(response.body)
         Rails.logger.error("[LLM] Azure OpenAI content filter model=#{model} #{verdicts}") if verdicts
-        raise "Azure OpenAI chat error #{response.code}"
+        raise_provider_error!(:openai, response, "Azure OpenAI chat error #{response.code}", code)
       end
 
       result = JSON.parse(response.body)
@@ -536,10 +561,11 @@ module LegalChatbot
       Rails.logger.info("[MISTRAL] Sending #{messages.length} messages to #{model}")
 
       @provider_request_started = true
-      response = send_provider_request(http, request)
+      response = send_provider_request(http, request, provider: :mistral)
       unless response.code == '200'
+        # Mistral documents no error codes: the status only.
         Rails.logger.error("[MISTRAL] Error #{response.code}")
-        raise "Mistral API error #{response.code}"
+        raise_provider_error!(:mistral, response, "Mistral API error #{response.code}", nil)
       end
 
       result = JSON.parse(response.body)
@@ -697,10 +723,11 @@ module LegalChatbot
       Rails.logger.info("[BEDROCK] Sending #{user_messages.length} messages to #{bedrock_model_id} (#{region})")
 
       @provider_request_started = true
-      response = send_provider_request(http, request)
+      response = send_provider_request(http, request, provider: :bedrock)
       unless response.code == '200'
-        Rails.logger.error("[BEDROCK] Error #{response.code}")
-        raise "Bedrock API error #{response.code}"
+        code = ProviderRejection.known_code(:bedrock, response)
+        Rails.logger.error("[BEDROCK] Error #{response.code}#{" code=#{code}" if code}")
+        raise_provider_error!(:bedrock, response, "Bedrock API error #{response.code}", code)
       end
 
       result = JSON.parse(response.body)
@@ -748,16 +775,40 @@ module LegalChatbot
     # request written. Each attempt still uses a fresh connection, as
     # Net::HTTP#request on an unstarted session did. (Transport doubles that
     # implement only #request are written to directly.)
-    def send_provider_request(http, request)
+    def send_provider_request(http, request, provider:)
       manages_session = http.respond_to?(:started?)
       http.start if manages_session && !http.started?
       @provider_work_receipt&.before_provider_dispatch!(@provider_work_kind || 'generation')
       @provider_dispatch_written = true
       response = http.request(request)
       @provider_response_received = true
+      record_generation_outcome!(provider, response)
       response
     ensure
       http.finish if manages_session && http.started?
+    end
+
+    # The read response of a written generation request, on the question's receipt, send by send (Sol 2026-11-28
+    # 07:54:30Z). Only the generation role counts: HyDE and both German translations send under their own kinds. A
+    # request whose response is never read (a timeout, a reset, a kill) is left pending there, which keeps the charge.
+    def record_generation_outcome!(provider, response)
+      return unless @provider_work_receipt && (@provider_work_kind || 'generation') == ProviderWorkReceipt::GENERATION_KIND
+
+      outcome = if response.code.to_s == '200'
+                  :succeeded
+                elsif ProviderRejection.explicit?(provider, response)
+                  :rejected
+                else
+                  :ambiguous
+                end
+      @provider_work_receipt.generation_send_answered!(outcome)
+    end
+
+    # A non-200 response: an explicit refusal raises ProviderRejected, anything else the plain error it always raised.
+    def raise_provider_error!(provider, response, message, code)
+      raise message unless ProviderRejection.explicit?(provider, response)
+
+      raise ProviderRejected.new(message, provider: provider, status: Integer(response.code.to_s, 10), code: code)
     end
 
     # Mistral reasoning responses use an array of typed chunks (thinking +

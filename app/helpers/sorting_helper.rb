@@ -111,11 +111,11 @@ module SortingHelper
       # Status
       :completed,
       # Source selection
-      :source_legislation, :source_jurisprudence, :source_parliamentary, :source_fisconet,
+      :source_legislation, :source_jurisprudence, :source_opinions, :source_parliamentary, :source_fisconet,
       # Jurisprudence filters
-      :juris_court, :juris_year, :juris_lang, :juris_search_body,
+      :juris_court, :juris_year, :juris_lang, :juris_subject, :juris_search_body, :juris_scope_present, :juris_fields_present, :juris_fields, :juris_search_mode,
       # Parliamentary filters
-      :parl_parliament, :parl_year, :parl_search_body, :parl_doc_type, :parl_lang
+      :parl_parliament, :parl_year, :parl_search_body, :parl_doc_type, :parl_lang, :parl_fields_present, :parl_fields, :parl_search_mode
     ).permit!.to_h
   end
 

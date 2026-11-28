@@ -84,7 +84,7 @@
               <%= case I18n.locale when :fr then 'Langue' when :de then 'Sprache' when :en then 'Language' else 'Taal' end %>
             </label>
             <select name="lang" id="jur-lang" class="w-full py-2.5 rounded-lg border-gray-300 dark:border-gray-600/50 dark:bg-gray-800 dark:text-gray-300 text-sm focus:ring-2 focus:ring-(--accent-500)">
-              <option value=""><%= case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end %></option>
+              <option value="all" <%= 'selected' if @lang.to_s.casecmp?('all') %>><%= case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end %></option>
               <option value="NL" <%= 'selected' if @lang == 'NL' %>>Nederlands</option>
               <option value="FR" <%= 'selected' if @lang == 'FR' %>>Français</option>
               <%# The German site's own listing, German and French judgments together

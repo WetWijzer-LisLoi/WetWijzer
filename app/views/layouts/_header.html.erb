@@ -88,6 +88,9 @@
                 <%= link_to laws_path(format: :rss, source: 'jurisprudence'), class: "block px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-sky/10", target: "_blank" do %>
                   ⚖️ <%= case I18n.locale when :fr then 'Jurisprudence' when :de then 'Rechtsprechung' when :en then 'Case law' else 'Rechtspraak' end %>
                 <% end %>
+                <%= link_to laws_path(format: :rss, source: 'opinions'), class: "block px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-sky/10", target: "_blank" do %>
+                  📄 <%= t('search_sources.opinions') %>
+                <% end %>
                 <%= link_to laws_path(format: :rss, source: 'parliamentary'), class: "block px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-sky/10", target: "_blank" do %>
                   🏛️ <%= case I18n.locale when :fr then 'Travaux parlementaires' when :de then 'Parlamentarische Arbeit' when :en then 'Parliamentary work' else 'Parlementair werk' end %>
                 <% end %>

@@ -206,6 +206,9 @@ app/javascript/stylesheets/components/theme/_sidebar-toc.scss
 app/javascript/stylesheets/themes/_accent.scss
 app/javascript/utils/article_copy.js
 app/javascript/utils/article_fragment.js
+app/javascript/utils/bookmark_keys.js
+app/javascript/utils/bookmark_records.js
+app/javascript/utils/bookmark_state_batch.js
 app/javascript/utils/focus_trap.js
 app/javascript/utils/frame_missing_fallback.js
 app/javascript/utils/history_links.js
@@ -426,6 +429,7 @@ app/services/legal_chatbot/platform_redress_grounding.rb
 app/services/legal_chatbot/pro_deo_answer.rb
 app/services/legal_chatbot/profiles.rb
 app/services/legal_chatbot/prompts.rb
+app/services/legal_chatbot/provider_rejection.rb
 app/services/legal_chatbot/provider_work_receipt.rb
 app/services/legal_chatbot/reference_sheets.rb
 app/services/legal_chatbot/regional_search.rb
@@ -488,8 +492,14 @@ app/services/search/article_lookup_service.rb
 app/services/search/base_adapter.rb
 app/services/search/date_input.rb
 app/services/search/jurisprudence_adapter.rb
+app/services/search/jurisprudence_filters.rb
 app/services/search/legislation_adapter.rb
+app/services/search/opinion_classification.rb
+app/services/search/opinions_adapter.rb
 app/services/search/parliamentary_adapter.rb
+app/services/search/parliamentary_law_matches.rb
+app/services/search/privacy_case_title.rb
+app/services/search/query_terms.rb
 app/services/search/unified_search_service.rb
 app/services/security_log.rb
 app/services/signup_network_discriminator.rb
@@ -540,11 +550,13 @@ app/views/jurisprudence/index.html.erb
 app/views/jurisprudence/show.html.erb
 app/views/laws/_article_exdec_section.html.erb
 app/views/laws/_articles.html.erb
+app/views/laws/_case_results.html.erb
 app/views/laws/_classic_dated_notice.html.erb
 app/views/laws/_classic_index.html.erb
 app/views/laws/_classic_show.html.erb
 app/views/laws/_dated_link_notice.html.erb
 app/views/laws/_document_metadata.html.erb
+app/views/laws/_exact_match_filter.html.erb
 app/views/laws/_exdec_card.html.erb
 app/views/laws/_exdecs.html.erb
 app/views/laws/_external_links.html.erb
@@ -567,6 +579,7 @@ app/views/laws/_popular_laws.html.erb
 app/views/laws/_related_sources.html.erb
 app/views/laws/_related_sources_card.html.erb
 app/views/laws/_related_sources_content.html.erb
+app/views/laws/_search_field_choices.html.erb
 app/views/laws/_search_hints.html.erb
 app/views/laws/_search_results.html.erb
 app/views/laws/_sort_dropdown.html.erb
@@ -715,6 +728,7 @@ config/brakeman.ignore
 config/brakeman.yml
 config/data/bw_concordance.yml
 config/data/popular_law_abbreviations.yml
+config/data/popular_law_titles.yml
 config/data/sw_concordance.yml
 config/data/wvv_concordance.yml
 config/environment.rb
@@ -758,6 +772,8 @@ config/locales/public_navigation.yml
 config/locales/public_ui_accessibility_labels.yml
 config/locales/pwa.yml
 config/locales/research_depth.yml
+config/locales/search_fields.yml
+config/locales/search_sources.yml
 config/locales/site_tour.yml
 config/locales/sort_year.yml
 config/logrotate.conf
@@ -963,10 +979,12 @@ public/vite/assets/application-CYGyPn3I.css
 public/vite/assets/application-CYth1P3V.css
 public/vite/assets/application-CZ0BllcU.js
 public/vite/assets/application-C_9vDH8i.css
+public/vite/assets/application-CavVb-x_.js
 public/vite/assets/application-Cb7_8Pgu.css
 public/vite/assets/application-CcCEGaTi.js
 public/vite/assets/application-CcLxC4GL.css
 public/vite/assets/application-CgmpfuNz.css
+public/vite/assets/application-Cjraq5ht.js
 public/vite/assets/application-CnTvLShx.css
 public/vite/assets/application-Co5339E1.js
 public/vite/assets/application-Co6lhnkz.js
@@ -1034,6 +1052,7 @@ public/vite/assets/application-btLrvqaC.js
 public/vite/assets/application-gMP1fhAG.css
 public/vite/assets/application-iYUwRfOq.css
 public/vite/assets/application-m9Pjw725.css
+public/vite/assets/application-vKyM2vBR.js
 public/vite/assets/application-vQ4NhOm-.js
 public/vite/assets/application-vw_yRi4x.js
 public/vite/assets/src-CAVUzBaU.js

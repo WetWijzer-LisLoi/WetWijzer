@@ -12,7 +12,8 @@ module Api
     MAX_PAGE = 500
     IMPORT_MAX_BYTES = 256 * 1024
     CHECK_LIMIT = 200
-    NUMAC_FORMAT = /\A[0-9A-Za-z_-]{1,50}\z/
+    # A legislation or FiscoNet NUMAC, or a search result's juris:<id> or parl:<id> (Bookmark::KEY_FORMAT).
+    KEY_FORMAT = Bookmark::KEY_FORMAT
 
     # GET /api/bookmarks
     def index
@@ -35,9 +36,10 @@ module Api
       page = bookmarks.limit(limit + 1).to_a
       has_more = page.size > limit
       page = page.first(limit)
+      case_numbers = jurisprudence_case_numbers(page)
 
       render json: {
-        bookmarks: page.map { |b| bookmark_json(b) },
+        bookmarks: page.map { |b| bookmark_json(b, case_numbers) },
         folders: Bookmark.folders_for_user(current_user),
         page: {
           limit: limit,
@@ -49,6 +51,9 @@ module Api
 
     # POST /api/bookmarks
     def create
+      # Sol 2026-11-28 14:44:14Z: a key is saved only in a shape the check and the import accept.
+      return render_code('invalid_numac', :unprocessable_entity) unless KEY_FORMAT.match?(params[:numac].to_s)
+
       bookmark = current_user.bookmarks.build(
         numac: params[:numac],
         title: params[:title],
@@ -105,7 +110,7 @@ module Api
 
       items.each_with_index do |item, index|
         numac = item[:numac].to_s.strip
-        next errors << { index: index, code: 'invalid_numac' } unless NUMAC_FORMAT.match?(numac)
+        next errors << { index: index, code: 'invalid_numac' } unless KEY_FORMAT.match?(numac)
 
         bookmarked_at = parse_import_timestamp(item[:addedAt])
         next errors << { index: index, code: 'invalid_timestamp' } if bookmarked_at == :invalid
@@ -149,7 +154,7 @@ module Api
       # check silently failed; found by the FBL-041 client audit.
       if params[:numac].present?
         numac = params[:numac].to_s
-        return render_code('invalid_numac', :unprocessable_entity) unless NUMAC_FORMAT.match?(numac)
+        return render_code('invalid_numac', :unprocessable_entity) unless KEY_FORMAT.match?(numac)
 
         return render json: { bookmarked: current_user.bookmarks.exists?(numac: numac) }
       end
@@ -159,7 +164,7 @@ module Api
       return render_code('too_many_numacs', :unprocessable_entity) if numacs.size > CHECK_LIMIT
 
       cleaned = numacs.map(&:to_s)
-      return render_code('invalid_numac', :unprocessable_entity) unless cleaned.all? { |n| NUMAC_FORMAT.match?(n) }
+      return render_code('invalid_numac', :unprocessable_entity) unless cleaned.all? { |n| KEY_FORMAT.match?(n) }
 
       bookmarked = current_user.bookmarks.where(numac: cleaned).pluck(:numac)
       render json: { bookmarked: bookmarked }
@@ -203,14 +208,57 @@ module Api
       render json: { error: 'Login required' }, status: :unauthorized
     end
 
-    def bookmark_json(bookmark)
+    # kind says which source a key opens; path is that source's own page, built here from the validated key (never
+    # by following the stored url, which an import supplies), and reference is a judgment's case number. A judgment
+    # whose case row cannot be read has no path. A law opens in the edition it was saved from (legislation_path);
+    # without a known edition it has no path, and the page opens it in its own language.
+    def bookmark_json(bookmark, case_numbers = {})
+      kind, id = Bookmark.source(bookmark.numac)
+      reference = case_numbers[id] if kind == :jurisprudence
+      path = case kind
+             when :jurisprudence then jurisprudence_path(reference) if reference
+             when :parliamentary then parliamentary_path(id)
+             else legislation_path(bookmark)
+             end
       {
         numac: bookmark.numac,
         title: bookmark.title,
         url: bookmark.url,
         folder: bookmark.folder,
-        bookmarked_at: bookmark.bookmarked_at&.iso8601
-      }
+        bookmarked_at: bookmark.bookmarked_at&.iso8601,
+        kind: kind.to_s
+      }.merge({ path: path, reference: reference }.compact)
+    end
+
+    # Sol 2026-11-28 14:44:14Z: a French result saved from the Dutch site reopened in Dutch. The edition is the
+    # language id of the stored url, taken only when that url is this law's own page and the id is one of the three
+    # editions; the path is built from the key and that id alone. Any other url (an older bookmark, an import, a
+    # tampered one) gives no path.
+    LAW_EDITIONS = %w[1 2 3].freeze
+
+    def legislation_path(bookmark)
+      uri = URI.parse(bookmark.url.to_s)
+      return nil unless uri.path == show_law_path(bookmark.numac)
+
+      language = Rack::Utils.parse_query(uri.query.to_s)['language_id']
+      show_law_path(bookmark.numac, language_id: language) if language.is_a?(String) && LAW_EDITIONS.include?(language)
+    rescue URI::InvalidURIError
+      nil
+    end
+
+    # The case numbers of the page's juris:<id> bookmarks, in one query of the jurisprudence corpus. None when it
+    # cannot be read: those bookmarks then have no path, and the page stays usable.
+    def jurisprudence_case_numbers(bookmarks)
+      ids = bookmarks.filter_map do |bookmark|
+        kind, id = Bookmark.source(bookmark.numac)
+        id if kind == :jurisprudence
+      end
+      return {} if ids.empty?
+
+      CourtCase.where(id: ids).pluck(:id, :case_number).to_h
+    rescue StandardError => e
+      Rails.logger.warn("[Bookmarks] case numbers unavailable: #{e.class}")
+      {}
     end
   end
 end

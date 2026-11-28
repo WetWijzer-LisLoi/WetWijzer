@@ -5,6 +5,7 @@ module Search
     ADAPTERS = {
       legislation: LegislationAdapter,
       jurisprudence: JurisprudenceAdapter,
+      opinions: OpinionsAdapter,
       parliamentary: ParliamentaryAdapter
     }.freeze
 
@@ -55,18 +56,7 @@ module Search
     # @param limit [Integer] total max results
     # @return [Array<Hash>] combined results sorted by score
     def search_combined(query, filters: {}, limit: 20)
-      all_results = []
-
-      ADAPTERS.each_key do |source|
-        adapter = get_adapter(source)
-        next unless adapter
-
-        results = adapter.search(query, filters: filters, limit: limit)
-        all_results.concat(results)
-      end
-
-      # Sort by score descending, take top results
-      all_results.sort_by { |r| -r[:score] }.first(limit)
+      search(query, filters: filters, limit_per_source: limit).values.flatten(1).sort_by { |r| -r[:score] }.first(limit)
     end
 
     # Get context for chatbot from multiple sources

@@ -10,9 +10,18 @@
 #   JurisprudenceSearchService.search(query: "discrimination", court: "Cass", year: "2024", locale: :fr)
 class JurisprudenceSearchService
   DEFAULT_PER_PAGE = 20
-  SearchResult = Struct.new(:results, :total_count, keyword_init: true)
+  SEARCH_FIELDS = %w[case_number court summary subject_matter appellant full_text].freeze
+  METADATA_FIELDS = (SEARCH_FIELDS - ['full_text']).freeze
+  SearchResult = Struct.new(:results, :total_count, :error, keyword_init: true)
 
   class << self
+    def selected_fields(params)
+      return SEARCH_FIELDS & Array(params[:juris_fields]) if params.key?(:juris_fields_present) || params.key?(:juris_fields)
+
+      # Older bookmarks only had a decision-text checkbox. Without its marker all fields were searched.
+      params[:juris_scope_present].present? && params[:juris_search_body] != '1' ? METADATA_FIELDS : SEARCH_FIELDS
+    end
+
     # @param query [String, nil] Free-text search query
     # @param court [String, nil] Court name filter
     # @param year [String, nil] Year filter (YYYY)
@@ -20,19 +29,27 @@ class JurisprudenceSearchService
     # @param page [Integer] Current page (1-indexed)
     # @param per_page [Integer] Results per page
     # @param sort [String] Sort order: date_desc, date_asc
+    # @param source [Symbol] :all for the combined corpus, :jurisprudence or :opinions for a search section
     # @return [SearchResult] Struct with :results array and :total_count
-    def search(query: nil, court: nil, year: nil, subject: nil, locale: I18n.locale,
-               search_body: false, date_from: nil, date_to: nil, metadata_only: false,
-               page: 1, per_page: DEFAULT_PER_PAGE, sort: 'date_desc')
-      return SearchResult.new(results: [], total_count: 0) unless db_path_exists?
+    def search(query: nil, court: nil, year: nil, subject: nil, locale: (I18n.locale == :fr ? :fr : :nl),
+               search_body: true, date_from: nil, date_to: nil, metadata_only: false, fields: nil, search_mode: nil,
+               page: 1, per_page: DEFAULT_PER_PAGE, sort: 'date_desc', source: :all)
+      return SearchResult.new(results: [], error: :unavailable) unless db_path_exists?
+
+      fields ||= search_body && !metadata_only ? SEARCH_FIELDS : METADATA_FIELDS
+      fields = SEARCH_FIELDS & Array(fields)
+      return SearchResult.new(results: [], total_count: 0) if query.present? && fields.empty?
 
       db = connection
       conditions, bind_params = build_conditions(db, query, court, year, locale, subject: subject,
-                                                                                 search_body: search_body,
-                                                                                 date_from: date_from, date_to: date_to,
-                                                                                 metadata_only: metadata_only)
+                                                                                 fields: fields, exact: search_mode.to_s == 'exact',
+                                                                                 date_from: date_from, date_to: date_to)
 
-      where_clause = conditions.any? ? "WHERE #{conditions.join(' AND ')}" : ''
+      case source
+      when :opinions      then conditions << Search::OpinionClassification.sql('cases.case_number')
+      when :jurisprudence then conditions << "NOT (#{Search::OpinionClassification.sql('cases.case_number')})"
+      end
+      where_clause = "WHERE #{conditions.join(' AND ')}" if conditions.any?
 
       # Get total count
       count_sql = "SELECT COUNT(*) FROM cases #{where_clause}"
@@ -46,24 +63,28 @@ class JurisprudenceSearchService
 
       # Pagination
       safe_page = [page.to_i, 1].max
-      safe_per_page = per_page.to_i.clamp(1, 200)
+      # Keep SQL offsets and the search page's Pager aligned for its 250-row
+      # choice and for legacy links up to the controller's 500-row limit.
+      safe_per_page = per_page.to_i.clamp(1, 500)
       offset = (safe_page - 1) * safe_per_page
 
       sql = <<~SQL
-        SELECT id, case_number, court, decision_date, summary
+        SELECT id, case_number, court, decision_date, summary, language_id
         FROM cases #{where_clause}
-        ORDER BY #{order}
+        ORDER BY #{order}, id ASC
         LIMIT #{safe_per_page} OFFSET #{offset}
       SQL
 
       rows = db.execute(sql, bind_params).map do |row|
-        { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4], source: :jurisprudence }
+        { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4],
+          language_id: row[5], source: source == :opinions ? :opinions : :jurisprudence }
       end
+      Search::PrivacyCaseTitle.add_to_results(db, rows)
 
       SearchResult.new(results: rows, total_count: total)
     rescue StandardError => e
-      Rails.logger.error("JurisprudenceSearchService error: #{e.message}")
-      SearchResult.new(results: [], total_count: 0)
+      Rails.logger.error("[JurisprudenceSearch] source unavailable (#{e.class})")
+      SearchResult.new(results: [], error: :unavailable)
     end
 
     private
@@ -73,7 +94,7 @@ class JurisprudenceSearchService
     end
 
     def db_path_exists?
-      File.exist?(db_path)
+      File.file?(db_path)
     end
 
     def connection
@@ -84,47 +105,36 @@ class JurisprudenceSearchService
       end
     end
 
-    def fts5_available?(db)
-      return @fts5_available unless @fts5_available.nil?
+    def term_conditions(db, query, fields, exact:)
+      return [[], []] if query.blank?
 
-      @fts5_available = begin
-        db.execute('SELECT 1 FROM cases_fts LIMIT 0')
-        true
-      rescue StandardError => e
-        Rails.logger.warn("[JurisprudenceSearch] Operation failed: #{e.message}")
-        false
+      fts_query = if exact
+                    Search::QueryTerms.fts_phrase(query)
+                  else
+                    Search::QueryTerms.tokens(query).map { |token| %("#{token}") }.join(' ')
+                  end
+      indexed = db.execute('PRAGMA table_info(cases_fts)').map { |row| row[1] }
+      if fts_query.present? && (fields - indexed).empty?
+        expression = "{#{fields.join(' ')}} : (#{fts_query})"
+        return [['cases.id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)'], [expression]]
       end
+
+      # An older or unindexed corpus can still search its stored columns. Never
+      # let a missing column broaden the selection or invalidate the other ones.
+      stored = fields & db.execute('PRAGMA table_info(cases)').map { |row| row[1] }
+      return [['0 = 1'], []] if stored.empty?
+
+      condition, binds = Search::QueryTerms.like_condition(stored, query, exact: exact)
+      [[condition], binds]
     end
 
-    # The full-text columns a metadata-only search reads: every one of cases_fts but the decision text.
-    METADATA_FTS_COLUMNS = '{case_number court summary subject_matter appellant}'
-
-    def build_conditions(db, query, court, year, locale, subject: nil, search_body: false,
-                         date_from: nil, date_to: nil, metadata_only: false)
-      conditions = []
-      bind_params = []
-
-      if query.present?
-        fts_query = query.scan(/\p{Word}+/).map { |t| %("#{t}") }.join(' ')
-        if fts5_available?(db) && fts_query.present?
-          # Quote each token so FTS5 punctuation is literal text, not operators.
-          # metadata_only (the case-law box unticked): every full-text column but the decision text.
-          conditions << 'cases.id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)'
-          bind_params << (metadata_only ? "#{METADATA_FTS_COLUMNS} : (#{fts_query})" : fts_query)
-        elsif search_body
-          # LIKE fallback with body search enabled
-          conditions << '(case_number LIKE ? OR court LIKE ? OR full_text LIKE ?)'
-          bind_params += ["%#{query}%", "%#{query}%", "%#{query}%"]
-        else
-          # LIKE fallback without body search (fast, title-only)
-          conditions << '(case_number LIKE ? OR court LIKE ?)'
-          bind_params += ["%#{query}%", "%#{query}%"]
-        end
-      end
+    def build_conditions(db, query, court, year, locale, subject: nil, fields: SEARCH_FIELDS, exact: false, date_from: nil, date_to: nil)
+      conditions, bind_params = term_conditions(db, query, fields, exact: exact)
 
       if court.present?
-        conditions << 'court LIKE ?'
-        bind_params << "%#{court}%"
+        clause, values = Search::JurisprudenceFilters.court(court)
+        conditions << clause
+        bind_params.concat(values)
       end
 
       if year.present?
@@ -146,17 +156,21 @@ class JurisprudenceSearchService
       end
 
       if subject.present?
-        conditions << 'subject_matter LIKE ?'
-        bind_params << "%#{subject}%"
+        clause, values = Search::JurisprudenceFilters.subject(subject)
+        conditions << clause
+        bind_params.concat(values)
       end
 
-      conditions << language_condition(locale)
+      conditions << language_condition(locale) unless locale.to_sym == :all
 
       [conditions, bind_params]
     end
 
     def language_condition(locale)
-      if locale.to_sym == :fr
+      case locale.to_sym
+      when :de
+        'language_id = 3'
+      when :fr
         "(language_id = 2 OR case_number LIKE '%-FR')"
       else
         "(language_id = 1 OR case_number LIKE '%-NL')"
