@@ -23,6 +23,15 @@ class ParliamentaryController < ApplicationController
     @parliament = params[:parliament].presence
     @year = params[:year].presence
     @legislature = params[:legislature].presence
+    @doc_type = params[:doc_type].presence
+    # The search fields and the exact phrase of the combined /laws form, under its names (Sol 2026-11-28 19:04:02Z). The
+    # visible choices govern every search (Sol 23:32:10Z: a bare link matched the index's hidden parliament and type
+    # columns, which the form does not offer, so the unchanged form found nothing where the link found 26). The blank
+    # form checks its three fields: the text stays in, as the search for a cited Council opinion number finds the
+    # documents that cite it there.
+    @parl_fields_chosen = params.key?(:parl_fields_present) || params.key?(:parl_fields)
+    @parl_fields = @parl_fields_chosen ? ParliamentarySearchService.selected_fields(params) : ParliamentarySearchService::SEARCH_FIELDS
+    @parl_exact = params[:parl_search_mode] == 'exact'
     @numac = params[:numac].presence
     @page = [params[:page].to_i, 1].max
     # A law's list starts in parliamentary order, the order of its panel on the law page; the date orders stay on offer.
@@ -38,19 +47,22 @@ class ParliamentaryController < ApplicationController
       @total_count = 0
       @total_pages = 0
       @parliaments = []
-      @years = Date.current.year.downto(2010).to_a
+      @years = []
       @db_unavailable = true
       return
     end
 
-    filters = { parliament: @parliament, year: @year, legislature: @legislature, numac: @numac }
+    filters = { parliament: @parliament, year: @year, legislature: @legislature, numac: @numac, doc_type: @doc_type }
     lang = ParliamentaryRelations.document_language
     # WW-LINK-01: "view all" from a law page lists exactly what the panel
     # counted, through the same relation (reviewed dossiers, else the
     # corpus's automatic links), and says which one it is.
     load_relation(@numac, lang, filters) if @numac
 
-    if @query.present? || filters.values.any?(&:present?)
+    # The view asks this one flag for its recent-documents panel and its clear link, so no filter of the search can be
+    # missing there (Sol 2026-11-28 23:02:09Z: a type-only search showed "Recente documenten" and no clear link).
+    @filtered = @query.present? || filters.values.any?(&:present?)
+    if @filtered
       @documents = search_documents(@query, filters.merge(lang: lang), per_page, offset)
       @total_count = count_documents(@query, filters.merge(lang: lang))
     else
@@ -63,7 +75,7 @@ class ParliamentaryController < ApplicationController
 
     @total_pages = (@total_count.to_f / per_page).ceil
     @parliaments = available_parliaments
-    @years = available_years
+    @years = ParliamentarySearchService.available_years
     @legislatures = available_legislatures
   rescue StandardError => e
     Rails.logger.error("Parliamentary index error: #{e.message}")
@@ -71,7 +83,7 @@ class ParliamentaryController < ApplicationController
     @total_count = 0
     @total_pages = 0
     @parliaments = []
-    @years = Date.current.year.downto(2010).to_a
+    @years = []
     @db_unavailable = true
   end
 
@@ -398,10 +410,11 @@ class ParliamentaryController < ApplicationController
   end
 
   def chamber_db
-    db_path = ENV.fetch('CHAMBER_DB') do
-      Rails.root.join('storage', 'chamber.sqlite3').to_s
-    end
-    @chamber_db ||= SQLite3::Database.new(db_path)
+    @chamber_db ||= SQLite3::Database.new(chamber_db_path)
+  end
+
+  def chamber_db_path
+    ENV.fetch('CHAMBER_DB') { Rails.root.join('storage', 'chamber.sqlite3').to_s }
   end
 
   def elections_db
@@ -476,16 +489,52 @@ class ParliamentaryController < ApplicationController
       params.concat(relation_binds)
     end
 
+    if (type = document_type_condition(filters))
+      conditions << type.first
+      params.concat(type.last)
+    end
+
     [conditions.any? ? "WHERE #{conditions.join(' AND ')}" : '', params]
+  end
+
+  # The document type a reader chose, by the type each document reads as, as the combined /laws form filters it (Sol
+  # 2026-11-28 22:40:25Z: the dedicated search had no type filter). An id condition looked up in the type index, so the
+  # date index and the covering index still choose a page without reading a row.
+  def document_type_condition(filters)
+    type = ParliamentarySearchService.type_condition(chamber_db, filters[:doc_type], chamber_db_path)
+    type && ["id IN (SELECT id FROM documents WHERE #{type.first})", type.last]
   end
 
   # Use FTS5 for fast full-text search; an opinion number is a phrase
   # (ParliamentaryFtsQuery). With nothing searchable left ("!!!") MATCH raises,
   # and the page said the corpus was coming soon: it finds nothing instead.
+  #
+  # The condition of the combined /laws form over the visible choices (ParliamentarySearchService.query_condition): its
+  # words quoted, so "OR" is a word (Sol 2026-11-28 23:21:07Z), and with the title the documents a popular name links
+  # to (Sol 19:04:02Z: popular names with their linked dossiers on the parliamentary entry point). An empty choice, or
+  # nothing searchable, finds nothing, never a scan.
   def search_condition(query)
-    match = ParliamentaryFtsQuery.build(query)
-    match.present? ? ['documents.id IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?)', [match]] : ['0 = 1', []]
+    fields = @parl_fields || ParliamentarySearchService::SEARCH_FIELDS
+    return ['0 = 1', []] if fields.empty? || query.to_s.scan(/\p{Word}+/).empty?
+
+    ParliamentarySearchService.query_condition(chamber_db, query, fields, exact: @parl_exact)
   end
+
+  # A field choice other than the blank form's, or the exact phrase: what the clear link takes away too.
+  def non_default_search_choice?
+    @parl_fields != ParliamentarySearchService::SEARCH_FIELDS || @parl_exact
+  end
+  helper_method :non_default_search_choice?
+
+  # The field and phrase choices of a search, as its pages carry them on: the fields only when the reader chose them
+  # (with their marker, so an empty choice stays one), the exact phrase when set.
+  def parl_choice_params
+    choices = {}
+    choices.merge!(parl_fields_present: '1', parl_fields: @parl_fields) if @parl_fields_chosen
+    choices[:parl_search_mode] = 'exact' if @parl_exact
+    choices
+  end
+  helper_method :parl_choice_params
 
   # A year is not in the index, so the rows have to be read for it. A law's documents are few and have indexes of their
   # own, and they come in an order the index does not hold.
@@ -527,6 +576,10 @@ class ParliamentaryController < ApplicationController
     if filters[:year].to_s.match?(/^\d{4}$/)
       conditions << 'document_date LIKE ?'
       params << "#{filters[:year]}-%"
+    end
+    if (type = document_type_condition(filters))
+      conditions << type.first
+      params.concat(type.last)
     end
     [conditions.any? ? "WHERE #{conditions.join(' AND ')}" : '', params]
   end
@@ -609,11 +662,6 @@ class ParliamentaryController < ApplicationController
     Rails.cache.fetch('parliamentary_available_parliaments', expires_in: 24.hours, race_condition_ttl: 30.seconds) do
       chamber_db.execute('SELECT DISTINCT parliament FROM documents WHERE parliament IS NOT NULL ORDER BY parliament').map(&:first)
     end
-  end
-
-  def available_years
-    # Extract years from dossier numbers (format like "54K1234" where 54 = legislature)
-    Date.current.year.downto(2010).to_a
   end
 
   def available_legislatures

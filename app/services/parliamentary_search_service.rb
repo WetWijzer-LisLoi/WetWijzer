@@ -30,12 +30,34 @@ class ParliamentarySearchService
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
   # The LIKE fallback reads the title; the index holds neither the parliament nor the document type.
   CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|document_type|json_each/
+  # A stored type of the group unless the document reads otherwise, or a document that reads as the group's type.
+  TYPE_CONDITION = '((document_type IN (SELECT value FROM json_each(?)) AND id NOT IN (SELECT value FROM json_each(?))) ' \
+                   'OR id IN (SELECT value FROM json_each(?)))'
 
   class << self
     def selected_fields(params)
       return SEARCH_FIELDS & Array(params[:parl_fields]) if params.key?(:parl_fields_present) || params.key?(:parl_fields)
 
       params[:parl_search_body] == '1' ? SEARCH_FIELDS : DEFAULT_FIELDS
+    end
+
+    # The condition of a document type with its bound values, by the type each document reads as on its own page and in
+    # the lists (ParliamentaryEffectiveTypes); nil for no type. The corpus indexes the original, case-sensitive
+    # spelling: its small list of distinct labels is folded in Ruby (SQLite NOCASE is ASCII-only) and the indexed
+    # lookup stays. A dossier's document 001 stored as a bill by default can be a proposal for a resolution (document
+    # 85755): it is one here too, and no longer a bill. The combined /laws form and the dedicated parliamentary search
+    # share it (Sol 2026-11-28 19:04:02Z, 22:08:27Z and 22:40:25Z).
+    def type_condition(db, doc_type, path)
+      return nil if doc_type.blank?
+
+      key = doc_type.to_s.downcase.tr('_’', " '")
+      names = DOCUMENT_TYPES.fetch(key) { [key] }
+      types = db.execute('SELECT DISTINCT document_type FROM documents WHERE document_type IS NOT NULL').flatten.select do |stored|
+        names.include?(stored.downcase.tr('_’', " '"))
+      end
+      retyped = ParliamentaryEffectiveTypes.overrides(db, path)
+      entering = retyped.filter_map { |id, effective| id if names.include?(effective) }
+      [TYPE_CONDITION, [types.to_json, (retyped.keys - entering).to_json, entering.to_json]]
     end
 
     def available_years
@@ -126,6 +148,39 @@ class ParliamentarySearchService
       SearchResult.new(results: [], error: :unavailable)
     end
 
+    # The condition of a search word over the chosen fields, with its bound values, and the documents a catalogue name
+    # links to when the title is among them. The dedicated parliamentary search shares it with /laws (Sol 2026-11-28
+    # 19:04:02Z: the same field choices and exact phrase, and popular names with their linked dossiers on the
+    # parliamentary entry point). [condition, binds].
+    def query_condition(db, query, fields, exact:)
+      binds = []
+      linked_ids = fields.include?('title') ? Search::ParliamentaryLawMatches.document_ids(query, db: db) : []
+      fts_expr = exact ? Search::QueryTerms.fts_phrase(query) : ParliamentaryFtsQuery.build(query, word: /\p{Word}+/, quote_words: true)
+      if fts_expr.present? && fts_covers?(db, fields)
+        # Quote each token so FTS5 punctuation (covid-19, art. 7, parentheses)
+        # is literal text, not MATCH operators; raw input raised or returned 0.
+        # An opinion number is a phrase of its own (ParliamentaryFtsQuery).
+        row_ids = 'SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?'
+        # FTS indexes body text as well as metadata. Its availability must
+        # not silently enable the unchecked body scope, nor search unrelated
+        # parliament/document-type metadata that the LIKE fallback omits.
+        binds << "{#{fields.join(' ')}} : (#{fts_expr})"
+        if linked_ids.any?
+          row_ids += ' UNION ALL SELECT value FROM json_each(?)'
+          binds << linked_ids.to_json
+        end
+        return ["id IN (#{row_ids})", binds]
+      end
+
+      matches, values = Search::QueryTerms.like_condition(fields, query, exact: exact)
+      binds.concat(values)
+      if linked_ids.any?
+        matches = "(#{matches}) OR id IN (SELECT value FROM json_each(?))"
+        binds << linked_ids.to_json
+      end
+      ["(#{matches})", binds]
+    end
+
     private
 
     # language and document_date stand behind content in a row, so reading them walks the row's whole text. A count of
@@ -163,31 +218,9 @@ class ParliamentarySearchService
       bind_params = []
 
       if query.present?
-        linked_ids = fields.include?('title') ? Search::ParliamentaryLawMatches.document_ids(query, db: db) : []
-        fts_expr = exact ? Search::QueryTerms.fts_phrase(query) : ParliamentaryFtsQuery.build(query, word: /\p{Word}+/, quote_words: true)
-        if fts_expr.present? && fts_covers?(db, fields)
-          # Quote each token so FTS5 punctuation (covid-19, art. 7, parentheses)
-          # is literal text, not MATCH operators; raw input raised or returned 0.
-          # An opinion number is a phrase of its own (ParliamentaryFtsQuery).
-          row_ids = 'SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?'
-          # FTS indexes body text as well as metadata. Its availability must
-          # not silently enable the unchecked body scope, nor search unrelated
-          # parliament/document-type metadata that the LIKE fallback omits.
-          bind_params << "{#{fields.join(' ')}} : (#{fts_expr})"
-          if linked_ids.any?
-            row_ids += ' UNION ALL SELECT value FROM json_each(?)'
-            bind_params << linked_ids.to_json
-          end
-          conditions << "id IN (#{row_ids})"
-        else
-          matches, values = Search::QueryTerms.like_condition(fields, query, exact: exact)
-          bind_params.concat(values)
-          if linked_ids.any?
-            matches = "(#{matches}) OR id IN (SELECT value FROM json_each(?))"
-            bind_params << linked_ids.to_json
-          end
-          conditions << "(#{matches})"
-        end
+        sql, binds = query_condition(db, query, fields, exact: exact)
+        conditions << sql
+        bind_params.concat(binds)
       end
 
       if parliament.present?
@@ -213,17 +246,10 @@ class ParliamentarySearchService
         bind_params << to_iso
       end
 
-      if doc_type.present?
-        # The corpus indexes the original, case-sensitive spelling. Fold its
-        # small list of distinct labels in Ruby (SQLite NOCASE is ASCII-only)
-        # and keep the indexed equality lookup for the count and result page.
-        key = doc_type.to_s.downcase.tr('_’', " '")
-        names = DOCUMENT_TYPES.fetch(key) { [key] }
-        types = db.execute('SELECT DISTINCT document_type FROM documents WHERE document_type IS NOT NULL').flatten.select do |stored|
-          names.include?(stored.downcase.tr('_’', " '"))
-        end
-        conditions << 'document_type IN (SELECT value FROM json_each(?))'
-        bind_params << types.to_json
+      type = type_condition(db, doc_type, db_path)
+      if type
+        conditions << type.first
+        bind_params.concat(type.last)
       end
 
       if lang.present?

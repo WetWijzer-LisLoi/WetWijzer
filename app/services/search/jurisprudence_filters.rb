@@ -51,8 +51,25 @@ module Search
       key = COURTS[value]
       return contains_any('court', [value]) unless key
 
-      names = BelgianCourtService.court_info(key).values_at(:name_nl, :name_fr) + OTHER_COURT_NAMES.fetch(key, [])
-      contains_any('court', names)
+      contains_any('court', court_names(key))
+    end
+
+    # A court's Dutch and French names with its older names and punctuation variants, as the corpus writes them. The
+    # advanced search and the dedicated case-law page both match a court by these (Sol 2026-11-28 15:52:50Z).
+    def court_names(key)
+      BelgianCourtService.court_info(key).values_at(:name_nl, :name_fr) + OTHER_COURT_NAMES.fetch(key, [])
+    end
+
+    # The LIKE patterns of those names, for a column compared with ESCAPE '\'.
+    def court_patterns(key)
+      like_patterns(court_names(key))
+    end
+
+    # The key of the first court whose names a corpus court label contains, in the order given; nil when none does.
+    # Unicode case folding, so "COUR D’ASSISES DE LIÈGE" is a court of assize.
+    def court_key_for(label, keys)
+      text = label.to_s.downcase
+      keys.find { |key| court_names(key).any? { |name| text.include?(name.downcase) } }
     end
 
     def subject(value)
@@ -66,11 +83,16 @@ module Search
     end
 
     def contains_any(column, names)
-      # SQLite LIKE folds ASCII capitals only; Juportal also prints some labels entirely in capitals.
-      names = names.flat_map { |name| name.ascii_only? ? [name] : [name, name.upcase] }.uniq
-      clauses = names.map { "#{column} LIKE ? ESCAPE '\\'" }
-      values = names.map { |name| "%#{ActiveRecord::Base.sanitize_sql_like(name)}%" }
+      values = like_patterns(names)
+      clauses = values.map { "#{column} LIKE ? ESCAPE '\\'" }
       ["(#{clauses.join(' OR ')})", values]
+    end
+
+    # The LIKE patterns (with ESCAPE '\') of names as the corpus may write them.
+    def like_patterns(names)
+      # SQLite LIKE folds ASCII capitals only; Juportal also prints some labels entirely in capitals.
+      names.flat_map { |name| name.ascii_only? ? [name] : [name, name.upcase] }.uniq
+           .map { |name| "%#{ActiveRecord::Base.sanitize_sql_like(name)}%" }
     end
     private_class_method :contains_any
   end

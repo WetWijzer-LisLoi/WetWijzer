@@ -16,6 +16,7 @@ export const UI_TRANSLATIONS = {
   bookmarkSaveFailed: { nl: 'Fout bij opslaan', fr: "Erreur lors de l'enregistrement", de: 'Fehler beim Speichern', en: 'Could not save bookmark' },
   bookmarksRemoved: { nl: 'Bladwijzers verwijderd', fr: 'Signets supprimés', de: 'Lesezeichen gelöscht', en: 'Bookmarks removed' },
   bookmarksLabel: { nl: 'bladwijzers', fr: 'signets', de: 'Lesezeichen', en: 'bookmarks' },
+  bookmarksLabelOne: { nl: 'bladwijzer', fr: 'signet', de: 'Lesezeichen', en: 'bookmark' },
   bookmarkJudgment: { nl: 'Rechtspraak', fr: 'Jurisprudence', de: 'Rechtsprechung', en: 'Case law' },
   bookmarkWriteFailed: { nl: 'De wijziging is niet opgeslagen. Probeer het opnieuw.', fr: "La modification n'a pas été enregistrée. Réessayez.", de: 'Die Änderung wurde nicht gespeichert. Versuchen Sie es erneut.', en: 'The change was not saved. Try again.' },
   bookmarksIncomplete: { nl: 'Niet alle bladwijzers konden worden geladen. Laad de pagina opnieuw en probeer het nog eens.', fr: "Tous les signets n'ont pas pu être chargés. Rechargez la page et réessayez.", de: 'Nicht alle Lesezeichen konnten geladen werden. Laden Sie die Seite neu und versuchen Sie es erneut.', en: 'Not all bookmarks could be loaded. Reload the page and try again.' },

@@ -135,7 +135,10 @@
             </select>
           </div>
 
-          <% if @query.present? || @court.present? || @year.present? || @date_from.present? || @date_to.present? || @lang.present? || @subject.present? %>
+          <%# A filter, or a choice other than the form's own: the site's language, which the untouched form sends, every
+              field, the flexible search (Sol 2026-11-28 23:32:10Z, 23:45:20Z). %>
+          <% if @query.present? || @court.present? || @year.present? || @date_from.present? || @date_to.present? || @subject.present? ||
+                non_default_search_choice? %>
             <a href="<%= jurisprudence_index_path %>" data-source-clear-filters class="min-h-[44px] sm:min-h-0 px-2 sm:px-0 text-sm text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 flex items-center gap-1 transition-colors">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
@@ -143,6 +146,21 @@
               <%= case I18n.locale when :fr then 'Effacer' when :de then 'Löschen' when :en then 'Clear' else 'Wissen' end %>
             </a>
           <% end %>
+        </div>
+
+        <!-- Row 3: the search fields and the exact phrase of the combined /laws form -->
+        <div class="grid gap-4 sm:grid-cols-2">
+          <%= render 'laws/search_field_choices', prefix: 'juris', fields: JurisprudenceSearchService::SEARCH_FIELDS,
+                                                  selected_fields: @juris_fields %>
+          <fieldset class="mt-4">
+            <legend class="<%= filters_heading_classes %>"><%= t(:search_mode_title) %></legend>
+            <div class="flex items-center gap-2">
+              <%= check_box_tag 'juris_search_mode', 'exact', @juris_exact, id: 'jur-search-mode', class: form_checkbox_classes,
+                                                                         aria: { describedby: 'jur-search-mode-hint' } %>
+              <%= label_tag 'jur-search-mode', t(:search_mode_exact_match), class: form_inline_label_classes %>
+            </div>
+            <p id="jur-search-mode-hint" class="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs"><%= t(:search_mode_hint) %></p>
+          </fieldset>
         </div>
       </div>
 

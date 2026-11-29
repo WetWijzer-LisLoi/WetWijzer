@@ -468,6 +468,7 @@ app/services/odt_generator.rb
 app/services/official_source_url.rb
 app/services/opinion_parliament_links.rb
 app/services/parliamentary_context_service.rb
+app/services/parliamentary_effective_types.rb
 app/services/parliamentary_fts_query.rb
 app/services/parliamentary_relations.rb
 app/services/parliamentary_relations/apply.rb
@@ -975,6 +976,7 @@ public/vite/assets/application-COM5XECo.css
 public/vite/assets/application-CRH5sO66.js
 public/vite/assets/application-CSmfQ9Un.js
 public/vite/assets/application-CXtzfpCz.css
+public/vite/assets/application-CYEGYR1s.js
 public/vite/assets/application-CYGyPn3I.css
 public/vite/assets/application-CYth1P3V.css
 public/vite/assets/application-CZ0BllcU.js

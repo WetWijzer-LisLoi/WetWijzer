@@ -87,6 +87,13 @@ class JurisprudenceSearchService
       SearchResult.new(results: [], error: :unavailable)
     end
 
+    # The condition of a search word over the chosen fields, with its bound values: an FTS phrase or token match, or the
+    # stored columns where the index does not cover them. The dedicated case-law page shares it with /laws, so the same
+    # fields and the same exact phrase select the same cases (Sol 2026-11-28 19:04:02Z). [conditions, binds].
+    def query_condition(db, query, fields, exact:)
+      term_conditions(db, query, SEARCH_FIELDS & Array(fields), exact: exact)
+    end
+
     private
 
     def db_path

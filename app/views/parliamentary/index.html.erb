@@ -43,7 +43,7 @@
   <% end %>
 
   <!-- Recent Documents (shown when no search is active) -->
-  <% unless @query.present? || @parliament.present? || @year.present? || @legislature.present? || @numac.present? %>
+  <% unless @filtered %>
     <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-4 sm:p-6 mb-8">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -159,6 +159,19 @@
             </select>
           </div>
 
+          <!-- Document type: the type each document reads as, as on its own page and in the combined /laws form -->
+          <div>
+            <label for="parl-doc-type" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 [overflow-wrap:anywhere]">
+              <%= case I18n.locale when :fr then 'Type de document' when :de then 'Dokumenttyp' when :en then 'Document type' else 'Documenttype' end %>
+            </label>
+            <select name="doc_type" id="parl-doc-type" class="w-full min-w-0 py-2 px-3 rounded-lg border border-gray-300 dark:border-gray-600/50 dark:bg-gray-800 dark:text-gray-300 text-sm focus:ring-2 focus:ring-(--accent-500)">
+              <option value=""><%= case I18n.locale when :fr then 'Tous' when :de then 'Alle' when :en then 'All' else 'Alle' end %></option>
+              <% parliamentary_type_options.each do |label, value| %>
+                <option value="<%= value %>" <%= 'selected' if @doc_type == value %>><%= label %></option>
+              <% end %>
+            </select>
+          </div>
+
           <!-- Sorting -->
           <div>
             <label for="parl-sort" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 [overflow-wrap:anywhere]">
@@ -176,7 +189,7 @@
 
           <!-- Clear filters -->
           <div class="col-span-2 md:col-span-1 flex items-end">
-            <% if @query.present? || @parliament.present? || @year.present? || @legislature.present? || @numac.present? %>
+            <% if @filtered || non_default_search_choice? %>
               <a href="<%= parliamentary_work_path %>" 
                  data-source-clear-filters class="inline-flex min-h-[44px] sm:min-h-0 px-2 sm:px-0 items-center gap-1 text-sm text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -186,6 +199,21 @@
               </a>
             <% end %>
           </div>
+        </div>
+
+        <!-- Row 2: the search fields and the exact phrase of the combined /laws form -->
+        <div class="grid gap-4 sm:grid-cols-2">
+          <%= render 'laws/search_field_choices', prefix: 'parl', fields: ParliamentarySearchService::SEARCH_FIELDS,
+                                                  selected_fields: @parl_fields %>
+          <fieldset class="mt-4">
+            <legend class="<%= filters_heading_classes %>"><%= t(:search_mode_title) %></legend>
+            <div class="flex items-center gap-2">
+              <%= check_box_tag 'parl_search_mode', 'exact', @parl_exact, id: 'parl-search-mode', class: form_checkbox_classes,
+                                                                       aria: { describedby: 'parl-search-mode-hint' } %>
+              <%= label_tag 'parl-search-mode', t(:search_mode_exact_match), class: form_inline_label_classes %>
+            </div>
+            <p id="parl-search-mode-hint" class="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs"><%= t(:search_mode_hint) %></p>
+          </fieldset>
         </div>
       </div>
     <% end %>
@@ -310,7 +338,8 @@
 
     <!-- Pagination -->
     <% if @total_pages > 1 %>
-      <% filter_params = { q: @query, parliament: @parliament, legislature: @legislature, year: @year, sort: @sort, numac: @numac }.compact %>
+      <% filter_params = { q: @query, parliament: @parliament, legislature: @legislature, year: @year, doc_type: @doc_type, sort: @sort,
+                           numac: @numac }.compact.merge(parl_choice_params) %>
       <div class="px-6 py-4 bg-gray-50 dark:bg-gray-800/50">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div class="text-sm text-gray-600 dark:text-gray-300">

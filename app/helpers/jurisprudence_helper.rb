@@ -468,10 +468,10 @@ module JurisprudenceHelper
     # Try exact match first
     return name if COURT_KEY_MAP.key?(name)
 
-    # Try pattern matching
+    # Try pattern matching: the Dutch key, or a name of the shared alias table (Dutch, French, older names and their
+    # punctuation), as the case-law court filter matches them.
     COURT_KEY_MAP.keys.find do |key|
-      name.downcase.include?(key.downcase) ||
-        BelgianCourtService.court_info(COURT_KEY_MAP[key])[:name_fr]&.downcase&.then { |fr| name.downcase.include?(fr) }
+      name.downcase.include?(key.downcase) || Search::JurisprudenceFilters.court_key_for(name, [COURT_KEY_MAP[key]])
     end
   end
 

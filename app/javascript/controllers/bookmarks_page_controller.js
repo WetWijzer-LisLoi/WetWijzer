@@ -581,9 +581,12 @@ export default class extends Controller {
 
   // ─── UI HELPERS ───────────────────────────────────────────────────────
 
+  // "1 bladwijzer", "2 bladwijzers": the page language's own plural rule, which in French also takes the singular for
+  // 0 (Sol 2026-11-28 22:08:27Z: the list said "1 bladwijzers").
   updateCount(count) {
     if (this.hasCountTarget) {
-      const label = uiText('bookmarksLabel')
+      const one = new Intl.PluralRules(document.documentElement.lang || 'nl').select(count) === 'one'
+      const label = uiText(one ? 'bookmarksLabelOne' : 'bookmarksLabel')
       this.countTarget.textContent = `${count} ${label}`
     }
   }

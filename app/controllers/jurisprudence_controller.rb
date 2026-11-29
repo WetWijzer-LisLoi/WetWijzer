@@ -36,6 +36,13 @@ class JurisprudenceController < ApplicationController
   # sites keep their own language. Anything unrecognised is French, as the
   # old ternary made it.
   LISTING_LANGUAGE_IDS = { 'NL' => [1], 'FR' => [2], 'DE' => [3, 2], 'ALL' => [] }.freeze
+  # Advisory opinions are no case law (Sol 2026-11-28 19:04:02Z): the Council's advice (RVSADV) and the privacy
+  # authority's opinions (AVIS) are a source of their own on /laws since 1.1.122, and this page lists, searches and
+  # counts the judgments only, by the same classification (Search::OpinionClassification), whatever court name an
+  # opinion carries. An opinion's own page stays where its links point. On production on 2026-11-28: 323,003 cases,
+  # 124,208 of them opinions, so 198,795 judgments, counted in 0.18 s through idx_cn.
+  JUDGMENTS_ONLY = "NOT #{Search::OpinionClassification.sql('case_number')}".freeze
+  JUDGMENT_COUNT_SQL = "SELECT COUNT(*) FROM cases WHERE case_number NOT LIKE 'ADB:%' AND #{JUDGMENTS_ONLY}".freeze
   # `status` is REQUIRED so that a case_documents table without it is ignored
   # rather than served: the text is rendered and exported verbatim, and the
   # status filter is the only thing between an unreviewed document and the page.
@@ -77,12 +84,19 @@ class JurisprudenceController < ApplicationController
     @lang = if params[:language_id].present?
               { '2' => 'FR', '3' => 'DE' }.fetch(params[:language_id].to_s, 'NL')
             else
-              params[:lang].presence || site_listing_language
+              listing_language_option(params[:lang]) || site_listing_language
             end
     @subject = params[:subject].presence
     @sort = params[:sort].presence || 'date_desc'
     @page = [params[:page].to_i, 1].max
     @per_page = (params[:per_page].presence || 50).to_i.clamp(20, 100)
+    # The search fields and the exact phrase of the combined /laws form, under its names, so that a link carries them
+    # between the two and the same choices select the same cases (Sol 2026-11-28 19:04:02Z). No choice is every field.
+    @juris_fields = JurisprudenceSearchService.selected_fields(params)
+    @juris_exact = params[:juris_search_mode] == 'exact'
+    # The Council's legislation section gives advice, no rulings, and this page lists the judgments only: a saved link
+    # with it opens the Council's opinions on /laws, with its search terms and criteria (Sol 2026-11-28 22:40:25Z).
+    return redirect_to(council_opinions_path, status: :found) if legislation_section?(@court)
 
     offset = (@page - 1) * @per_page
 
@@ -703,6 +717,16 @@ class JurisprudenceController < ApplicationController
     end
   end
 
+  # A listing language as the form's options spell it ("all", "NL", "FR", "DE"), whatever its case in a hand-written
+  # link, so the selector shows the language the cases are listed in and the clear link compares it with the site's own
+  # (Sol 2026-11-29 00:00:19Z: "lang=fr" listed the French cases under the selector's first option).
+  def listing_language_option(value)
+    value = value.to_s.strip
+    return if value.empty?
+
+    value.casecmp?('all') ? 'all' : value.upcase
+  end
+
   # [Integer] - the language_id values to list for a listing language.
   def listing_language_ids(lang)
     LISTING_LANGUAGE_IDS.fetch(lang.to_s.upcase, LISTING_LANGUAGE_IDS['FR'])
@@ -714,13 +738,14 @@ class JurisprudenceController < ApplicationController
     # A submitted query containing only punctuation has no searchable terms.
     # Do not turn it into an unrestricted counted listing, including past
     # the recent-listing limit.
-    return [[], 0] if query.present? && fts_query.blank?
+    return [[], 0] if query.present? && (fts_query.blank? || @juris_fields.empty?)
 
     conditions = []
     params = []
 
     # Exclude ADB (Arrestendatabank) legacy entries - they have no text and cause errors
     conditions << "case_number NOT LIKE 'ADB:%'"
+    conditions << JUDGMENTS_ONLY
 
     if fts_query.present?
       # Without the full-text index a query is unavailable. The LIKE fallback
@@ -728,8 +753,19 @@ class JurisprudenceController < ApplicationController
       # fts_available? answer no (10:49 no-JS plan, C.2).
       raise SearchUnavailable, 'cases_fts is not available' unless fts_available?
 
-      conditions << 'cases.id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)'
-      params << fts_query
+      if search_choice_params.any?
+        # The chosen fields and the exact phrase, as /laws selects them.
+        word_conditions, word_binds = JurisprudenceSearchService.query_condition(jurisprudence_db, query, @juris_fields,
+                                                                                 exact: @juris_exact)
+        conditions.concat(word_conditions)
+        params.concat(word_binds)
+      else
+        # No choice is every field: the whole index, as before. On production it holds exactly the six fields of the
+        # choice; a smaller index (older corpora, the test fixtures) keeps its full-text search, never a LIKE scan. The
+        # words are quoted as the choice path quotes them, so "OR" is a word here too, never an operator or an error.
+        conditions << 'cases.id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)'
+        params << Search::QueryTerms.tokens(query).map { |token| %("#{token}") }.join(' ')
+      end
     end
 
     build_filter_conditions(filters, conditions, params)
@@ -753,10 +789,10 @@ class JurisprudenceController < ApplicationController
   def build_filter_conditions(filters, conditions, params)
     if filters[:court].present?
       court_filter = court_filter_for(filters[:court])
-      conditions << "(#{Array(court_filter[:include]).map { 'court LIKE ?' }.join(' OR ')})"
+      conditions << "(#{Array(court_filter[:include]).map { "court LIKE ? ESCAPE '\\'" }.join(' OR ')})"
       params.concat(Array(court_filter[:include]))
       Array(court_filter[:exclude]).each do |pattern|
-        conditions << 'court NOT LIKE ?'
+        conditions << "court NOT LIKE ? ESCAPE '\\'"
         params << pattern
       end
     end
@@ -808,7 +844,7 @@ class JurisprudenceController < ApplicationController
   # whole language to sort it. No total is counted: the pager links the next
   # page while there is one.
   def self.recent_listing_sql(language_count, order)
-    conditions = ["case_number NOT LIKE 'ADB:%'"]
+    conditions = ["case_number NOT LIKE 'ADB:%'", JUDGMENTS_ONLY]
     conditions << "+language_id IN (#{(['?'] * language_count).join(', ')})" if language_count.positive?
     "SELECT #{LISTING_COLUMNS} FROM cases WHERE #{conditions.join(' AND ')} ORDER BY decision_date #{order}, id #{order} LIMIT ? OFFSET ?"
   end
@@ -864,17 +900,84 @@ class JurisprudenceController < ApplicationController
     false
   end
 
+  LEGISLATION_SECTION = 'Raad van State (wetgeving)'
+  # The listing languages of this page as /laws names its case-law languages. German lists the German and the French
+  # rows here; the Council's advice has no German text, so its French one is the one to open.
+  OPINION_LANGUAGES = { 'NL' => 'nl', 'FR' => 'fr', 'DE' => 'fr', 'ALL' => 'all' }.freeze
+
+  # The field and phrase choices of a search, as its pages and its legislation-section link carry them on: the fields
+  # only when the reader chose them (with their marker, so an empty choice stays one), the exact phrase when set. An
+  # old link's scope marker (juris_scope_present, with or without juris_search_body) is the choice it stood for: the
+  # form shows it, so the search and the links follow it (Sol 2026-11-28 23:21:07Z).
+  LEGACY_SCOPE_MARKERS = %i[juris_fields_present juris_fields juris_scope_present].freeze
+
+  def search_choice_params
+    choices = {}
+    choices.merge!(juris_fields_present: '1', juris_fields: @juris_fields) if LEGACY_SCOPE_MARKERS.any? { |key| params.key?(key) }
+    choices[:juris_search_mode] = 'exact' if @juris_exact
+    choices
+  end
+  helper_method :search_choice_params
+
+  # A choice the clear link takes away besides the filters: a listing language other than the site's own (lang= or the
+  # old language_id=), a field choice other than every field, or the exact phrase. The untouched form sends the site's
+  # own language, and clearing that changes nothing (Sol 2026-11-28 23:32:10Z, 23:45:20Z).
+  def non_default_search_choice?
+    @lang != site_listing_language || @juris_fields != JurisprudenceSearchService::SEARCH_FIELDS || @juris_exact
+  end
+  helper_method :non_default_search_choice?
+
+  # The canonical value, or a raw label of the section as the filter offered some before 1.1.123 ("Conseil d'Etat,
+  # section de legislation"; Sol 2026-11-28 22:51:36Z).
+  def legislation_section?(court)
+    court.present? && (court == LEGISLATION_SECTION || normalize_court(court) == LEGISLATION_SECTION)
+  end
+
+  # /laws with only Adviezen and the Raad van State court filter: the Council's opinions, without the privacy
+  # authority's and without the Council's rulings. The search terms go along, with the language this page lists in,
+  # chosen or the site's (Sol 22:51:36Z: /laws lists Dutch by default on the English and German sites, where this page
+  # lists French), the year, the date bounds, the subject, the order, the page size and the page (/laws keeps them in
+  # its own bounds).
+  def council_opinions_path
+    # The page size this page used, so a saved size out of its bounds opens the same rows (Sol 23:10:49Z: per_page=10
+    # listed 20 here, and /laws would take 10).
+    criteria = { title: @query.presence, juris_lang: OPINION_LANGUAGES[@lang.to_s.upcase], juris_year: @year,
+                 juris_date_from: @date_from, juris_date_to: @date_to, juris_subject: @subject,
+                 opinions_sort: params[:sort].presence, per_page: (@per_page if params[:per_page].present?),
+                 opinions_page: (@page if @page > 1) }.compact.merge(search_choice_params)
+    laws_path(commit: '1', source_legislation: '0', source_jurisprudence: '0', source_parliamentary: '0',
+              source_opinions: '1', juris_court: 'raad_van_state', **criteria)
+  end
+
+  # The judgments the page can list, under a key of its own: the old 'jurisprudence_total_count' counted every case,
+  # opinions included.
   def total_cases_count
-    Rails.cache.fetch('jurisprudence_total_count', expires_in: 1.hour) do
-      jurisprudence_db.execute('SELECT COUNT(*) FROM cases').first[0]
+    Rails.cache.fetch('jurisprudence_judgment_count', expires_in: 1.hour) do
+      jurisprudence_db.execute(JUDGMENT_COUNT_SQL).first[0]
     end
   end
 
+  # The corpus's own court labels are cached for a day, never their categories: normalize_court runs on every read (60
+  # labels on production on 2026-11-28), so a change to it applies at once, also over a cache an earlier release
+  # filled. Production keeps a persistent file cache, and 1.1.122's normalized list under the old key
+  # 'jurisprudence_available_courts' would have kept city labels under "Other" after the deploy (Sol 2026-11-28
+  # 22:20:38Z).
+  COURT_LABELS_CACHE_KEY = 'jurisprudence_judgment_court_labels'
+  # A label is offered only with a judgment this page can list (Sol 22:51:36Z: an authority with only an opinion was
+  # offered an empty search). One EXISTS per label through idx_court; the legislation section's labels hold advice only
+  # and are not offered, so they are not asked. On production on 2026-11-28: 57 of the 60 labels in 0.5 s, where one
+  # DISTINCT over the judgments read every row for its case number and took 52 s.
+  JUDGMENT_OF_COURT_SQL = "SELECT 1 FROM cases WHERE court = ? AND case_number NOT LIKE 'ADB:%' AND #{JUDGMENTS_ONLY} LIMIT 1".freeze
+
   def available_courts
-    # Cache for 24h - courts only change when new jurisprudence is imported
-    Rails.cache.fetch('jurisprudence_available_courts', expires_in: 24.hours) do
-      raw_courts = jurisprudence_db.execute("SELECT DISTINCT court FROM cases WHERE court IS NOT NULL AND court != 'Unknown'").map(&:first)
-      raw_courts.map { |c| normalize_court(c) }.compact.uniq.sort
+    labels = Rails.cache.fetch(COURT_LABELS_CACHE_KEY, expires_in: 24.hours) { judgment_court_labels }
+    labels.map { |c| normalize_court(c) }.compact.uniq.sort
+  end
+
+  def judgment_court_labels
+    labels = jurisprudence_db.execute("SELECT DISTINCT court FROM cases WHERE court IS NOT NULL AND court != 'Unknown'").map(&:first)
+    labels.reject { |label| legislation_section?(label) }.select do |label|
+      jurisprudence_db.get_first_value(JUDGMENT_OF_COURT_SQL, [label])
     end
   end
 
@@ -888,34 +991,16 @@ class JurisprudenceController < ApplicationController
     raw_courts = available_courts
 
     # Map normalized court names to BelgianCourtService keys
-    court_mapping = {
-      'Grondwettelijk Hof' => :grondwettelijk_hof,
-      'Hof van Cassatie' => :hof_van_cassatie,
-      'Raad van State' => :raad_van_state,
-      'Hof van Beroep' => :hof_van_beroep,
-      'Arbeidshof' => :arbeidshof,
-      'Hof van Assisen' => :hof_van_assisen,
-      'Rechtbank eerste aanleg' => :rechtbank_eerste_aanleg,
-      'Arbeidsrechtbank' => :arbeidsrechtbank,
-      'Ondernemingsrechtbank' => :ondernemingsrechtbank,
-      'Beslagrechter' => :beslagrechter,
-      'Handhavingscollege' => :handhavingscollege
-    }
+    court_mapping = COURT_CATEGORIES.filter_map { |name, _matcher, key| [name, key] if key }.to_h
 
     # Group available courts by level; the administrative jurisdictions below the Council have a group of their own
     grouped = Hash.new { |groups, level| groups[level] = [] }
     other_courts = []
 
     raw_courts.each do |court_name|
-      # The Council's Legislation section is not a court of its own: it sits
-      # with the Council, named for what it does, so the two are next to each
-      # other in the dropdown instead of one being filed under "Other".
-      if court_name == 'Raad van State (wetgeving)'
-        info = BelgianCourtService.court_info(:raad_van_state)
-        label = locale == :nl ? 'Raad van State (afdeling Wetgeving)' : "Conseil d'État (section de législation)"
-        grouped[info ? info[:level] : 1] << [label, court_name]
-        next
-      end
+      # The Council's legislation section gives advice, no rulings: it is not offered (a saved link with it opens the
+      # Council's opinions on /laws, see index).
+      next if court_name == LEGISLATION_SECTION
 
       key = court_mapping[court_name]
       if key && (info = BelgianCourtService.court_info(key))
@@ -937,10 +1022,22 @@ class JurisprudenceController < ApplicationController
     end
 
     # Add other courts if any
-    if other_courts.any?
-      result[case I18n.locale when :fr then 'Autres' when :de then 'Sonstige' when :en then 'Other' else 'Overige' end] = other_courts.sort_by(&:first)
-    end
+    other_label = case I18n.locale when :fr then 'Autres' when :de then 'Sonstige' when :en then 'Other' else 'Overige' end
+    result[other_label] = other_courts.sort_by(&:first) if other_courts.any?
 
+    keep_named_court(result, court_mapping, locale, other_label)
+  end
+
+  # A saved link may name one court outright (?court=Justice de paix du canton de Liège), as the filter offered
+  # before that court was filed under its category. The value keeps an option of its own, selected, in its
+  # category's group, so the next search from the form keeps it too (Sol 2026-11-28 22:20:38Z).
+  def keep_named_court(result, court_mapping, locale, other_label)
+    return result if @court.blank? || result.values.flatten(1).any? { |_label, value| value == @court }
+
+    key = court_mapping[normalize_court(@court)]
+    level = key && BelgianCourtService.selector_level(key)
+    label = level ? BelgianCourtService.level_label(level, locale) : other_label
+    result[label] = ((result[label] || []) + [[@court, @court]]).sort_by(&:first)
     result
   end
 
@@ -952,61 +1049,70 @@ class JurisprudenceController < ApplicationController
   # `exclude` is what keeps the Council's two sections apart: its Legislation
   # section advises on draft law and files under the same name, so without it
   # 80,000 advisory opinions would answer a search for its rulings.
+  # The categories of the court filter, in the order a corpus court label is tried against them. Each is the Dutch
+  # key that saved searches and links carry, how a label is recognised, and the BelgianCourtService key that files it
+  # under a group of the filter. A Symbol matcher is a court of the shared alias table (Search::JurisprudenceFilters):
+  # its Dutch, French and older names and their punctuation, as the advanced search matches them (Sol 2026-11-28
+  # 15:52:50Z: justices of the peace, police courts and courts of assize were never grouped and fell under "Other",
+  # and "Rechtbank van eerste aanleg" was missed for want of its "van").
+  COURT_CATEGORIES = [
+    ['Grondwettelijk Hof', :grondwettelijk_hof, :grondwettelijk_hof],
+    ['Hof van Cassatie', :hof_van_cassatie, :hof_van_cassatie],
+    ['Raad van State (wetgeving)', /afdeling Wetgeving|section de l[ée]gislation/i, nil],
+    ['Raad van State', /Raad van State|Conseil d['’][ée]tat/i, :raad_van_state],
+    ['Hof van Beroep', :hof_van_beroep, :hof_van_beroep],
+    ['Arbeidshof', :arbeidshof, :arbeidshof],
+    ['Arbeidsrechtbank', :arbeidsrechtbank, :arbeidsrechtbank],
+    ['Ondernemingsrechtbank', :ondernemingsrechtbank, :ondernemingsrechtbank],
+    ['Rechtbank eerste aanleg', :rechtbank_eerste_aanleg, :rechtbank_eerste_aanleg],
+    ['Hof van Assisen', :hof_van_assisen, :hof_van_assisen],
+    ['Vredegerecht', :vredegerecht, :vredegerecht],
+    ['Politierechtbank', :politierechtbank, :politierechtbank],
+    ['Beslagrechter', /Beslagrechter|Juge des saisies/i, :beslagrechter],
+    ['Handhavingscollege', /Handhavingscollege/i, :handhavingscollege]
+  ].freeze
+
+  # The categories that are not shared courts keep their own patterns. `exclude` is what keeps the Council's two
+  # sections apart (see above), in every spelling the corpus uses: with or without the accents, and in capitals
+  # (Sol 2026-11-28 22:20:38Z: "Conseil d'Etat, section de legislation" and "CONSEIL D'ÉTAT, SECTION DE
+  # LÉGISLATION" passed as rulings of the Council). SQLite's LIKE folds ASCII only, so an accented letter is named in
+  # both cases (Sol 22:32:19Z: "Conseil d'état").
+  COUNCIL_NAMES = ['Raad van State', "Conseil d'État", 'Conseil d’État', "Conseil d'état", 'Conseil d’état',
+                   "Conseil d'Etat", 'Conseil d’Etat'].freeze
+  COUNCIL_LEGISLATION_NAMES = ['afdeling Wetgeving', 'section de législation', 'section de legislation'].freeze
   COURT_FILTERS = {
-    'Grondwettelijk Hof' => {
-      include: ['%Grondwettelijk Hof%', '%Arbitragehof%', '%Cour constitutionnelle%', "%Cour d'arbitrage%"]
-    },
-    'Hof van Cassatie' => { include: ['%Hof van Cassatie%', '%Cour de cassation%'] },
     'Raad van State' => {
-      include: ['%Raad van State%', "%Conseil d'État%", '%Conseil d’État%', "%Conseil d'Etat%"],
-      exclude: ['%afdeling Wetgeving%', '%section de législation%']
+      include: Search::JurisprudenceFilters.like_patterns(COUNCIL_NAMES),
+      exclude: Search::JurisprudenceFilters.like_patterns(COUNCIL_LEGISLATION_NAMES)
     },
     'Raad van State (wetgeving)' => {
-      include: ['%afdeling Wetgeving%', '%section de législation%']
-    },
-    'Hof van Beroep' => { include: ['%Hof van beroep%', "%Cour d'appel%"] },
-    'Arbeidshof' => { include: ['%Arbeidshof%', '%Cour du travail%'] },
-    'Arbeidsrechtbank' => { include: ['%Arbeidsrechtbank%', '%Tribunal du travail%'] },
-    'Ondernemingsrechtbank' => { include: ['%Ondernemingsrechtbank%', "%Tribunal de l'entreprise%"] },
-    'Rechtbank eerste aanleg' => {
-      include: ['%Rechtbank eerste aanleg%', '%Rechtbank van eerste aanleg%', '%Tribunal de première instance%']
+      include: Search::JurisprudenceFilters.like_patterns(COUNCIL_LEGISLATION_NAMES)
     },
     'Beslagrechter' => { include: ['%Beslagrechter%', '%Juge des saisies%'] },
     'Handhavingscollege' => { include: ['%Handhavingscollege%'] }
   }.freeze
 
+  # The LIKE patterns of a category, compared with ESCAPE '\'. A shared court has those of its names; another value,
+  # such as a court a link names outright, matches as written.
   def court_filter_for(category)
-    COURT_FILTERS.fetch(category) { { include: ["%#{category}%"] } }
+    return COURT_FILTERS[category] if COURT_FILTERS.key?(category)
+
+    matcher = COURT_CATEGORIES.find { |name, _matcher, _key| name == category }&.at(1)
+    return { include: Search::JurisprudenceFilters.court_patterns(matcher) } if matcher.is_a?(Symbol)
+
+    { include: ["%#{ActiveRecord::Base.sanitize_sql_like(category.to_s)}%"] }
   end
 
   def normalize_court(court)
     return nil if court.blank? || court == 'Unknown'
 
-    case court
-    when /Grondwettelijk Hof|Cour Constitutionnelle/i
-      'Grondwettelijk Hof'
-    when /Hof van Cassatie|Cour de Cassation/i
-      'Hof van Cassatie'
-    when /afdeling Wetgeving|section de législation/i
-      'Raad van State (wetgeving)'
-    when /Raad van State|Conseil d'État/i
-      'Raad van State'
-    when /Hof van Beroep|Cour d'appel/i
-      'Hof van Beroep'
-    when /Arbeidshof|Cour du travail/i
-      'Arbeidshof'
-    when /Arbeidsrechtbank|Tribunal du travail/i
-      'Arbeidsrechtbank'
-    when /Ondernemingsrechtbank|Tribunal de l'entreprise/i
-      'Ondernemingsrechtbank'
-    when /Rechtbank eerste aanleg|Tribunal de première instance/i
-      'Rechtbank eerste aanleg'
-    when /Beslagrechter|Juge des saisies/i
-      'Beslagrechter'
-    when /Handhavingscollege/i
-      'Handhavingscollege'
-    else
-      court # Keep original if no match
+    category = COURT_CATEGORIES.find do |_name, matcher, _key|
+      if matcher.is_a?(Symbol)
+        Search::JurisprudenceFilters.court_key_for(court, [matcher])
+      else
+        matcher.match?(court)
+      end
     end
+    category ? category.first : court # Keep original if no match
   end
 end

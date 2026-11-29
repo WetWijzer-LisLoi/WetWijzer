@@ -63,26 +63,6 @@
     {
       "warning_type": "HTTP Verb Confusion",
       "warning_code": 118,
-      "fingerprint": "e8e1971c60a6d8564d656810646b9bb933fbfecdaa1dbb1f4ba04b4097fa7da1",
-      "check_name": "VerbConfusion",
-      "message": "Potential HTTP verb confusion. `HEAD` is routed like `GET` but `request.get?` will return `false`",
-      "file": "app/controllers/application_controller.rb",
-      "line": 121,
-      "link": "https://brakemanscanner.org/docs/warning_types/http_verb_confusion/",
-      "code": "request.get? ? (:found) : (:see_other)",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "ApplicationController",
-        "method": "redirect_unported_classic_pages"
-      },
-      "user_input": "request.get?",
-      "confidence": "Weak",
-      "note": "request.get? here only chooses between 302 (:found) and 303 (:see_other) as the status of a host redirect that is issued unconditionally for all verbs; HEAD being treated as non-GET merely yields a 303 redirect to the identical Location instead of a 302. Nothing security-relevant (auth, CSRF, mutation) branches on the verb, so HEAD/GET confusion cannot bypass anything. [FBL-022 triage, verified against code 2026-08-17. Owner: Fable hardening branch. Review: 2027-02.]"
-    },
-    {
-      "warning_type": "HTTP Verb Confusion",
-      "warning_code": 118,
       "fingerprint": "27012e63fe43b17bc9ede2742793f6febd692479c4f712ad1539eca892cc07a5",
       "check_name": "VerbConfusion",
       "message": "Potential HTTP verb confusion. `HEAD` is routed like `GET` but `request.get?` will return `false`",
@@ -322,25 +302,6 @@
     },
     {
       "warning_type": "Cross-Site Scripting",
-      "warning_code": 2,
-      "fingerprint": "75993b500cc8ce1cb5d639cc1a512bbbf749dee4898bacda7919077a1a661984",
-      "check_name": "CrossSiteScripting",
-      "message": "Unescaped parameter value",
-      "file": "app/views/laws/_classic_index.html.erb",
-      "line": 125,
-      "link": "https://brakemanscanner.org/docs/warning_types/cross_site_scripting",
-      "code": "(strip_tags((law.titel or law.title.to_s)) or law.respond_to?(:title) ? (strip_tags(law.title.to_s)) : (law.to_s)).gsub(/(#{Regexp.escape(params[:q].to_s.strip)})/i, \"<mark>\\\\1</mark>\")",
-      "render_path": null,
-      "location": {
-        "type": "template",
-        "template": "laws/_classic_index"
-      },
-      "user_input": "params[:q].to_s.strip",
-      "confidence": "Weak",
-      "note": "The parameter never reaches the output: it is used only as a Regexp.escape'd match pattern, and the '<mark>\\1</mark>' replacement re-inserts matched substrings of law_title, which is always the output of Rails strip_tags (FullSanitizer: tag-free text with &/</> entity-encoded, which is why Rails itself marks it html_safe). The html_safe string therefore contains only sanitizer-encoded title text plus the hardcoded <mark> tags. Revisit only if the highlighting ever switches to interpolating the query itself or drops the strip_tags step. [FBL-022 triage, verified against code 2026-08-17. Owner: Fable hardening branch. Review: 2027-02.]"
-    },
-    {
-      "warning_type": "Cross-Site Scripting",
       "warning_code": 4,
       "fingerprint": "b6849f4836f90ce20b810007080f879dea3bf10419c300d59754985973e648fe",
       "check_name": "LinkToHref",
@@ -419,6 +380,6 @@
       "note": "The parameter never reaches the output. params[:numac] only selects the legislation row (served_legislation.find_by! raises otherwise); fisconet_page_code(@law, @fisconet_info) returns that row's stored base code or document type ('WIB 92', 'KB/WIB 92', 'BTW'), and TaxCrossLinking#linkify_tax_article_refs only compares it with the code a reference names (tax_other_act_reference: named_code != code) to keep another code's article as text. The output is the sanitized row HTML plus in-page anchors built from the page's own article numbers, as before the code: argument. [1.1.84, #663 follow-up, verified against code 2026-11-21. Review: 2027-02.]"
     }
   ],
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "brakeman_version": "8.0.5"
 }

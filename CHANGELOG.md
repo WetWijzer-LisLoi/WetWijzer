@@ -8,6 +8,27 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.123] - 2026-11-29
+
+### Added
+
+- The case-law page and the parliamentary search page offer the search fields and the exact phrase matching of the /laws form, and their next pages keep them. On the parliamentary search page a popular name also finds the documents linked to its law, through the title field, as on /laws.
+- The parliamentary search page filters by document type, and its next pages keep that type.
+
+### Changed
+
+- The case-law page leaves the identified advisory opinions out of its list, its search results and its totals, and its court filter lists the courts and authorities with at least one decision that is not an advisory opinion. A link to the legislation section of the Council of State opens the Council's advisory opinions on /laws with the link's applicable search criteria, sort and paging; from a German listing they open in French.
+- On /laws and on the parliamentary search page, a chosen document type is applied as each document's own page classifies it, in the results, their count and their pages. A dossier's first document stored as a bill or a legislative proposal whose page names it otherwise is no longer found under the stored type, and is found under the type its page names when the filter offers that type, such as a proposal for a resolution.
+- The year filter of the parliamentary search page lists the years of the documents it holds, also those before 2010; it listed 2010 to the current year.
+- Without a field choice, the parliamentary search page searches the fields its form shows (title, dossier number and text), so a link finds what the unchanged form finds; a word found only in a document's parliament or type no longer matches.
+
+### Fixed
+
+- The court filter of the case-law page groups and selects the courts under their recognised Dutch, French and former names, the Council of State also when written "Conseil d'état" or with a typographic apostrophe, so their rulings are listed together and show their court's level badge in the results. A saved link to an individual court keeps that court selected.
+- On the case-law and parliamentary search pages "OR" is searched as a word, as on /laws, and a search for "OR" alone no longer shows an error. On the case-law page an older link with the former decision-text box unchecked searches without the decision text, as on /laws.
+- The clear link of the case-law and parliamentary search pages appears for search words, a filter, a field choice other than the default or the exact phrase, and on the case-law page also for a language other than the site's own. On the case-law page a language written in another case in a link, such as "lang=fr", is shown as selected.
+- The bookmarks page counts one bookmark as "1 bladwijzer" (it read "1 bladwijzers"), with each language's own plural rule.
+
 ## [1.1.122] - 2026-11-28
 
 ### Added

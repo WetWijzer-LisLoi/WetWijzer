@@ -407,17 +407,8 @@
           </label>
           <%= form.select :parl_doc_type,
           options_for_select([
-          [case I18n.locale when :fr then 'Tous' when :de then 'Alle' when :en then 'All' else 'Alle' end, ''],
-          [case I18n.locale when :fr then 'Projet de loi' when :de then 'Gesetzesentwurf' when :en then 'Bill' else 'Wetsontwerp' end, 'wetsontwerp'],
-          [case I18n.locale when :fr then 'Proposition de loi' when :de then 'Gesetzesvorschlag' when :en then 'Legislative proposal' else 'Wetsvoorstel' end, 'wetsvoorstel'],
-          [case I18n.locale when :fr then 'Amendement' when :de then 'Änderungsantrag' when :en then 'Amendment' else 'Amendement' end, 'amendement'],
-          [case I18n.locale when :fr then 'Rapport' when :de then 'Bericht' when :en then 'Report' else 'Verslag' end, 'verslag'],
-          [case I18n.locale when :fr then 'Résolution' when :de then 'Resolution' when :en then 'Resolution' else 'Resolutie' end, 'resolutie'],
-          [parliamentary_type_label('voorstel van resolutie'), 'voorstel van resolutie'],
-          [case I18n.locale when :fr then 'Motion' when :de then 'Antrag' when :en then 'Motion' else 'Motie' end, 'motie'],
-          [case I18n.locale when :fr then 'Avis' when :de then 'Gutachten' when :en then 'Advisory' else 'Advies' end, 'advies'],
-          [case I18n.locale when :fr then 'Annexe' when :de then 'Anhang' when :en then 'Annex' else 'Bijlage' end, 'bijlage']
-          ], params[:parl_doc_type]),
+          [case I18n.locale when :fr then 'Tous' when :de then 'Alle' when :en then 'All' else 'Alle' end, '']
+          ] + parliamentary_type_options, params[:parl_doc_type]),
           {},
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
           %>

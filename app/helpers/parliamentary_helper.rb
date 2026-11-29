@@ -1227,6 +1227,28 @@ module ParliamentaryHelper
     [key, labels[:nl], labels[:fr]].each { |name| keys[name.downcase] = key }
   end.merge('voorstel bijzondere wet' => 'voorstel van bijzondere wet').freeze
 
+  # The document types a search can filter on, with their labels in each language (nil: the document label of
+  # parliamentary_type_label). The combined /laws form and the dedicated parliamentary search offer the same list
+  # (Sol 2026-11-28 22:40:25Z).
+  PARLIAMENTARY_TYPE_OPTIONS = {
+    'wetsontwerp' => { nl: 'Wetsontwerp', fr: 'Projet de loi', de: 'Gesetzesentwurf', en: 'Bill' },
+    'wetsvoorstel' => { nl: 'Wetsvoorstel', fr: 'Proposition de loi', de: 'Gesetzesvorschlag', en: 'Legislative proposal' },
+    'amendement' => { nl: 'Amendement', fr: 'Amendement', de: 'Änderungsantrag', en: 'Amendment' },
+    'verslag' => { nl: 'Verslag', fr: 'Rapport', de: 'Bericht', en: 'Report' },
+    'resolutie' => { nl: 'Resolutie', fr: 'Résolution', de: 'Resolution', en: 'Resolution' },
+    'voorstel van resolutie' => nil,
+    'motie' => { nl: 'Motie', fr: 'Motion', de: 'Antrag', en: 'Motion' },
+    'advies' => { nl: 'Advies', fr: 'Avis', de: 'Gutachten', en: 'Advisory' },
+    'bijlage' => { nl: 'Bijlage', fr: 'Annexe', de: 'Anhang', en: 'Annex' }
+  }.freeze
+
+  def parliamentary_type_options(locale = I18n.locale)
+    locale = locale.to_s.to_sym
+    PARLIAMENTARY_TYPE_OPTIONS.map do |key, labels|
+      [labels ? labels.fetch(locale, labels[:nl]) : parliamentary_type_label(key, locale), key]
+    end
+  end
+
   def parliamentary_type_label(type, locale = I18n.locale)
     shown = type.to_s.tr('_', ' ').squish
     return nil if shown.empty?
