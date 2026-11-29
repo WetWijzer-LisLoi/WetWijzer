@@ -1248,6 +1248,82 @@ module ParliamentaryHelper
     parliamentary_path(id, same_language: 1)
   end
 
+  # A saved row must still identify the individual document outside its search results.
+  def parliamentary_bookmark_title(doc)
+    dossier = doc[:dossier_number].to_s.strip
+    number = doc[:document_number].to_s.strip
+    legislature = doc[:legislature].to_s
+    reference = if doc[:parliament] == 'chamber' && legislature.match?(/\A\d{2}\z/) &&
+                   dossier.match?(/\A\d{1,4}\z/) && number.match?(/\A\d{1,3}\z/)
+                  "DOC #{legislature} #{dossier.rjust(4, '0')}/#{number.rjust(3, '0')}"
+                elsif number == dossier || number.include?('/')
+                  number
+                else
+                  [dossier, number].compact_blank.join('/')
+                end
+
+    raw = doc[:title].to_s
+    subject = clean_parliamentary_title_display(raw).squish unless [dossier, number].include?(raw.strip)
+    type_key = parliamentary_document_type(doc)
+    if subject.present? && ParliamentaryHelper.legacy_cut_title?(raw)
+      cover_title = parliamentary_cover_title(doc, subject.delete_suffix('…'))
+      if cover_title
+        paper_type, subject = cover_title
+        type_key = paper_type || type_key
+      elsif !raw.match?(/\s\z/)
+        # The import kept only 200 characters; the final token may be part of a word.
+        subject = subject.sub(/\S+…\z/, '').rstrip
+        subject += '…' if subject.present?
+      end
+    end
+    type = parliamentary_type_label(type_key, doc[:language].presence || ParliamentaryRelations.document_language)
+    title = parliamentary_title_names_type?(subject, type) ? subject : [type, subject].compact_blank.join(' ')
+    label = [reference, title].compact_blank.join(' · ').presence || "Document #{doc[:id]}"
+    label.truncate(500, separator: /\s/, omission: '…')
+  end
+
+  # In these Chamber covers the subject is a block of text ending at a stand-alone bill heading.
+  # Accept it only if it continues the entire stored fragment. A reference in "Voir aussi" cannot identify this paper.
+  COVER_HEADINGS = {
+    'fr' => { bills: { 'PROJET DE LOI' => 'wetsontwerp', 'PROPOSITION DE LOI' => 'wetsvoorstel' },
+              report: 'RAPPORT', contents: 'SOMMAIRE', adoption: 'TEXTE ADOPTÉ', commission: 'PAR LA COMMISSION' },
+    'nl' => { bills: { 'WETSONTWERP' => 'wetsontwerp', 'WETSVOORSTEL' => 'wetsvoorstel' },
+              report: 'VERSLAG', contents: 'INHOUD', adoption: 'TEKST AANGENOMEN', commission: 'DOOR DE COMMISSIE' }
+  }.freeze
+
+  def parliamentary_cover_title(doc, fragment)
+    headings = COVER_HEADINGS[doc[:language]]
+    return unless headings && doc[:cover].present?
+
+    # PDF text extraction sometimes puts a space after a ligature within a word ("modiﬁ ant").
+    lines = doc[:cover].gsub(/(\p{Ll}[ﬀ-ﬆ]) (?=\p{Ll})/, '\1').unicode_normalize(:nfkc).lines.map(&:squish)
+    prefix = fragment.tr('’', "'")
+    start = lines.index do |line|
+      opening = line.tr('’', "'")
+      opening.length >= 12 && (prefix.start_with?(opening) || opening.start_with?(prefix))
+    end
+    return unless start
+
+    ending = lines.index.with_index { |line, i| i > start && (line.empty? || line == line.upcase) }
+    return unless ending && headings[:bills].key?(lines[ending])
+
+    subject = lines[start...ending].join(' ').sub(/\s+\((?:déposée? par|ingediend door)\b.*\)\z/i, '')
+    return unless subject.tr('’', "'").start_with?(prefix)
+
+    header = lines.take(start)
+    heading = header.take_while { |line| !line.match?(/\A(?:Voir(?: aussi)?|Documents|Zie(?: ook)?|Stukken)\s*:/i) }
+    # A cover can place its references first. The report's own contents heading, or the
+    # commission attribution attached to the subject, identifies the paper independently.
+    report, contents, adoption, commission = headings.values_at(:report, :contents, :adoption, :commission)
+    attribution = header.reverse.take_while { |line| line.match?(/\p{Lu}/) && line == line.upcase }
+    papers = []
+    papers << 'verslag' if heading.include?(report) || header.each_cons(2).include?([report, contents])
+    papers << 'aangenomen tekst' if heading.include?(adoption) || (header.last == adoption && attribution.include?(commission))
+    type = papers.first if papers.one?
+    type ||= headings[:bills][lines[ending]] if doc[:document_number].to_s == '001' && papers.empty?
+    [type, subject]
+  end
+
   def parliamentary_type_options(locale = I18n.locale)
     locale = locale.to_s.to_sym
     PARLIAMENTARY_TYPE_OPTIONS.map do |key, labels|

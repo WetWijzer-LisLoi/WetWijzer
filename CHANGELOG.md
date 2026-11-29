@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.125] - 2026-11-29
+
+### Fixed
+
+- A parliamentary document saved as a bookmark, and its row in the /laws results, are named by the document reference, type in its source language and available subject, up to the 500-character bookmark limit. A title that an older import cut off at 200 characters is completed from the document's own cover where the cover continues it exactly, and otherwise ends on a whole word. A bookmark with a name of its own keeps it, and the bookmarks list and its removal prompt show the same name.
+
 ## [1.1.124] - 2026-11-29
 
 ### Added

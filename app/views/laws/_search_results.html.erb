@@ -160,13 +160,7 @@
           </thead>
           <tbody role="rowgroup" class="divide-y divide-gray-100 dark:divide-(--border-divider) dark:bg-gray-800">
             <% @parliamentary_results.each_with_index do |result, idx| %>
-              <%
-                raw_title = result[:title].to_s.strip
-                has_useful_title = raw_title.present? &&
-                                   raw_title != result[:document_number] &&
-                                   raw_title != result[:dossier_number] &&
-                                   !ParliamentaryHelper.generic_parl_title?(raw_title)
-              %>
+              <% document_title = parliamentary_bookmark_title(result) %>
               <tr role="row" class="<%= idx.odd? ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-900' %> hover:bg-(--accent-active-bg) transition-colors duration-200">
                 <td role="cell" class="result-date w-28 px-2 py-3 align-top text-sm leading-5 font-medium text-gray-700 dark:text-gray-300 text-center whitespace-nowrap">
                   <span class="badge-date">
@@ -185,14 +179,8 @@
                   <%= parliament_labels[result[:parliament]] || result[:parliament]&.capitalize %>
                 </td>
                 <td role="cell" class="result-content w-full px-4 py-3 align-top whitespace-normal text-sm leading-5 text-gray-900 dark:text-gray-300">
-                  <a data-turbo-frame="_top" href="<%= parliamentary_document_path(result[:id]) %>" class="font-medium text-(--accent-700) dark:text-(--accent-400) hover:underline">
-                    <% if has_useful_title %>
-                      <%= raw_title %>
-                    <% else %>
-                      <% doc_label = result[:document_number].present? ? result[:document_number] : nil %>
-                      <% dos_label = result[:dossier_number].present? ? "Dossier #{result[:dossier_number]}" : nil %>
-                      <%= [dos_label, doc_label].compact.join(' – ').presence || 'Parlementair document' %>
-                    <% end %>
+                  <a data-turbo-frame="_top" href="<%= parliamentary_document_path(result[:id]) %>" lang="<%= result[:language].presence || ParliamentaryRelations.document_language %>" class="font-medium text-(--accent-700) dark:text-(--accent-400) hover:underline">
+                    <%= document_title %>
                   </a>
                   <% if result[:content_preview].present? %>
                     <% clean_preview = result[:content_preview].gsub(/(\S) (?=\S )/){ $1 }.gsub(/\s{2,}/, ' ').strip %>
@@ -205,7 +193,7 @@
                     data-controller="bookmark"
                     data-bookmark-numac-value="parl:<%= result[:id] %>"
                     data-bookmark-url-value="<%= parliamentary_document_path(result[:id]) %>"
-                    data-bookmark-title-value="<%= escape_once((result[:title].presence || result[:dossier_number].to_s).truncate(200)) %>"
+                    data-bookmark-title-value="<%= document_title %>"
                     data-action="click->bookmark#toggle"
                     title="<%= t('bookmarks.add') %>">
                     <svg data-bookmark-target="icon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

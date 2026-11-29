@@ -141,13 +141,17 @@ class ParliamentarySearchService
       offset = (safe_page - 1) * safe_per_page
 
       # The rows of the page are chosen first, and only those rows are read: see documents_source.
+      columns = db.execute('PRAGMA table_info(documents)').map { |column| column[1] }
+      metadata = %w[language document_type legislature].map { |column| columns.include?(column) ? column : 'NULL' }
       sql = <<~SQL
         WITH page_ids AS MATERIALIZED (
           SELECT id FROM #{source} #{where_clause}
           ORDER BY #{order}
           LIMIT #{safe_per_page} OFFSET #{offset}
         )
-        SELECT id, title, parliament, dossier_number, document_date, document_number, substr(content, 1, 120)
+        SELECT id, title, parliament, dossier_number, document_date, document_number, substr(content, 1, 120),
+               #{metadata.join(', ')},
+               CASE WHEN length(title) = #{ParliamentaryHelper::LEGACY_TITLE_CUT} THEN substr(content, 1, 4000) END
         FROM documents WHERE id IN (SELECT id FROM page_ids)
         ORDER BY #{order}
       SQL
@@ -157,7 +161,8 @@ class ParliamentarySearchService
         content_preview = row[6].to_s.strip.gsub(/\s+/, ' ').presence
         {
           id: row[0], title: display_title, parliament: row[2], dossier_number: row[3],
-          date: row[4], document_number: row[5], content_preview: content_preview, source: :parliamentary
+          date: row[4], document_number: row[5], content_preview: content_preview, source: :parliamentary,
+          language: row[7], document_type: row[8], legislature: row[9], cover: row[10]
         }
       end
 

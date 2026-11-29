@@ -37,9 +37,10 @@ module Api
       has_more = page.size > limit
       page = page.first(limit)
       case_numbers = jurisprudence_case_numbers(page)
+      parliamentary_titles = parliamentary_bookmark_titles(page)
 
       render json: {
-        bookmarks: page.map { |b| bookmark_json(b, case_numbers) },
+        bookmarks: page.map { |b| bookmark_json(b, case_numbers, parliamentary_titles) },
         folders: Bookmark.folders_for_user(current_user),
         page: {
           limit: limit,
@@ -212,7 +213,7 @@ module Api
     # by following the stored url, which an import supplies), and reference is a judgment's case number. A judgment
     # whose case row cannot be read has no path. A law opens in the edition it was saved from (legislation_path);
     # without a known edition it has no path, and the page opens it in its own language.
-    def bookmark_json(bookmark, case_numbers = {})
+    def bookmark_json(bookmark, case_numbers = {}, parliamentary_titles = parliamentary_bookmark_titles([bookmark]))
       kind, id = Bookmark.source(bookmark.numac)
       reference = case_numbers[id] if kind == :jurisprudence
       path = case kind
@@ -222,7 +223,7 @@ module Api
              end
       {
         numac: bookmark.numac,
-        title: bookmark.title,
+        title: parliamentary_titles.fetch(bookmark.numac, bookmark.title),
         url: bookmark.url,
         folder: bookmark.folder,
         bookmarked_at: bookmark.bookmarked_at&.iso8601,
@@ -244,6 +245,53 @@ module Api
       show_law_path(bookmark.numac, language_id: language) if language.is_a?(String) && LAW_EDITIONS.include?(language)
     rescue URI::InvalidURIError
       nil
+    end
+
+    PARLIAMENTARY_TITLE_FIELDS = %i[id title parliament legislature dossier_number document_number document_type language].freeze
+
+    # Older search results saved the raw catalogue title, shortened to 200 characters.
+    # Resolve those labels when reading so imported or user-supplied names stay intact.
+    def parliamentary_bookmark_titles(bookmarks)
+      by_id = bookmarks.filter_map do |bookmark|
+        kind, id = Bookmark.source(bookmark.numac)
+        [id, bookmark] if kind == :parliamentary
+      end.to_h
+      return {} if by_id.empty? || !File.file?(ParliamentaryRelations.chamber_db_path)
+
+      rows = ParliamentaryRelations.chamber_db.execute(<<~SQL, [by_id.keys.to_json])
+        SELECT #{PARLIAMENTARY_TITLE_FIELDS.join(', ')},
+               CASE WHEN length(title) = #{ParliamentaryHelper::LEGACY_TITLE_CUT} THEN substr(content, 1, 4000) END AS cover
+        FROM documents WHERE id IN (SELECT value FROM json_each(?))
+      SQL
+      rows.each_with_object({}) do |row, titles|
+        document = PARLIAMENTARY_TITLE_FIELDS.zip(row).to_h
+        document[:cover] = row.last
+        bookmark = by_id.fetch(document[:id])
+        next unless generated_parliamentary_title?(bookmark, document)
+
+        title = helpers.parliamentary_bookmark_title(document)
+        titles[bookmark.numac] = title if title.present?
+      end
+    rescue SQLite3::Exception, SystemCallError => e
+      Rails.logger.warn("[Bookmarks] parliamentary titles unavailable: #{e.class}")
+      {}
+    end
+
+    def generated_parliamentary_title?(bookmark, document)
+      saved = bookmark.title
+      return true if saved.blank? || saved == bookmark.numac
+
+      former = document[:title].presence || document[:document_number].presence || document[:dossier_number].to_s
+      return true if saved == former.truncate(200)
+
+      # A later catalogue repair may complete a word cut in the original import.
+      # Recognize this only on the saved document's own link and at the known cutoff.
+      return false unless ParliamentaryHelper.legacy_cut_title?(saved) && saved[-1].match?(/\p{L}/) &&
+                          former[saved.length].to_s.match?(/\p{L}/) && former.tr('’', "'").start_with?(saved.tr('’', "'"))
+
+      URI.parse(bookmark.url.to_s).path == parliamentary_path(document[:id])
+    rescue URI::InvalidURIError
+      false
     end
 
     # The case numbers of the page's juris:<id> bookmarks, in one query of the jurisprudence corpus. None when it

@@ -283,13 +283,13 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "fcab1e246caaf28f2dcedc70737d4aa05ddd4da9d76d1ee56ea6a8fbb2cc6058",
+      "fingerprint": "74e9011285df4f527682b4e1c2d1d6ad9d71b676a40605b368b04b631ef05052",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/services/parliamentary_search_service.rb",
-      "line": 114,
+      "line": 159,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.execute(\"WITH page_ids AS MATERIALIZED (\\n  SELECT id FROM #{documents_source(connection, conditions)} #{(\"WHERE #{conditions.join(\" AND \")}\" or \"\")}\\n  ORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n  LIMIT #{per_page.to_i.clamp(1, 500)} OFFSET #{(([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 500))}\\n)\\nSELECT id, title, parliament, dossier_number, document_date, document_number, substr(content, 1, 120)\\nFROM documents WHERE id IN (SELECT id FROM page_ids)\\nORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n\", bind_params)",
+      "code": "connection.execute(\"WITH page_ids AS MATERIALIZED (\\n  SELECT id FROM #{documents_source(connection, conditions)} #{(\"WHERE #{conditions.join(\" AND \")}\" or \"\")}\\n  ORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n  LIMIT #{per_page.to_i.clamp(1, 500)} OFFSET #{(([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 500))}\\n)\\nSELECT id, title, parliament, dossier_number, document_date, document_number, substr(content, 1, 120),\\n       #{[\"language\", \"document_type\", \"legislature\"].map do\n if (connection.execute(\"PRAGMA table_info(documents)\").map do\n column[1]\n end.include?(:BRAKEMAN_SAFE_LITERAL)) then\n  :BRAKEMAN_SAFE_LITERAL\nelse\n  \"NULL\"\nend\n end.join(\", \")},\\n       CASE WHEN length(title) = #{200} THEN substr(content, 1, 4000) END\\nFROM documents WHERE id IN (SELECT id FROM page_ids)\\nORDER BY #{\"document_date #{(\"ASC\" or \"DESC\")}, id #{(\"ASC\" or \"DESC\")}\"}\\n\", bind_params)",
       "render_path": null,
       "location": {
         "type": "method",
@@ -298,7 +298,7 @@
       },
       "user_input": "documents_source(connection, conditions)",
       "confidence": "Medium",
-      "note": "False positive, re-verified against the code on 2026-11-28 after Sol's search commits (cd1290cbb, 4ee4fb44f) rewrote the query; it replaces entry 668e195ecb77 of the same method. The interpolated where_clause is conditions.join(' AND '). build_conditions adds only literal fragments with ? placeholders and binds every request value: the FTS expression to MATCH ? (field names from the SEARCH_FIELDS whitelist), the linked document ids and the stored document types as JSON to json_each(?), and the parliament, year, ISO dates and language; the LIKE fallback is Search::QueryTerms.like_condition, which raises unless every column name is a plain identifier and binds the escaped values. documents_source returns 'documents' or that name with INDEXED BY and the constant DATE_LANGUAGE_INDEX; the order is 'document_date' and 'id' with ASC or DESC from a fixed ternary; LIMIT and OFFSET are clamped integers. If an edit ever interpolates a request value into a conditions element instead of binding it, this entry no longer applies and must be removed."
+      "note": "False positive, re-verified against the code on 2026-11-29 after Sol's bookmark commit (a4ffc4b25, from 790504fc1) added the page's language, type and legislature columns and the legacy cover to the query; it replaces entry fcab1e246caa of the same method, which replaced 668e195ecb77. The interpolated where_clause is conditions.join(' AND '). build_conditions adds only literal fragments with ? placeholders and binds every request value: the FTS expression to MATCH ? (field names from the SEARCH_FIELDS whitelist), the linked document ids and the stored document types as JSON to json_each(?), and the parliament, legislature, year, ISO dates and language; the LIKE fallback is Search::QueryTerms.like_condition, which raises unless every column name is a plain identifier and binds the escaped values. documents_source returns 'documents' or that name with INDEXED BY and the constant DATE_LANGUAGE_INDEX; the order is 'document_date' and 'id' with ASC or DESC from a fixed ternary; LIMIT and OFFSET are clamped integers. The select list adds metadata, each element one of the literals 'language', 'document_type', 'legislature' or 'NULL' (the names PRAGMA table_info returns are only tested with include?), and ParliamentaryHelper::LEGACY_TITLE_CUT, the integer 200. If an edit ever interpolates a request value into a conditions element or the select list instead of binding it, this entry no longer applies and must be removed."
     },
     {
       "warning_type": "Cross-Site Scripting",
