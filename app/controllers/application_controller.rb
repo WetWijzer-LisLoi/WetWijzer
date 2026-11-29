@@ -244,6 +244,13 @@ class ApplicationController < ActionController::Base
   # For LexLibera (EN locale), this is determined by the content_lang param or cookie.
   # For other locales, it matches the UI locale.
   # @return [String] 'nl', 'fr' or 'de'
+  # A content language the English site's URL names (content_lang=nl or fr), which forms and links carry on, so it
+  # stays the reader's choice without a cookie (Sol 2026-11-29 05:31:02Z); nil elsewhere.
+  def explicit_content_lang
+    params[:content_lang].to_s if I18n.locale == :en && %w[nl fr].include?(params[:content_lang].to_s)
+  end
+  helper_method :explicit_content_lang
+
   def content_lang
     case I18n.locale
     when :en

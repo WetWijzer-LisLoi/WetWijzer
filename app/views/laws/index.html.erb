@@ -88,6 +88,8 @@
 
 <% else %>
 <%= form_with url: laws_path, method: :get, class: "space-y-0", data: { turbo_frame: "_top", controller: 'search-validation filters-toggle source-filters' }, html: { 'data-action': 'submit->search-validation#validate', autocomplete: 'off' } do |form| %>
+<%# The content language the URL named goes along, so a blank case-law choice keeps meaning it. %>
+<% if explicit_content_lang %><input type="hidden" name="content_lang" value="<%= explicit_content_lang %>"><% end %>
 
 <%# ── Hero with personal intro + chatbot input ── %>
 <div class="homepage-hero rounded-xl py-6 sm:py-8 md:py-10">
@@ -384,12 +386,12 @@
       </div>
     </div>
 
+    <div class="max-w-3xl mx-auto">
+      <%= render 'shared/praxis_teaser' %>
+    </div>
     <%# Filter panel %>
     <div class="w-full px-4 mt-3">
       <%= render 'laws/filter_section', form: form %>
-    </div>
-    <div class="max-w-3xl mx-auto">
-      <%= render 'shared/praxis_teaser' %>
     </div>
   </div>
 </div>

@@ -4,7 +4,7 @@
 <% display_type = parliamentary_document_type(@document).presence %>
 <%# The prefix is part of the title, so in the document's language; the badge below is the interface's. %>
 <% type_prefix = display_type ? parliamentary_type_label(display_type, @document[:language].presence || ParliamentaryRelations.document_language) : nil %>
-<% full_title = type_prefix && !cleaned_title.downcase.start_with?(type_prefix.downcase) ? "#{type_prefix} #{cleaned_title}" : cleaned_title %>
+<% full_title = type_prefix && !parliamentary_title_names_type?(cleaned_title, type_prefix) ? "#{type_prefix} #{cleaned_title}" : cleaned_title %>
 <% @title = "#{parl_label} - #{full_title}" %>
 <% dekamer_lang = I18n.locale == :nl ? 'nl' : 'fr' %>
 <% if @document[:parliament] == 'senate'
@@ -475,7 +475,7 @@
                     <span class="text-xs text-(--accent-500) ml-1">★</span>
                   </div>
                 <% else %>
-                  <a href="<%= parliamentary_path(sib[:id]) %>"
+                  <a href="<%= @document[:language].blank? || @document[:language] == (I18n.locale == :nl ? 'nl' : 'fr') ? parliamentary_path(sib[:id]) : parliamentary_document_path(sib[:id]) %>"
                      class="block px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
                     <span class="text-sm font-medium text-gray-600 dark:text-gray-300/80"><%= sib[:document_number] %></span>
                     <span class="text-sm text-gray-700 dark:text-gray-300 ml-1"><%= parliamentary_type_label(sib_type) %></span>

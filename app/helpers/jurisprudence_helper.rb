@@ -207,6 +207,7 @@ module JurisprudenceHelper
     'fiscaal_recht' => { nl: 'Fiscaal recht', fr: 'Droit fiscal', de: 'Steuerrecht', en: 'Tax law' },
     'grondwettelijk' => { nl: 'Grondwettelijk recht', fr: 'Droit constitutionnel', de: 'Verfassungsrecht',
                           en: 'Constitutional law' },
+    'handelsrecht' => { nl: 'Handelsrecht', fr: 'Droit commercial', de: 'Handelsrecht', en: 'Commercial law' },
     'sociaal_recht' => { nl: 'Sociaal recht', fr: 'Droit social', de: 'Sozialrecht', en: 'Social law' },
     'strafrecht' => { nl: 'Strafrecht', fr: 'Droit pénal', de: 'Strafrecht', en: 'Criminal law' },
     'vennootschapsrecht' => { nl: 'Vennootschapsrecht', fr: 'Droit des sociétés', de: 'Gesellschaftsrecht', en: 'Company law' }
@@ -214,7 +215,9 @@ module JurisprudenceHelper
 
   # The stored subjects are names, mostly Dutch ("Burgerlijk recht", "Handelsrecht", "Overige - Strafrecht"), not the
   # keys the filter sends; Sol, on live 1.1.19, saw the English site's badges in Dutch. A key, or the Dutch or French name
-  # of one of the eight subjects, is shown in the interface language; any other stored name as it stands.
+  # of one of the nine subjects, is shown in the interface language; any other stored name as it stands. The nine are
+  # those of the combined /laws form (Search::JurisprudenceFilters::SUBJECTS), under the Dutch keys this page sends
+  # (Search::JurisprudenceFilters::SUBJECT_KEYS); Handelsrecht was missing here until 1.1.124 (Sol 2026-11-29 01:29:41Z).
   SUBJECT_KEYS_BY_NAME = SUBJECT_LABELS.each_with_object({}) do |(key, labels), names|
     names[key] = key
     [labels[:nl], labels[:fr]].each { |name| names[name.downcase] = key }
@@ -427,6 +430,33 @@ module JurisprudenceHelper
 
     name = court_names[court_code]&.dig(locale == :nl ? :nl : :fr)
     name || ecli
+  end
+
+  # A court label that is a bare ECLI court code (production files a few judgments under PIBRL, PILUX and TTBRL alone):
+  # the name of the family the shared alias table files it under, in the site's language (French on the German and
+  # English sites, as the court menus name the families), the code after it (Sol 2026-11-29 08:13:17Z: the result lists
+  # showed a bare "PIBRL"). Any other label as it stands.
+  BARE_COURT_CODE = /\A[A-Z]{4,8}\z/
+
+  def court_label_display(label, locale = I18n.locale)
+    code = label.to_s.strip
+    return label unless code.match?(BARE_COURT_CODE)
+
+    key = Search::JurisprudenceFilters.court_key_for(code, Search::JurisprudenceFilters::COURTS.values)
+    name = key && BelgianCourtService.court_name(key, locale)
+    name ? "#{name} (#{code})" : label
+  end
+
+  # A court a /laws link names outright (juris_court=PIBRL), which the menu's family keys do not hold: an option of its
+  # own, so the unchanged form sent again keeps it (Sol 2026-11-29 08:13:17Z: it went back to every court), as the
+  # dedicated page keeps one (JurisprudenceController#keep_named_court). A family key, the privacy authorities' key, a
+  # blank value or one longer than any court name gives none.
+  def kept_juris_court_option(value)
+    value = value.to_s
+    return [] if value.strip.empty? || value.length > 200 || value == 'privacy_authority' ||
+                 Search::JurisprudenceFilters::COURTS.key?(value)
+
+    [[court_label_display(value), value]]
   end
 
   private

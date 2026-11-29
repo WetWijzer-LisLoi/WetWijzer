@@ -8,6 +8,29 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.124] - 2026-11-29
+
+### Added
+
+- The parliamentary search page offers the date bounds and the language choice of the /laws form, and its next pages keep them. The date range includes both endpoints, written as dd/mm/yyyy or in ISO form. Documents without a recorded date are excluded when either bound is set. The search defaults to Dutch on WetWijzer and French on the other sites, and each result's title and excerpt are marked in the document's own language.
+- The parliamentary part of the /laws form offers the legislature choice of the parliamentary search page.
+
+### Changed
+
+- When no language is chosen, the case-law results of the /laws form use the same language as the case-law page of each site: Dutch on WetWijzer, French on LisLoi, German and French on GesetzGuide, and on LexLibera the content language, Dutch unless the reader chose French. The default option names that language.
+- On LexLibera, a content language named in the address is kept by the case-law and /laws forms and their next pages, the case-law page's clear link, and the link from the legislation section of the Council of State to the Council's advisory opinions, also without a cookie.
+- A parliamentary document opened from a result list, a dossier's document list or a bookmark opens in the language in which it was listed; a plain link still opens the version in the site's language when there is one.
+- On /laws the Praxis banner is shown above the search filters.
+
+### Fixed
+
+- The subject filter of the case-law page offers commercial law, as /laws does.
+- The first-instance and labour-tribunal court filters of the case-law page and of /laws include the judgments filed under a bare court code, such as PIBRL, which the case-law page listed under "Other". Such a court is shown with its court family's name and the code, such as "Tribunal de première instance (PIBRL)". A /laws link that names a court outright keeps that court selected when the form is sent again.
+- A dossier's first document stored as a resolution whose title names a recognised type, such as a proposal for a resolution, is shown, counted and filtered as that type on its page, in the results and in the type filters of the parliamentary search page and of /laws, as one stored as a bill already was. A first document with a neutral title keeps its stored type. The proposal 56K1920001, whose title the Chamber's record misspells ("Voorsel van resolutie"), takes the document type that record gives it.
+- A parliamentary document's heading no longer puts its type before a title that opens with the name of that type when the first word of a type name of several words is misspelt by one letter, such as "Voorsel van resolutie".
+- The parliamentary search page counts one document as "1 document beschikbaar" (it read "1 documenten beschikbaar"), and in French no document as "0 document disponible".
+- The sort and page links of /laws keep the case-law and parliamentary date bounds and the legislature.
+
 ## [1.1.123] - 2026-11-29
 
 ### Added

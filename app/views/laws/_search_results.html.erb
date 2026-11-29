@@ -185,7 +185,7 @@
                   <%= parliament_labels[result[:parliament]] || result[:parliament]&.capitalize %>
                 </td>
                 <td role="cell" class="result-content w-full px-4 py-3 align-top whitespace-normal text-sm leading-5 text-gray-900 dark:text-gray-300">
-                  <a data-turbo-frame="_top" href="<%= parliamentary_path(result[:id]) %>" class="font-medium text-(--accent-700) dark:text-(--accent-400) hover:underline">
+                  <a data-turbo-frame="_top" href="<%= parliamentary_document_path(result[:id]) %>" class="font-medium text-(--accent-700) dark:text-(--accent-400) hover:underline">
                     <% if has_useful_title %>
                       <%= raw_title %>
                     <% else %>
@@ -204,7 +204,7 @@
                     class="bookmark-btn inline-flex items-center justify-center w-6 h-6 mx-auto text-gray-400 hover:text-(--accent-500) dark:text-gray-500 dark:hover:text-(--accent-400) transition-colors duration-200"
                     data-controller="bookmark"
                     data-bookmark-numac-value="parl:<%= result[:id] %>"
-                    data-bookmark-url-value="<%= parliamentary_path(result[:id]) %>"
+                    data-bookmark-url-value="<%= parliamentary_document_path(result[:id]) %>"
                     data-bookmark-title-value="<%= escape_once((result[:title].presence || result[:dossier_number].to_s).truncate(200)) %>"
                     data-action="click->bookmark#toggle"
                     title="<%= t('bookmarks.add') %>">

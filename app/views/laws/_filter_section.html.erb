@@ -263,7 +263,8 @@
           options_for_select([
           [case I18n.locale when :fr then 'Toutes les institutions' when :de then 'Alle Institutionen' when :en then 'All institutions' else 'Alle instanties' end, ''],
           *Search::JurisprudenceFilters::COURTS.map { |value, key| [BelgianCourtService.court_info(key).values_at(:name_nl, :name_fr).join(' / '), value] },
-          [case I18n.locale when :fr then 'Autorité de protection des données et Commission de la vie privée' when :de then 'Datenschutzbehörde und Datenschutzkommission' when :en then 'Data Protection Authority and Privacy Commission' else 'Gegevensbeschermingsautoriteit en Privacycommissie' end, 'privacy_authority']
+          [case I18n.locale when :fr then 'Autorité de protection des données et Commission de la vie privée' when :de then 'Datenschutzbehörde und Datenschutzkommission' when :en then 'Data Protection Authority and Privacy Commission' else 'Gegevensbeschermingsautoriteit en Privacycommissie' end, 'privacy_authority'],
+          *kept_juris_court_option(params[:juris_court])
           ], params[:juris_court]),
           {},
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
@@ -287,7 +288,7 @@
           </label>
           <%= form.select :juris_lang,
           options_for_select([
-          [case I18n.locale when :fr then 'Par défaut (français)' when :de then 'Standard (Niederländisch)' when :en then 'Default (Dutch)' else 'Standaard (Nederlands)' end, ''],
+          [case I18n.locale when :fr then 'Par défaut (français)' when :de then 'Standard (Deutsch und Französisch)' when :en then (content_lang == 'fr' ? 'Default (French)' : 'Default (Dutch)') else 'Standaard (Nederlands)' end, ''],
           [case I18n.locale when :fr then 'Toutes les langues' when :de then 'Alle Sprachen' when :en then 'All languages' else 'Alle talen' end, 'all'],
           ['Nederlands', 'nl'],
           ['Français', 'fr'],
@@ -437,6 +438,15 @@
       <div class="min-w-0 w-full overflow-hidden flex flex-col">
         <h4 class="<%= filters_heading_classes %>"><%= t(:advanced_filters_title) %></h4>
         <div class="filters-group">
+          <%# The legislature selector of the dedicated parliamentary search (Sol 2026-11-29 01:29:41Z). %>
+          <label for="parl_legislature" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <%= case I18n.locale when :fr then 'Législature' when :de then 'Legislaturperiode' when :en then 'Legislature' else 'Legislatuur' end %>
+          </label>
+          <%= form.select :parl_legislature,
+          options_for_select([[case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end, '']] + ParliamentarySearchService.available_legislatures.map { |legislature| [legislature, legislature] }, params[:parl_legislature]),
+          {},
+          { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }
+          %>
           <label for="parl_year" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
           <%= case I18n.locale when :fr then 'Année' when :de then 'Jahr' when :en then 'Year' else 'Jaar' end %>
           </label>

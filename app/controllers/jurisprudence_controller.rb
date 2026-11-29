@@ -33,8 +33,9 @@ class JurisprudenceController < ApplicationController
   # would have vanished the moment they were relabelled. The German site has
   # no case law of its own and, like current_language_id, falls back to
   # French, so it lists German and French together; the Dutch and French
-  # sites keep their own language. Anything unrecognised is French, as the
-  # old ternary made it.
+  # sites keep their own language, and the English site its content language
+  # (site_listing_language). Anything unrecognised is French, as the old
+  # ternary made it.
   LISTING_LANGUAGE_IDS = { 'NL' => [1], 'FR' => [2], 'DE' => [3, 2], 'ALL' => [] }.freeze
   # Advisory opinions are no case law (Sol 2026-11-28 19:04:02Z): the Council's advice (RVSADV) and the privacy
   # authority's opinions (AVIS) are a source of their own on /laws since 1.1.122, and this page lists, searches and
@@ -709,10 +710,13 @@ class JurisprudenceController < ApplicationController
   end
 
   # The listing language when the request names none: the site's own.
+  # The English site follows its content language, as its laws do (content_lang: the parameter, then its cookie, else
+  # Dutch; Sol 2026-11-29 04:50:45Z); it was French whatever the reader had chosen.
   def site_listing_language
     case I18n.locale
     when :nl then 'NL'
     when :de then 'DE'
+    when :en then content_lang == 'fr' ? 'FR' : 'NL'
     else 'FR'
     end
   end
@@ -944,7 +948,10 @@ class JurisprudenceController < ApplicationController
     criteria = { title: @query.presence, juris_lang: OPINION_LANGUAGES[@lang.to_s.upcase], juris_year: @year,
                  juris_date_from: @date_from, juris_date_to: @date_to, juris_subject: @subject,
                  opinions_sort: params[:sort].presence, per_page: (@per_page if params[:per_page].present?),
-                 opinions_page: (@page if @page > 1) }.compact.merge(search_choice_params)
+                 opinions_page: (@page if @page > 1),
+                 # The content language the URL named goes along, so Default on /laws keeps meaning it (Sol 2026-11-29
+                 # 06:37:40Z: on cookie-free LexLibera, Default then switched the opinions to Dutch).
+                 content_lang: explicit_content_lang }.compact.merge(search_choice_params)
     laws_path(commit: '1', source_legislation: '0', source_jurisprudence: '0', source_parliamentary: '0',
               source_opinions: '1', juris_court: 'raad_van_state', **criteria)
   end

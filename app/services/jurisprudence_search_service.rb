@@ -177,6 +177,8 @@ class JurisprudenceSearchService
       case locale.to_sym
       when :de
         'language_id = 3'
+      when :de_fr # the German site's default: German and French, as its dedicated page lists them
+        "(language_id IN (3, 2) OR case_number LIKE '%-FR')"
       when :fr
         "(language_id = 2 OR case_number LIKE '%-FR')"
       else

@@ -225,7 +225,7 @@ module LawsFiltering
              when 'fr', '2' then :fr
              when 'nl', '1' then :nl
              when 'de', '3' then :de
-             else I18n.locale == :fr ? :fr : :nl
+             else default_case_law_locale
              end
     JurisprudenceSearchService.search(
       source: source,
@@ -244,11 +244,25 @@ module LawsFiltering
     )
   end
 
+  # The case-law languages when the reader chose none, as on the dedicated /jurisprudence page (Sol 2026-11-29
+  # 04:50:45Z): the French site French, the German site German and French, the English site its content language
+  # (content_lang: the parameter, then its cookie, else Dutch), the Dutch site Dutch. An explicit juris_lang stays what
+  # it says, de (German only) among them.
+  def default_case_law_locale
+    case I18n.locale
+    when :fr then :fr
+    when :de then :de_fr
+    when :en then content_lang.to_sym
+    else :nl
+    end
+  end
+
   def search_parliamentary_source(page: 1, per_page: 20, sort: 'date_desc')
     ParliamentarySearchService.search(
       query: params[:title].to_s.strip,
       parliament: params[:parl_parliament],
       year: params[:parl_year],
+      legislature: params[:parl_legislature],
       doc_type: params[:parl_doc_type],
       lang: params[:parl_lang],
       fields: ParliamentarySearchService.selected_fields(params),
@@ -291,6 +305,7 @@ module LawsFiltering
       params[:title],
       params[:parl_parliament],
       params[:parl_year],
+      params[:parl_legislature],
       params[:parl_doc_type],
       params[:parl_lang],
       params[:parl_date_from],

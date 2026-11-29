@@ -28,8 +28,8 @@ class ParliamentarySearchService
     'bijlage' => %w[bijlage annexe]
   }.freeze
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
-  # The LIKE fallback reads the title; the index holds neither the parliament nor the document type.
-  CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|document_type|json_each/
+  # The LIKE fallback reads the title; the index holds neither the parliament, the legislature nor the document type.
+  CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|legislature|document_type|json_each/
   # A stored type of the group unless the document reads otherwise, or a document that reads as the group's type.
   TYPE_CONDITION = '((document_type IN (SELECT value FROM json_each(?)) AND id NOT IN (SELECT value FROM json_each(?))) ' \
                    'OR id IN (SELECT value FROM json_each(?)))'
@@ -44,9 +44,10 @@ class ParliamentarySearchService
     # The condition of a document type with its bound values, by the type each document reads as on its own page and in
     # the lists (ParliamentaryEffectiveTypes); nil for no type. The corpus indexes the original, case-sensitive
     # spelling: its small list of distinct labels is folded in Ruby (SQLite NOCASE is ASCII-only) and the indexed
-    # lookup stays. A dossier's document 001 stored as a bill by default can be a proposal for a resolution (document
-    # 85755): it is one here too, and no longer a bill. The combined /laws form and the dedicated parliamentary search
-    # share it (Sol 2026-11-28 19:04:02Z, 22:08:27Z and 22:40:25Z).
+    # lookup stays. A dossier's document 001 stored as a bill by default (document 85755), or as a resolution (document
+    # 112811, Sol 2026-11-29 06:45:15Z), can be a proposal for a resolution: it is one here too, and no longer a bill or
+    # a resolution. The combined /laws form and the dedicated parliamentary search share it (Sol 2026-11-28 19:04:02Z,
+    # 22:08:27Z and 22:40:25Z).
     def type_condition(db, doc_type, path)
       return nil if doc_type.blank?
 
@@ -76,6 +77,23 @@ class ParliamentarySearchService
       []
     end
 
+    # The legislatures the corpus holds documents of, newest first: the selector of the dedicated search and of the
+    # combined /laws form (Sol 2026-11-29 01:29:41Z), kept per corpus file as the years are.
+    def available_legislatures
+      path = ParliamentaryRelations.chamber_db_path
+      return [] unless File.file?(path)
+
+      Rails.cache.fetch(['parliamentary-search-legislatures', path, File.mtime(path).to_i], expires_in: 1.day) do
+        db = SQLite3::Database.new(path, readonly: true)
+        db.execute('SELECT DISTINCT legislature FROM documents WHERE legislature IS NOT NULL').flatten.map(&:to_i).uniq.sort.reverse
+      ensure
+        db&.close
+      end
+    rescue SQLite3::Exception, SystemCallError => e
+      Rails.logger.warn("[ParliamentarySearch] legislature list unavailable (#{e.class})")
+      []
+    end
+
     # Saved searches used the Dutch labels as values. The corpus uses these
     # canonical keys, irrespective of the visitor's interface language.
     def normalize_parliament(value)
@@ -91,7 +109,7 @@ class ParliamentarySearchService
     # @param sort [String] Sort order: date_desc, date_asc
     # @return [SearchResult] Struct with :results array and :total_count
     def search(query: nil, parliament: nil, year: nil, doc_type: nil, lang: nil,
-               search_body: false, fields: nil, exact: false, date_from: nil, date_to: nil,
+               search_body: false, fields: nil, exact: false, date_from: nil, date_to: nil, legislature: nil,
                page: 1, per_page: DEFAULT_PER_PAGE, sort: 'date_desc')
       return SearchResult.new(results: [], error: :unavailable) unless db_path_exists?
 
@@ -102,7 +120,8 @@ class ParliamentarySearchService
       db = connection
       conditions, bind_params = build_conditions(db, query, parliament, year, doc_type: doc_type,
                                                                               lang: lang, fields: fields, exact: exact,
-                                                                              date_from: date_from, date_to: date_to)
+                                                                              date_from: date_from, date_to: date_to,
+                                                                              legislature: legislature)
 
       where_clause = conditions.any? ? "WHERE #{conditions.join(' AND ')}" : ''
 
@@ -213,7 +232,7 @@ class ParliamentarySearchService
     end
 
     def build_conditions(db, query, parliament, year, doc_type: nil, lang: nil, fields: DEFAULT_FIELDS, exact: false,
-                         date_from: nil, date_to: nil)
+                         date_from: nil, date_to: nil, legislature: nil)
       conditions = []
       bind_params = []
 
@@ -226,6 +245,12 @@ class ParliamentarySearchService
       if parliament.present?
         conditions << 'parliament = ?'
         bind_params << normalize_parliament(parliament)
+      end
+
+      # The legislature, as the dedicated search filters it (Sol 2026-11-29 01:29:41Z); a number only.
+      if legislature.to_s.match?(/\A\d+\z/)
+        conditions << 'legislature = ?'
+        bind_params << legislature.to_i
       end
 
       if year.present?

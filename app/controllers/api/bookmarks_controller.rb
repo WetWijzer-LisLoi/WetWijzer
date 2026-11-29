@@ -217,7 +217,7 @@ module Api
       reference = case_numbers[id] if kind == :jurisprudence
       path = case kind
              when :jurisprudence then jurisprudence_path(reference) if reference
-             when :parliamentary then parliamentary_path(id)
+             when :parliamentary then parliamentary_path(id, same_language: 1) # the document saved, in its own language
              else legislation_path(bookmark)
              end
       {

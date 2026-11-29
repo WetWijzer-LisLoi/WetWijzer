@@ -9,11 +9,13 @@
       <span class="min-w-0 [overflow-wrap:anywhere]"><% case I18n.locale when :fr %>Travaux Préparatoires<% when :de %>Gesetzgebungsvorarbeiten<% when :en %>Parliamentary Works<% else %>Parlementaire Voorbereidingen<% end %></span>
     </h1>
     <p class="text-lg text-gray-600 dark:text-gray-300">
+      <%# One document reads in the singular, and none in French too (Sol 2026-11-29 06:45:15Z: "1 documenten beschikbaar"). %>
+      <% one = @total_count.to_i == 1 || (I18n.locale == :fr && @total_count.to_i.zero?) %>
       <% case I18n.locale
-         when :fr %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> documents disponibles<%
-         when :de %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> Dokumente verfügbar<%
-         when :en %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> documents available<%
-         else %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> documenten beschikbaar<%
+         when :fr %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> <%= one ? 'document disponible' : 'documents disponibles' %><%
+         when :de %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> <%= one ? 'Dokument verfügbar' : 'Dokumente verfügbar' %><%
+         when :en %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> <%= one ? 'document available' : 'documents available' %><%
+         else %><span class="font-semibold text-(--accent-600) dark:text-(--accent-400)"><%= number_with_delimiter(@total_count) %></span> <%= one ? 'document beschikbaar' : 'documenten beschikbaar' %><%
       end %>
     </p>
   </div>
@@ -215,6 +217,29 @@
             <p id="parl-search-mode-hint" class="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs"><%= t(:search_mode_hint) %></p>
           </fieldset>
         </div>
+
+        <!-- Row 3: the language and the date bounds of the combined /laws form; the language starts at the site's own -->
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div>
+            <label for="parl-lang" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 [overflow-wrap:anywhere]">
+              <%= case I18n.locale when :fr then 'Langue' when :de then 'Sprache' when :en then 'Language' else 'Taal' end %>
+            </label>
+            <select name="lang" id="parl-lang" class="w-full min-w-0 py-2 px-3 rounded-lg border border-gray-300 dark:border-gray-600/50 dark:bg-gray-800 dark:text-gray-300 text-sm focus:ring-2 focus:ring-(--accent-500)">
+              <option value="nl" <%= 'selected' if @lang == 'nl' %>>Nederlands</option>
+              <option value="fr" <%= 'selected' if @lang == 'fr' %>>Français</option>
+              <option value="all" <%= 'selected' if @lang == 'all' %>><%= case I18n.locale when :fr then 'Toutes' when :de then 'Alle' when :en then 'All' else 'Alle' end %></option>
+            </select>
+          </div>
+          <% { 'date_from' => [:date_from, 'parl-date-from'], 'date_to' => [:date_to, 'parl-date-to'] }.each do |name, (label, id)| %>
+            <div>
+              <label for="<%= id %>" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 [overflow-wrap:anywhere]"><%= t(label) %></label>
+              <input type="text" name="<%= name %>" id="<%= id %>" value="<%= params[name] %>" autocomplete="off"
+                     data-controller="flatpickr" data-flatpickr-locale-value="<%= I18n.locale %>"
+                     placeholder="<%= case I18n.locale when :fr then 'jj/mm/aaaa' when :de then 'TT/MM/JJJJ' when :en then 'dd/mm/yyyy' else 'dd/mm/jjjj' end %>"
+                     class="w-full min-w-0 py-2 px-3 rounded-lg border border-gray-300 dark:border-gray-600/50 dark:bg-gray-800 dark:text-gray-300 text-sm focus:ring-2 focus:ring-(--accent-500)">
+            </div>
+          <% end %>
+        </div>
       </div>
     <% end %>
   </div>
@@ -265,7 +290,8 @@
     <% else %>
       <div class="space-y-4 p-4">
         <% @documents.each do |doc| %>
-          <a href="<%= parliamentary_path(doc[:id]) %>" 
+          <%# A list of another language than the site's (or of all) names each document as listed. %>
+          <a href="<%= @lang == @site_language ? parliamentary_path(doc[:id]) : parliamentary_document_path(doc[:id]) %>"
              data-source-result="parliamentary"
              class="block p-5 bg-white dark:bg-gray-800 rounded-xl shadow-md hover:border-(--accent-400) dark:hover:border-(--accent-400) hover:shadow-xl transition-all duration-200 group overflow-hidden">
             
@@ -307,16 +333,19 @@
             
             <%# Document title – pass full doc for content-based extraction when title is generic %>
             <% cleaned_title = clean_parliamentary_title_display(doc[:title], doc[:dossier_number], doc: doc) %>
-            <%# The list holds the documents of one language (ParliamentaryRelations.document_language); the title is theirs
-                (Sol, on live 1.1.19: a French title under the German page's lang). %>
-            <h3 class="font-semibold text-gray-900 dark:text-blue-400 text-base group-hover:text-(--accent-600) dark:group-hover:text-(--accent-400) transition-colors mb-1.5 line-clamp-2 [overflow-wrap:anywhere]" lang="<%= ParliamentaryRelations.document_language %>">
+            <%# The title and the excerpt in the document's own language, as its row holds it: the list can hold another
+                language than the site's, or all (Sol 2026-11-29 09:01:23Z; on live 1.1.19 a French title stood under the
+                German page's lang). The controls keep the page's language. %>
+            <% row_language = doc[:language].presence || ParliamentaryRelations.document_language %>
+            <h3 class="font-semibold text-gray-900 dark:text-blue-400 text-base group-hover:text-(--accent-600) dark:group-hover:text-(--accent-400) transition-colors mb-1.5 line-clamp-2 [overflow-wrap:anywhere]" lang="<%= parliamentary_title_language(doc, row_language) %>">
               <%= cleaned_title %>
             </h3>
 
-            <%# 2-line content description (cleaned of OCR artifacts) %>
-            <% cleaned_desc = doc[:description].present? ? clean_parliamentary_description(doc[:description]) : '' %>
+            <%# 2-line content description (cleaned of OCR artifacts), its bilingual filter keeping the document's own
+                language: with the site's, a French row's text was dropped from a list on the Dutch site. %>
+            <% cleaned_desc = doc[:description].present? ? clean_parliamentary_description(doc[:description], target_language: row_language) : '' %>
             <% if cleaned_desc.present? %>
-              <p class="text-sm text-gray-500 dark:text-gray-300/70 mb-2 leading-relaxed line-clamp-2 [overflow-wrap:anywhere]">
+              <p class="text-sm text-gray-500 dark:text-gray-300/70 mb-2 leading-relaxed line-clamp-2 [overflow-wrap:anywhere]" lang="<%= row_language %>">
                 <%= cleaned_desc %>
               </p>
             <% end %>
@@ -339,7 +368,8 @@
     <!-- Pagination -->
     <% if @total_pages > 1 %>
       <% filter_params = { q: @query, parliament: @parliament, legislature: @legislature, year: @year, doc_type: @doc_type, sort: @sort,
-                           numac: @numac }.compact.merge(parl_choice_params) %>
+                           numac: @numac, lang: (@lang unless @lang == @site_language), date_from: @date_from,
+                           date_to: @date_to }.compact.merge(parl_choice_params) %>
       <div class="px-6 py-4 bg-gray-50 dark:bg-gray-800/50">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div class="text-sm text-gray-600 dark:text-gray-300">

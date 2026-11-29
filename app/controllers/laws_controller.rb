@@ -1142,7 +1142,7 @@ class LawsController < ApplicationController
                   :juris_court, :juris_year, :juris_lang, :juris_subject, :juris_search_body, :juris_scope_present, :juris_fields_present, :juris_search_mode,
                   :juris_page, :juris_sort, :juris_date_from, :juris_date_to,
                   :opinions_page, :opinions_sort,
-                  :parl_parliament, :parl_year, :parl_search_body, :parl_fields_present, :parl_search_mode, :parl_doc_type, :parl_lang,
+                  :parl_parliament, :parl_year, :parl_legislature, :parl_search_body, :parl_fields_present, :parl_search_mode, :parl_doc_type, :parl_lang,
                   :parl_page, :parl_sort, :parl_date_from, :parl_date_to, juris_fields: [], parl_fields: [])
   end
 end

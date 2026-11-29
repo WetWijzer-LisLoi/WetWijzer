@@ -92,7 +92,7 @@
                 <span class="ml-1 text-xs text-gray-600 dark:text-gray-300"><%= t('search_sources.decision') %></span>
               <% end %>
               <% if result[:court].present? %>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"><%= result[:court] %></p>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"><%= court_label_display(result[:court]) %></p>
               <% end %>
             </td>
             <td role="cell" class="result-content w-full px-4 py-3 align-top whitespace-normal text-sm leading-5 text-gray-600 dark:text-gray-300">

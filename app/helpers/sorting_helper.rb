@@ -108,14 +108,18 @@ module SortingHelper
       :prioritize_tags,
       # Pagination
       :page, :per_page,
+      # The English site's content language, when the URL names it
+      :content_lang,
       # Status
       :completed,
       # Source selection
       :source_legislation, :source_jurisprudence, :source_opinions, :source_parliamentary, :source_fisconet,
       # Jurisprudence filters
       :juris_court, :juris_year, :juris_lang, :juris_subject, :juris_search_body, :juris_scope_present, :juris_fields_present, :juris_fields, :juris_search_mode,
+      :juris_date_from, :juris_date_to,
       # Parliamentary filters
-      :parl_parliament, :parl_year, :parl_search_body, :parl_doc_type, :parl_lang, :parl_fields_present, :parl_fields, :parl_search_mode
+      :parl_parliament, :parl_year, :parl_search_body, :parl_doc_type, :parl_lang, :parl_fields_present, :parl_fields, :parl_search_mode,
+      :parl_legislature, :parl_date_from, :parl_date_to
     ).permit!.to_h
   end
 

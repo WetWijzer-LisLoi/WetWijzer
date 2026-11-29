@@ -5,8 +5,9 @@ import { uiText } from './ui_translations.js'
 
 export const KEY_FORMAT = /^(?:[0-9A-Za-z_-]{1,50}|(?:juris|parl):[1-9][0-9]{0,17})$/
 export const SOURCE_KEY = /^(?:juris|parl):[1-9][0-9]{0,17}$/
-// The pages the server builds for those keys from the key alone (never from a stored url, which an import supplies).
-export const SOURCE_PATH = /^\/(?:jurisprudence\/[^\s?#]+|parliamentary_work\/[0-9]+)$/
+// The pages the server builds for those keys from the key alone (never from a stored url, which an import supplies); a
+// parliamentary document's names it as saved, in its own language (same_language=1, Sol 2026-11-29 05:31:02Z).
+export const SOURCE_PATH = /^\/(?:jurisprudence\/[^\s?#]+|parliamentary_work\/[0-9]+(?:\?same_language=1)?)$/
 
 // Where a saved key opens (null: the title stays text): a judgment, an opinion or a parliamentary document at the path
 // the server gave it; a NUMAC at its law, in the edition it was saved from when the server knows it (Sol 2026-11-28

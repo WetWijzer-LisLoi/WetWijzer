@@ -1242,6 +1242,12 @@ module ParliamentaryHelper
     'bijlage' => { nl: 'Bijlage', fr: 'Annexe', de: 'Anhang', en: 'Annex' }
   }.freeze
 
+  # A document's page as a result list, a dossier's navigation or a bookmark names it: that document, in its own language.
+  # A bare link opens the site's language version instead (ParliamentaryController#show).
+  def parliamentary_document_path(id)
+    parliamentary_path(id, same_language: 1)
+  end
+
   def parliamentary_type_options(locale = I18n.locale)
     locale = locale.to_s.to_sym
     PARLIAMENTARY_TYPE_OPTIONS.map do |key, labels|
@@ -1255,6 +1261,40 @@ module ParliamentaryHelper
 
     labels = PARLIAMENTARY_TYPE_LABELS[PARLIAMENTARY_TYPE_KEYS[shown.downcase]]
     labels ? labels.fetch(locale.to_s.to_sym, labels[:nl]) : shown.upcase_first
+  end
+
+  # Whether a title already opens with its type's name, so the page's heading puts no label before it: as the label
+  # reads, or with the name's first word one letter off, as the Chamber's own fiche titles 56K1920001 "Voorsel van
+  # resolutie inzake ..." (sic; Sol 2026-11-29 06:45:15Z), so the heading does not read "Voorstel van resolutie Voorsel
+  # van resolutie". The rest of a name of several words must read as the label does; a name of one word is never
+  # taken for a misspelling.
+  def parliamentary_title_names_type?(title, label)
+    title = title.to_s.downcase
+    name = label.to_s.downcase
+    return true if name.present? && title.start_with?(name)
+
+    first, rest = name.split(' ', 2)
+    opening, after = title.split(' ', 2)
+    rest.present? && after.to_s.start_with?(rest) && parliamentary_one_letter_apart?(opening.to_s, first.to_s)
+  end
+
+  # The language of a list row's title (Sol 2026-11-29 09:01:23Z): the document's own, as its row holds it, unless the
+  # title is the type and dossier the list makes up for a placeholder title, which is in the list's language
+  # (clean_parliamentary_title_display).
+  def parliamentary_title_language(doc, row_language)
+    title = ParliamentaryHelper.repair_windows1252_controls(doc[:title].to_s).strip
+    return row_language unless ParliamentaryHelper.generic_parl_title?(title) && extract_title_from_content(doc).blank?
+
+    ParliamentaryRelations.document_language
+  end
+
+  # One letter added, dropped or replaced.
+  def parliamentary_one_letter_apart?(word, other)
+    return false if word == other || (word.length - other.length).abs > 1
+
+    same = 0
+    same += 1 while same < word.length && same < other.length && word[same] == other[same]
+    word[(same + (word.length >= other.length ? 1 : 0))..] == other[(same + (other.length >= word.length ? 1 : 0))..]
   end
 
   # The type a parliamentary document reads as (owner's repair request of
@@ -1293,6 +1333,14 @@ module ParliamentaryHelper
   ].freeze
   # A title that opens as a proposal: not a government bill, whatever type was stored by default.
   TITLE_PROPOSAL = /\A(?:voorstel|proposition)\b/i
+  # The stored types a document 001's own title is read past. Besides the bills, "resolutie" (Sol 2026-11-29
+  # 06:45:15Z): documents 112801 and 112811, "Voorstel van resolutie betreffende ...", read "Resolutie" on their pages
+  # and were found under Resolutie, never under Voorstel van resolutie. On production that day the Chamber's fiches
+  # of both dossiers (56K1906, 56K1919) gave the main document "06 VOORSTEL VAN RESOLUTIE", and "resolutie" was no
+  # reliable type of a document 001 either: of the 702 document 001 rows stored so, the 16 whose text named no
+  # proposal for a resolution were 5 bills, 4 proposals to amend the Rules, 2 declarations of revision and 5 reports.
+  # A title that names no type keeps the stored "resolutie", as a bill's keeps its type.
+  TITLE_RETYPED_TYPES = %w[wetsontwerp wetsvoorstel resolutie].freeze
 
   # Documents whose type the Chamber's own fiche gives and the stored default contradicts, one by one, where no
   # general rule is reliable (owner's request via Sol, 2026-11-13 14:24:06Z). The dossier table's type is not one:
@@ -1307,10 +1355,15 @@ module ParliamentaryHelper
   #   HERZIENING" (read 2026-11-13; Sol 2026-11-14 04:47:11Z). Their titles do not name the Constitution, so the title
   #   rule gives them no type; the label "Voorstel tot herziening" does not say whose revision, and is true of them.
   #   54K2806001 (Chamber type 21, "VOORSTEL REGLEMENT") has no label here and stays without a type.
+  # - 56K1920001 (document 112812), stored "resolutie": the fiche of dossier 56K1920 titles it "Voorsel van resolutie
+  #   inzake de ontwikkeling van een laserstrategie ..." (sic) and gives main document 56K1920001 "Document type 06
+  #   VOORSTEL VAN RESOLUTIE" (read 2026-11-29, Sol 06:45:15Z); its own text reads "VOORSTEL VAN RESOLUTIE". The
+  #   misspelt title opens with no type's name, so the title rule cannot read it.
   DOCUMENT_TYPE_CORRECTIONS = {
     ['chamber', 56, 19, '001'] => 'tabellen of lijsten',
     ['chamber', 56, 613, '001'] => 'voorstel tot herziening',
-    ['chamber', 56, 614, '001'] => 'voorstel tot herziening'
+    ['chamber', 56, 614, '001'] => 'voorstel tot herziening',
+    ['chamber', 56, 1920, '001'] => 'voorstel van resolutie'
   }.freeze
 
   def self.document_type_correction(document)
@@ -1324,7 +1377,7 @@ module ParliamentaryHelper
     return corrected if corrected
 
     type = document[:document_type].to_s
-    return type unless document[:document_number].to_s == '001' && %w[wetsontwerp wetsvoorstel].include?(type)
+    return type unless document[:document_number].to_s == '001' && TITLE_RETYPED_TYPES.include?(type)
 
     title = clean_parliamentary_title_display(document[:title], document[:dossier_number])
     named = TITLE_DOCUMENT_TYPES.find { |_, pattern| title.match?(pattern) }&.first

@@ -66,7 +66,7 @@
                 <%= court_level_indicator(court_display) %>
                 <!-- Court name as primary title -->
                 <h3 class="min-w-0 font-semibold text-gray-900 dark:text-blue-400 text-[15px] leading-snug group-hover:text-(--accent-600) dark:group-hover:text-(--accent-400) transition-colors whitespace-normal [overflow-wrap:anywhere] sm:truncate sm:[overflow-wrap:normal]">
-                  <%= court_display.presence || ecli_court_title(c[:case_number]) %>
+                  <%= court_display.present? ? court_label_display(court_display) : ecli_court_title(c[:case_number]) %>
                 </h3>
               </div>
               <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto" data-source-result-meta>
@@ -123,7 +123,7 @@
 
     <!-- Pagination -->
     <% if @total_pages > 1 %>
-      <% filter_params = { q: @query, court: @court, year: @year, date_from: @date_from, date_to: @date_to, lang: @lang, subject: @subject, sort: @sort, per_page: @per_page }.compact.merge(search_choice_params) %>
+      <% filter_params = { q: @query, court: @court, year: @year, date_from: @date_from, date_to: @date_to, lang: @lang, subject: @subject, sort: @sort, per_page: @per_page, content_lang: explicit_content_lang }.compact.merge(search_choice_params) %>
       <div class="px-6 py-4 bg-gray-50 dark:bg-gray-800/50">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div class="text-sm text-gray-600 dark:text-gray-300">

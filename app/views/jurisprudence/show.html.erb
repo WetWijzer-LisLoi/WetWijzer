@@ -145,7 +145,7 @@
       </h2>
       <div class="flex flex-wrap gap-2 mb-4">
         <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-(--accent-100) dark:bg-(--accent-900)/30 text-(--accent-700) dark:text-(--accent-400)">
-          🏛️ <%= @case[:court] %>
+          🏛️ <%= court_label_display(@case[:court]) %>
         </span>
         <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-300">
           📅 <%= @case[:decision_date] %>

@@ -16,7 +16,12 @@ module Search
       hof_van_beroep: ['Cour d’appel'],
       hof_van_assisen: ['Cour d’assises'],
       ondernemingsrechtbank: ['Tribunal de l’entreprise', 'Rechtbank van koophandel', 'Handelsrechtbank', 'Tribunal de commerce'],
-      rechtbank_eerste_aanleg: ['Rechtbank eerste aanleg', 'Tribunal de premiere instance']
+      # Production also files a few judgments under their ECLI court code alone (Sol 2026-11-29 06:47:47Z): PIBRL and
+      # PILUX among the courts of first instance, TTBRL among the labour tribunals, as scripts/judges/extract_judges.py
+      # groups them and as their texts name them (2026-11-29: 20 of PIBRL's 22 rows name the first instance, PILUX's one
+      # row too, TTBRL's one row the labour tribunal). No other bare code is a production label.
+      rechtbank_eerste_aanleg: ['Rechtbank eerste aanleg', 'Tribunal de premiere instance', 'PIBRL', 'PILUX'],
+      arbeidsrechtbank: ['TTBRL']
     }.freeze
     # The first name supplies the translated label for the advanced search form.
     SUBJECTS = {
@@ -30,11 +35,11 @@ module Search
       'social' => ['Sociaal recht', 'Droit social', 'sociaal_recht'],
       'company' => ['Vennootschapsrecht', 'Droit des sociétés']
     }.freeze
-    # The dedicated jurisprudence page submits these established Dutch keys.
+    # The dedicated jurisprudence page submits these established Dutch keys, one for each subject above.
     SUBJECT_KEYS = {
       'burgerlijk_recht' => 'civil', 'strafrecht' => 'criminal', 'arbeidsrecht' => 'labour',
       'fiscaal_recht' => 'tax', 'bestuursrecht' => 'administrative', 'grondwettelijk' => 'constitutional',
-      'sociaal_recht' => 'social', 'vennootschapsrecht' => 'company'
+      'sociaal_recht' => 'social', 'vennootschapsrecht' => 'company', 'handelsrecht' => 'commercial'
     }.freeze
 
     module_function

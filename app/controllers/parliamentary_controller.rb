@@ -15,6 +15,8 @@ class ParliamentaryController < ApplicationController
   # 2026-11-05, ledger item 43.
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
   DATE_DOCUMENT_INDEX = "documents INDEXED BY #{DATE_LANGUAGE_INDEX}".freeze
+  # The languages a reader can choose; a bare link keeps the site's own (Sol 2026-11-29 01:29:41Z).
+  PARLIAMENT_LANGUAGES = %w[nl fr all].freeze
 
   # GET /parlement
   def index
@@ -24,6 +26,13 @@ class ParliamentaryController < ApplicationController
     @year = params[:year].presence
     @legislature = params[:legislature].presence
     @doc_type = params[:doc_type].presence
+    # The date bounds and the language of the combined /laws form (Sol 2026-11-29 01:29:41Z: French Senate documents about
+    # the Camerawet in 2006 to 2007 from either entry point). Dates as the form writes them (dd/mm/yyyy) or ISO; the
+    # language starts at the site's own, and another one, or all, is a filter of its own.
+    @date_from = Search::DateInput.iso(params[:date_from])
+    @date_to = Search::DateInput.iso(params[:date_to])
+    @site_language = ParliamentaryRelations.document_language
+    @lang = PARLIAMENT_LANGUAGES.include?(params[:lang].to_s) ? params[:lang].to_s : @site_language
     # The search fields and the exact phrase of the combined /laws form, under its names (Sol 2026-11-28 19:04:02Z). The
     # visible choices govern every search (Sol 23:32:10Z: a bare link matched the index's hidden parliament and type
     # columns, which the form does not offer, so the unchanged form found nothing where the link found 26). The blank
@@ -52,16 +61,18 @@ class ParliamentaryController < ApplicationController
       return
     end
 
-    filters = { parliament: @parliament, year: @year, legislature: @legislature, numac: @numac, doc_type: @doc_type }
-    lang = ParliamentaryRelations.document_language
+    filters = { parliament: @parliament, year: @year, legislature: @legislature, numac: @numac, doc_type: @doc_type,
+                date_from: @date_from, date_to: @date_to }
+    lang = @lang == 'all' ? nil : @lang
     # WW-LINK-01: "view all" from a law page lists exactly what the panel
     # counted, through the same relation (reviewed dossiers, else the
     # corpus's automatic links), and says which one it is.
-    load_relation(@numac, lang, filters) if @numac
+    # The relation's documents are those of every language; the language only chooses its basis, the site's for all.
+    load_relation(@numac, lang || @site_language, filters) if @numac
 
     # The view asks this one flag for its recent-documents panel and its clear link, so no filter of the search can be
     # missing there (Sol 2026-11-28 23:02:09Z: a type-only search showed "Recente documenten" and no clear link).
-    @filtered = @query.present? || filters.values.any?(&:present?)
+    @filtered = @query.present? || filters.values.any?(&:present?) || @lang != @site_language
     if @filtered
       @documents = search_documents(@query, filters.merge(lang: lang), per_page, offset)
       @total_count = count_documents(@query, filters.merge(lang: lang))
@@ -70,6 +81,7 @@ class ParliamentaryController < ApplicationController
       @total_count = total_documents_count(lang)
     end
 
+    with_row_languages(@documents)
     # Enrich documents with dossier status from the dossiers table
     enrich_with_dossier_status(@documents)
 
@@ -98,8 +110,10 @@ class ParliamentaryController < ApplicationController
       preferred_lang = I18n.locale == :nl ? 'nl' : 'fr'
       doc_lang = doc[11]
 
-      # If document language doesn't match user locale, try to find same doc in preferred language
-      if doc_lang.present? && doc_lang != preferred_lang
+      # A bare link opens the document in the site's language when it has that version, as it always did. A link from
+      # a result list, a dossier's navigation or a bookmark names the document as listed (same_language, Sol
+      # 2026-11-29 05:31:02Z: a French row chosen on the Dutch site opened its Dutch sibling).
+      if doc_lang.present? && doc_lang != preferred_lang && params[:same_language].blank?
         alt = chamber_db.execute(
           'SELECT id FROM documents WHERE parliament = ? AND legislature = ? AND dossier_number = ? AND document_number = ? AND language = ? LIMIT 1',
           [doc[1], doc[8], doc[2], doc[3], preferred_lang]
@@ -482,6 +496,7 @@ class ParliamentaryController < ApplicationController
       conditions << 'document_date LIKE ?'
       params << "#{filters[:year]}-%"
     end
+    date_bounds(filters, conditions, params)
 
     if filters[:numac].present?
       relation_sql, relation_binds = relation_where(filters)
@@ -539,7 +554,7 @@ class ParliamentaryController < ApplicationController
   # A year is not in the index, so the rows have to be read for it. A law's documents are few and have indexes of their
   # own, and they come in an order the index does not hold.
   def covered_by_index?(filters)
-    filters[:year].blank? && filters[:numac].blank?
+    filters[:year].blank? && filters[:date_from].blank? && filters[:date_to].blank? && filters[:numac].blank?
   end
 
   def document_source(filters)
@@ -577,11 +592,26 @@ class ParliamentaryController < ApplicationController
       conditions << 'document_date LIKE ?'
       params << "#{filters[:year]}-%"
     end
+    date_bounds(filters, conditions, params)
     if (type = document_type_condition(filters))
       conditions << type.first
       params.concat(type.last)
     end
     [conditions.any? ? "WHERE #{conditions.join(' AND ')}" : '', params]
+  end
+
+  # The date bounds as ISO text, which the date index orders (document_date is a DATE column holding ISO text; a literal
+  # with dashes stays text, so the comparison is textual). The upper bound is the day after it, so a stored time on
+  # that day stays inside.
+  def date_bounds(filters, conditions, params)
+    if filters[:date_from].present?
+      conditions << 'document_date >= ?'
+      params << filters[:date_from]
+    end
+    return if filters[:date_to].blank?
+
+    conditions << 'document_date < ?'
+    params << (Date.iso8601(filters[:date_to]) + 1).iso8601
   end
 
   def sort_direction
@@ -617,7 +647,7 @@ class ParliamentaryController < ApplicationController
   end
 
   def count_documents(query, filters)
-    if date_index? && filters[:numac].blank? && filters[:year].present?
+    if date_index? && filters[:numac].blank? && (filters[:year].present? || filters[:date_from].present? || filters[:date_to].present?)
       where_clause, params = date_index_conditions(query, filters)
       return chamber_db.execute("SELECT COUNT(*) FROM #{DATE_DOCUMENT_INDEX} #{where_clause}", params).first[0]
     end
@@ -649,6 +679,32 @@ class ParliamentaryController < ApplicationController
       document_type: row[7], description: row[8], legislature: row[9] }
   end
 
+  # The stored language of each listed document, for the lang of its title and its excerpt: the list can hold another
+  # language than the site's, or all of them (Sol 2026-11-29 09:01:23Z: a French row on the Dutch site was marked Dutch,
+  # and a list of all languages marked every row alike). Read from the unique index, which holds it next to the row id;
+  # read from the row it would walk that row's whole text (DOCUMENT_LIST_COLUMNS, ledger item 39). One indexed lookup
+  # per listed row, a page's worth; a corpus without that index (older fixtures) reads the row.
+  ROW_LANGUAGE_SQL = 'SELECT id, language FROM documents INDEXED BY idx_documents_unique WHERE parliament = ? AND ' \
+                     'legislature IS ? AND dossier_number = ? AND document_number = ?'
+
+  def with_row_languages(documents)
+    unique = unique_index?
+    Array(documents).each do |doc|
+      found = if unique
+                chamber_db.execute(ROW_LANGUAGE_SQL, doc.values_at(:parliament, :legislature, :dossier_number, :document_number))
+              else
+                chamber_db.execute('SELECT id, language FROM documents WHERE id = ?', [doc[:id]])
+              end
+      doc[:language] = found.find { |id, _language| id == doc[:id] }&.last
+    end
+  end
+
+  def unique_index?
+    return @unique_index if defined?(@unique_index)
+
+    @unique_index = chamber_db.get_first_value("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_documents_unique'").present?
+  end
+
   def total_documents_count(lang = nil)
     if lang
       chamber_db.execute('SELECT COUNT(*) FROM documents WHERE language = ?', [lang]).first[0]
@@ -664,10 +720,9 @@ class ParliamentaryController < ApplicationController
     end
   end
 
+  # The list the combined /laws form offers too, kept per corpus file.
   def available_legislatures
-    Rails.cache.fetch('parliamentary_available_legislatures', expires_in: 24.hours, race_condition_ttl: 30.seconds) do
-      chamber_db.execute('SELECT DISTINCT legislature FROM documents WHERE legislature IS NOT NULL ORDER BY legislature DESC').map(&:first)
-    end
+    ParliamentarySearchService.available_legislatures
   end
 
   def enrich_with_dossier_status(documents)
