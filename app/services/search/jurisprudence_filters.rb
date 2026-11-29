@@ -42,9 +42,26 @@ module Search
       'sociaal_recht' => 'social', 'vennootschapsrecht' => 'company', 'handelsrecht' => 'commercial'
     }.freeze
 
+    # A court holding at most this many cases is selected by its exact corpus labels, read through idx_court, so its
+    # count and its page read its own cases only. A larger one keeps its LIKE condition: SQLite then walks idx_date,
+    # newest first, until a page is full, and counts by reading the whole table. On production on 2026-11-29 (323,061
+    # cases under 60 labels), first runs of the first page, the exact labels before the LIKE condition: the courts of
+    # first instance (1,409 cases) 0.509 s through idx_court against 19.191 s through idx_date, the labour tribunals
+    # (2,771) 1.297 s against 0.030 s, the Constitutional Court (4,908) 7.061 s against 0.011 s and the labour courts
+    # (8,723) 5.351 s against 0.008 s. The commercial courts (395 cases) are below the limit too. A cold first /laws
+    # render of the raw PIBRL (22 cases) took 46.3 s and showed no case-law section, past the 8-second source limit;
+    # through its one label the whole search took 0.050 s.
+    EXACT_LABEL_LIMIT = 3_000
+    # The corpus labels with their case counts, from idx_court alone: on production 60 labels in 0.064 s, 0.655 s
+    # before the index was in memory. The court's names are compared with the counted labels, not with each case.
+    LABEL_COUNTS_SQL = 'WITH labels AS MATERIALIZED (SELECT court AS label, COUNT(*) AS n FROM cases INDEXED BY idx_court ' \
+                       'GROUP BY court) SELECT label, n FROM labels WHERE '
+
     module_function
 
-    def court(value)
+    # The condition of a court filter value, with its bound values. Given the corpus, a court of at most
+    # EXACT_LABEL_LIMIT cases becomes the exact labels its names select, the same cases as the LIKE condition.
+    def court(value, db: nil)
       case value
       when 'privacy_authority'
         return ["(cases.case_number GLOB 'ECLI:BE:GBAPD:*' OR cases.case_number GLOB 'ECLI:BE:COPRIV:*')", []]
@@ -54,9 +71,23 @@ module Search
       end
 
       key = COURTS[value]
-      return contains_any('court', [value]) unless key
+      names = key ? court_names(key) : [value]
+      exact_label_condition(db, names) || contains_any('court', names)
+    end
 
-      contains_any('court', court_names(key))
+    # `cases.court IN (...)` over the labels the LIKE condition of names selects, compared by SQLite itself, or `0 = 1`
+    # when no label matches. nil without a corpus, above EXACT_LABEL_LIMIT cases, or on a corpus without idx_court.
+    def exact_label_condition(db, names)
+      return unless db
+
+      condition, patterns = contains_any('label', names)
+      rows = db.execute(LABEL_COUNTS_SQL + condition, patterns)
+      return if rows.sum { |row| row[1].to_i } > EXACT_LABEL_LIMIT
+      return ['0 = 1', []] if rows.empty?
+
+      ["cases.court IN (#{Array.new(rows.size, '?').join(', ')})", rows.map(&:first)]
+    rescue SQLite3::Exception
+      nil
     end
 
     # A court's Dutch and French names with its older names and punctuation variants, as the corpus writes them. The
@@ -99,6 +130,6 @@ module Search
       names.flat_map { |name| name.ascii_only? ? [name] : [name, name.upcase] }.uniq
            .map { |name| "%#{ActiveRecord::Base.sanitize_sql_like(name)}%" }
     end
-    private_class_method :contains_any
+    private_class_method :contains_any, :exact_label_condition
   end
 end

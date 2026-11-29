@@ -90,8 +90,8 @@
         'vlaams' => 'Vlaams Parlement', 'brussels' => 'Brussels Parlement',
         'waals' => 'Waals Parlement', 'walloon' => 'Waals Parlement'
       }
-      parl_sort = params[:parl_sort].presence || 'date_desc'
-      parl_sort_label = parl_sort == 'date_asc' ? (case I18n.locale when :fr then 'Date ↑' when :en then 'Date ↑' else 'Datum ↑' end) : (case I18n.locale when :fr then 'Date ↓' when :en then 'Date ↓' else 'Datum ↓' end)
+      parl_sort = params[:parl_sort] == 'date_asc' ? 'date_asc' : 'date_desc'
+      date_sorts = { 'date_desc' => t(:sort_date_desc), 'date_asc' => t(:sort_date_asc) }
     %>
     <details open data-results-section="parliamentary" class="search-results-disclosure scroll-mt-24 bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden group">
       <summary class="flex items-center justify-between px-4 py-3 cursor-pointer select-none border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
@@ -112,14 +112,14 @@
         <div class="relative inline-block text-left" data-controller="dropdown">
           <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-sky/10 focus:outline-hidden focus:ring-2 focus:ring-offset-1 focus:ring-(--accent-500)" data-action="click->dropdown#toggle" data-dropdown-target="button" aria-haspopup="true">
             <svg class="w-4 h-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h9m5-4v12m0 0l-4-4m4 4l4-4"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="<%= parl_sort == 'date_asc' ? 'M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12' : 'M3 4h13M3 8h9m-9 4h9m5-4v12m0 0l-4-4m4 4l4-4' %>"/>
             </svg>
-            <span><%= t(:sort_order) %>: <span class="font-semibold"><%= parl_sort_label %></span></span>
+            <span><%= t(:sort_order) %>: <span class="font-semibold"><%= date_sorts.fetch(parl_sort) %></span></span>
             <svg class="w-4 h-4 text-gray-400 transition-transform" data-dropdown-target="arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
           </button>
           <div class="hidden absolute right-0 z-20 mt-1 w-48 origin-top-right rounded-md bg-white dark:bg-gray-800 shadow-lg ring-1 ring-black/5 dark:ring-sky/30 focus:outline-hidden" data-dropdown-target="menu" role="menu">
             <div class="py-1" role="none">
-              <% [['date_desc', (case I18n.locale when :fr then 'Date ↓ (récent)' when :de then 'Datum ↓ (neueste)' when :en then 'Date ↓ (newest)' else 'Datum ↓ (nieuwste)' end)], ['date_asc', (case I18n.locale when :fr then 'Date ↑ (ancien)' when :de then 'Datum ↑ (älteste)' when :en then 'Date ↑ (oldest)' else 'Datum ↑ (oudste)' end)]].each do |key, label| %>
+              <% date_sorts.each do |key, label| %>
                 <% is_current = parl_sort == key %>
                 <% sort_params = request.query_parameters.except('frame', 'parl_page').merge(parl_sort: key) %>
                 <%= link_to laws_path(sort_params), class: "flex items-center px-4 py-2 text-sm #{is_current ? 'bg-(--accent-50) dark:bg-(--accent-500)/20 text-(--accent-700) dark:text-(--accent-400) font-medium' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-sky/10'}", role: "menuitem", data: { turbo_frame: 'search_results', turbo_action: 'advance' } do %>

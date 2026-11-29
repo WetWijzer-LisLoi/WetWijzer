@@ -139,6 +139,7 @@ module Api
     end
 
     def perform_ask
+      browser_ask_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC) unless @service_bypass
       conversation = nil
       analytic = nil
       conversation_delivery_receipt = nil
@@ -689,6 +690,7 @@ module Api
             model: model,
             credits: 0,
             token_info: query_tokens,
+            browser_ask_started_at: browser_ask_started_at,
             billing_reservation_token: reservation&.reservation_token,
             generation_trace: generation_trace_for(chatbot),
             reasoning_effort_requested: requested_reasoning_effort,
@@ -958,6 +960,7 @@ module Api
           model: model,
           credits: 0,
           token_info: token_info,
+          browser_ask_started_at: browser_ask_started_at,
           billing_reservation_token: reservation&.reservation_token,
           generation_trace: generation_trace_for(chatbot),
           reasoning_effort_requested: requested_reasoning_effort,

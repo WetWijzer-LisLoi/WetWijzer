@@ -1012,6 +1012,7 @@ public/vite/assets/application-DETPY4Kh.js
 public/vite/assets/application-DGOmgdBG.js
 public/vite/assets/application-DL2VPsTH.js
 public/vite/assets/application-DLj0shQh.js
+public/vite/assets/application-DMomJYuI.js
 public/vite/assets/application-DOHuBpHw.css
 public/vite/assets/application-DQZJgscu.css
 public/vite/assets/application-DQgxQ4cU.js

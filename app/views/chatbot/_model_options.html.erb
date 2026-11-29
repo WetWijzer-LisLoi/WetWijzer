@@ -43,7 +43,6 @@
     else
       t('chatbot.research_depth.wait_unknown')
     end
-    wait_detail = t('chatbot.research_depth.preliminary_wait') if sample_size.between?(1, ChatbotAnalytic::WAIT_SAMPLE_TARGET - 1)
     depth = LegalChatbotService.research_depth_for_combination(model_id, reasoning_option)
     reasoning_label = reasoning_option == 'fixed' ? t('chatbot.research_depth.fixed_reasoning_label') : t("chatbot.research_depth.variant_reasoning_#{reasoning_option}")
     option_label = t('chatbot.research_depth.variant_label', profile: t("chatbot.research_depth.options.#{depth}.label"), model: model_config[:name], reasoning: reasoning_label, credits: total_credits)
@@ -56,7 +55,6 @@
               data-reasoning-option="<%= reasoning_option %>"
               data-reasoning-label="<%= reasoning_label %>"
               data-average-wait-label="<%= wait_label %>"
-              data-wait-detail="<%= wait_detail %>"
               data-total-credits="<%= total_credits %>"
               data-option-label="<%= option_label %>"
               data-research-depth="<%= depth %>"

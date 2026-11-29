@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.126] - 2026-11-29
+
+### Changed
+
+- The research-depth controls of the assistant show their approximate wait time without the note that it is a provisional estimate, in all four languages, and still say when no wait has been measured yet. For each question a reader asks in the browser and gets an answer to, the server now stores the whole time it spent preparing that answer, from the beginning of that preparation, and the waits shown follow these times as new questions are answered.
+- The sort buttons of the case-law, advisory-opinion and parliamentary results on /laws name the date order in full, as the legislation results do, and their arrow points up when the oldest come first.
+
+### Fixed
+
+- A case-law search on /laws by a court with few judgments, such as the courts of first instance, the labour tribunals, the commercial courts or a court filed under its bare court code, reads the index of court labels first and then fetches only that court's judgments. It no longer runs out of time and leaves the case-law results out when the database has to be read from disk.
+
 ## [1.1.125] - 2026-11-29
 
 ### Fixed

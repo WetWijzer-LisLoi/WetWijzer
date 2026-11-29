@@ -139,7 +139,7 @@ class JurisprudenceSearchService
       conditions, bind_params = term_conditions(db, query, fields, exact: exact)
 
       if court.present?
-        clause, values = Search::JurisprudenceFilters.court(court)
+        clause, values = Search::JurisprudenceFilters.court(court, db: db)
         conditions << clause
         bind_params.concat(values)
       end

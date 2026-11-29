@@ -48,6 +48,7 @@ module Api
       credits: 0,
       origin: 'wetwijzer',
       token_info: nil,
+      browser_ask_started_at: nil,
       billing_reservation_token: nil,
       generation_trace: nil,
       reasoning_effort_requested: nil,
@@ -80,6 +81,13 @@ module Api
       # every free or service row, so a zero alone says nothing.
       counter = counter.merge(supported_analytics_attributes(charge_attributes(result)))
 
+      # A browser waits through retrieval, retries, translation and answer preparation.
+      response_time = if browser_ask_started_at && result[:error].blank?
+                        (Process.clock_gettime(Process::CLOCK_MONOTONIC) - browser_ask_started_at).round(2)
+                      else
+                        result[:response_time]
+                      end
+
       ChatbotAnalytic.create(
         **generation_attributes(generation_trace, reasoning_effort_requested),
         language: language,
@@ -91,7 +99,7 @@ module Api
         sources_list: ChatbotSourceCategories.storage_value(@selected_sources),
         model_used: used_model,
         intelligence_level: params[:intelligence],
-        response_time: result[:response_time],
+        response_time: response_time,
         sources_count: result[:sources]&.length || 0,
         user: current_user,
         ip_hash: Digest::SHA256.hexdigest("#{request.remote_ip}#{Rails.application.secret_key_base}"),

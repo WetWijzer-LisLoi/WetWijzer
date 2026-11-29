@@ -185,7 +185,7 @@ export const researchDepthMethods = {
     const option = choices[Math.round(fraction * (choices.length - 1))]
     if (!option) return
     const model = [option.dataset.modelName || option.value, option.dataset.reasoningLabel].filter(Boolean).join(' · ')
-    const title = [model, option.dataset.averageWaitLabel, option.dataset.waitDetail].filter(Boolean).join('\n')
+    const title = [model, option.dataset.averageWaitLabel].filter(Boolean).join('\n')
     if (scale.title !== title) scale.title = title
   },
   clearResearchDepthWaitPreview(event) {
@@ -305,12 +305,9 @@ export const researchDepthMethods = {
         + (option?.dataset.reasoningOption && !this._combinationOnResearchBar(option)
           && control.dataset?.manualSelectionMessage ? ' · ' + control.dataset.manualSelectionMessage : '')
       const wait = control.querySelector('[data-research-depth-wait]')
-      const detail = control.querySelector('[data-research-depth-wait-detail]')
       const waitLabel = option?.dataset.averageWaitLabel || ''
-      const waitDetail = option?.dataset.waitDetail || ''
       if (preview && preview.textContent !== selectionLabel) preview.textContent = selectionLabel
       if (wait && wait.textContent !== waitLabel) wait.textContent = waitLabel
-      if (detail && detail.textContent !== waitDetail) detail.textContent = waitDetail
       const capability = control.querySelector('[data-research-depth-capability]')
       if (capability) {
         const desired = option?.dataset.reasoningOption
