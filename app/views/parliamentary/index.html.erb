@@ -239,6 +239,13 @@
                      class="w-full min-w-0 py-2 px-3 rounded-lg border border-gray-300 dark:border-gray-600/50 dark:bg-gray-800 dark:text-gray-300 text-sm focus:ring-2 focus:ring-(--accent-500)">
             </div>
           <% end %>
+          <%# The page size, as on the case-law page; the size the page was built with is offered and selected. %>
+          <div>
+            <label for="parl-per-page" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 [overflow-wrap:anywhere]"><%= t(:results_per_page) %></label>
+            <select name="per_page" id="parl-per-page" class="w-full min-w-0 py-2 px-3 rounded-lg border border-gray-300 dark:border-gray-600/50 dark:bg-gray-800 dark:text-gray-300 text-sm focus:ring-2 focus:ring-(--accent-500)">
+              <%= options_for_select((ParliamentaryController::PAGE_SIZES | [@per_page]).sort, @per_page) %>
+            </select>
+          </div>
         </div>
       </div>
     <% end %>
@@ -369,7 +376,8 @@
     <% if @total_pages > 1 %>
       <% filter_params = { q: @query, parliament: @parliament, legislature: @legislature, year: @year, doc_type: @doc_type, sort: @sort,
                            numac: @numac, lang: (@lang unless @lang == @site_language), date_from: @date_from,
-                           date_to: @date_to }.compact.merge(parl_choice_params) %>
+                           date_to: @date_to, per_page: (@per_page unless @per_page == ParliamentaryController::PAGE_SIZES.first) }
+                          .compact.merge(parl_choice_params) %>
       <div class="px-6 py-4 bg-gray-50 dark:bg-gray-800/50">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div class="text-sm text-gray-600 dark:text-gray-300">

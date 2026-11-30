@@ -8,6 +8,20 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.127] - 2026-11-30
+
+### Added
+
+- The dedicated parliamentary search offers 20, 50 or 100 results per page, as the dedicated case-law page does. It still lists 20 by default, so a saved link lists what it listed.
+
+### Fixed
+
+- A Chamber document 001 stored as a resolution whose own heading is a proposal for a resolution reads as a proposal for a resolution: on its page and in its dossier's timeline, in the result lists and their type filter and counts, in a law's panel of preparatory works and in its bookmark, also one saved before this release. On 29 November 2026 that was 650 catalogue records, each language of a document being a record of its own. An adopted resolution keeps its type, as does a report that cites a proposal or lists it among earlier documents.
+- Two documents read the type the Chamber's own record gives them: 54K2745001 as a proposal for a declaration of revision of the Constitution, 55K1322001 as a bill proposal.
+- The panel of preparatory works on a law page names each document's type as the document's own page does, where it showed the stored type.
+- On /laws, parliamentary documents without a date are listed last when sorted oldest first, as they already were newest first and as the dedicated search lists them.
+- When a parliamentary document has a placeholder title, the title listed comes from the type heading of its own text: the heading in its own language first, not one named in a list of earlier documents, and not joined to the heading in the other language.
+
 ## [1.1.126] - 2026-11-29
 
 ### Changed

@@ -54,7 +54,8 @@
                   <%= ParliamentaryHelper.repair_windows1252_controls(doc[:title].presence)&.truncate(80) || reference %>
                 </div>
                 <div class="text-xs text-gray-500 dark:text-gray-400">
-                  <%= [t("related_sources.parliamentary.#{doc[:parliament]}", default: doc[:parliament].to_s), reference, parliamentary_type_label(doc[:document_type])].compact_blank.join(' · ') %>
+                  <%# The type the document reads as on its own page (parliamentary_document_type); a dossier summary keeps its own. %>
+                  <%= [t("related_sources.parliamentary.#{doc[:parliament]}", default: doc[:parliament].to_s), reference, parliamentary_type_label(parliamentary_document_type(doc))].compact_blank.join(' · ') %>
                 </div>
               <% end %>
               <% if !summary %>

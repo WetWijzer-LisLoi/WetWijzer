@@ -8,7 +8,8 @@
 # Resolutie and never under Voorstel van resolutie).
 #
 # Only a dossier's document 001 can read otherwise: by the helper's title rule when it was stored with a type that rule
-# reads past (ParliamentaryHelper::TITLE_RETYPED_TYPES), or by a correction by number, whatever type it was stored
+# reads past (ParliamentaryHelper::TITLE_RETYPED_TYPES), by its own heading when it is a Chamber document stored
+# "resolutie" (ParliamentaryHelper::OWN_TYPE_HEADING), or by a correction by number, whatever type it was stored
 # with, since the helper reads a correction first. Measured on production on 2026-11-28: 12,664 document 001 rows
 # stored as a bill, 1,535 of them read as another type (419 as a proposal for a resolution); reading them took 2.7 s
 # and classifying them 0.5 s. The map is therefore kept per corpus file, as the year list is, and the search binds
@@ -16,12 +17,17 @@
 module ParliamentaryEffectiveTypes
   RETYPED_ROWS = "WHERE document_number = '001' AND document_type IN " \
                  "(#{(['?'] * ParliamentaryHelper::TITLE_RETYPED_TYPES.size).join(', ')})".freeze
-  ROWS = "SELECT id, parliament, legislature, dossier_number, document_number, document_type, title FROM documents #{RETYPED_ROWS}".freeze
+  # With the opening of the rows the own-heading rule can apply to (ParliamentaryHelper::OWN_HEADING_SQL): a Chamber
+  # document 001 stored "resolutie", 702 rows on production on 2026-11-29.
+  ROWS = 'SELECT id, parliament, legislature, dossier_number, document_number, document_type, title, ' \
+         "#{ParliamentaryHelper::OWN_HEADING_SQL} FROM documents #{RETYPED_ROWS}".freeze
   # A corpus without the legislature column (older test fixtures): no correction by number can apply.
   ROWS_WITHOUT_LEGISLATURE =
-    "SELECT id, parliament, NULL, dossier_number, document_number, document_type, title FROM documents #{RETYPED_ROWS}".freeze
-  # The row a correction by number names, through the unique index, its dossier number stored padded or not.
-  CORRECTED_ROW = 'SELECT id, parliament, legislature, dossier_number, document_number, document_type, title ' \
+    'SELECT id, parliament, NULL, dossier_number, document_number, document_type, title, ' \
+    "#{ParliamentaryHelper::OWN_HEADING_SQL} FROM documents #{RETYPED_ROWS}".freeze
+  # The row a correction by number names, through the unique index, its dossier number stored padded or not. A
+  # correction is read before any rule, so its row needs no opening.
+  CORRECTED_ROW = 'SELECT id, parliament, legislature, dossier_number, document_number, document_type, title, NULL ' \
                   'FROM documents WHERE parliament = ? AND legislature = ? AND dossier_number IN (?, ?) AND document_number = ?'
   # The files of the rule's code, whose digest is in the cache key. The map is the rule's, and a deploy does not clear
   # the cache (2026-11-29: 1,650 of production's cache folders were last written before 06:30Z, ahead of that
@@ -49,9 +55,9 @@ module ParliamentaryEffectiveTypes
     rows += corrected_rows(db) if with_legislature
     helpers = ApplicationController.helpers
     rows.uniq(&:first).each_with_object({}) do |row, map|
-      id, parliament, legislature, dossier, number, type, title = row
+      id, parliament, legislature, dossier, number, type, title, opening = row
       document = { parliament: parliament, legislature: legislature, dossier_number: dossier, document_number: number,
-                   document_type: type, title: title }
+                   document_type: type, title: title, opening: opening }
       effective = helpers.parliamentary_document_type(document)
       map[id] = effective unless effective == type
     end

@@ -131,9 +131,11 @@ class ParliamentarySearchService
       count_sql = "SELECT COUNT(*) FROM #{source} #{where_clause}"
       total = db.get_first_value(count_sql, bind_params).to_i
 
-      # Sorting. The id settles rows of one date, so that a page does not repeat a row of the page before it.
-      direction = sort.to_s == 'date_asc' ? 'ASC' : 'DESC'
-      order = "document_date #{direction}, id #{direction}"
+      # Sorting. The id settles rows of one date, so that a page does not repeat a row of the page before it. A document
+      # with no date comes last in both orders, as on the dedicated page (ParliamentaryController#date_order): it is
+      # neither old nor new. SQLite puts a missing date first in an ascending order (Sol 2026-11-29 20:13:58Z: the 33
+      # undated rows of the Camerawet search came first among the oldest).
+      order = sort.to_s == 'date_asc' ? 'document_date IS NULL, document_date ASC, id ASC' : 'document_date DESC, id DESC'
 
       # Pagination
       safe_page = [page.to_i, 1].max
@@ -143,6 +145,8 @@ class ParliamentarySearchService
       # The rows of the page are chosen first, and only those rows are read: see documents_source.
       columns = db.execute('PRAGMA table_info(documents)').map { |column| column[1] }
       metadata = %w[language document_type legislature].map { |column| columns.include?(column) ? column : 'NULL' }
+      # The opening of a row the own-heading rule can apply to, so the row reads the type its page reads.
+      opening = columns.include?('document_type') ? ParliamentaryHelper::OWN_HEADING_SQL : 'NULL'
       sql = <<~SQL
         WITH page_ids AS MATERIALIZED (
           SELECT id FROM #{source} #{where_clause}
@@ -151,7 +155,8 @@ class ParliamentarySearchService
         )
         SELECT id, title, parliament, dossier_number, document_date, document_number, substr(content, 1, 120),
                #{metadata.join(', ')},
-               CASE WHEN length(title) = #{ParliamentaryHelper::LEGACY_TITLE_CUT} THEN substr(content, 1, 4000) END
+               CASE WHEN length(title) = #{ParliamentaryHelper::LEGACY_TITLE_CUT} THEN substr(content, 1, 4000) END,
+               #{opening}
         FROM documents WHERE id IN (SELECT id FROM page_ids)
         ORDER BY #{order}
       SQL
@@ -162,7 +167,7 @@ class ParliamentarySearchService
         {
           id: row[0], title: display_title, parliament: row[2], dossier_number: row[3],
           date: row[4], document_number: row[5], content_preview: content_preview, source: :parliamentary,
-          language: row[7], document_type: row[8], legislature: row[9], cover: row[10]
+          language: row[7], document_type: row[8], legislature: row[9], cover: row[10], opening: row[11]
         }
       end
 

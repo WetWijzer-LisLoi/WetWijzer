@@ -408,10 +408,12 @@ module ParliamentaryHelper
       extracted = extract_title_from_content(doc) if doc
       return extracted if extracted.present?
 
-      # Fall back to document_type + dossier
-      if doc && doc[:document_type].present? && dossier.present?
+      # Fall back to the type the document reads as, and the dossier: parliamentary_document_type cleans the title
+      # without the document, so it does not come back here.
+      effective_type = parliamentary_document_type(doc).presence if doc && dossier.present?
+      if effective_type
         # A title, so in the language the list shows (ParliamentaryRelations.document_language).
-        type_label = parliamentary_type_label(doc[:document_type], ParliamentaryRelations.document_language)
+        type_label = parliamentary_type_label(effective_type, ParliamentaryRelations.document_language)
         return "#{type_label} #{dossier}"
       end
 
@@ -443,6 +445,33 @@ module ParliamentaryHelper
   # @param doc [Hash] Document hash with :description key
   # @return [String, nil] Extracted title or nil
   def extract_title_from_content(doc)
+    extracted_title_and_language(doc)&.first
+  end
+
+  # The type headings a title is read from, by the language they are written in (Sol 2026-11-29 21:37:49Z). The type
+  # words are the document's own heading only in capitals: a predecessor list ("Voir: Doc ... 001: Proposition de loi
+  # de ...") and a citation write them in sentence case. The subject ends at a period or comma and a space, an opening
+  # parenthesis, the end, or the next type heading, so a subject wrapped over two lines stays whole and the heading in
+  # the other language is not joined to it.
+  CONTENT_TITLE_NEXT = '(?=\s(?-i:WETSONTWERP|WETSVOORSTEL|PROJET\s+DE\s+LOI|PROPOSITION\s+DE\s+(?:LOI|R[ÉE]SOLUTION)|' \
+                       'VOORSTEL\s+VAN\s+(?:RESOLUTIE|WET|BIJZONDERE\s+WET))\b)'
+  CONTENT_TITLE_END = "(?:[.,]\\s|\\(|$|#{CONTENT_TITLE_NEXT})".freeze
+  CONTENT_TITLE_PATTERNS = {
+    'nl' => [
+      /(?-i:WETSONTWERP|WETSVOORSTEL)\s+(tot|houdende|betreffende|inzake|van|de|het|strekkende)\s+(.{10,150}?)#{CONTENT_TITLE_END}/i,
+      /(?-i:VOORSTEL\s+VAN\s+(?:RESOLUTIE|WET|BIJZONDERE\s+WET))\s+(over|teneinde|betreffende|tot|de|het|strekkende)\s+(.{10,150}?)#{CONTENT_TITLE_END}/i
+    ],
+    'fr' => [
+      /(?-i:PROJET\s+DE\s+LOI|PROPOSITION\s+DE\s+LOI)\s+(modifiant|relatif|portant|visant|de|la|le|les|en)\s+(.{10,150}?)#{CONTENT_TITLE_END}/i,
+      /(?-i:PROPOSITION\s+DE\s+R[ÉE]SOLUTION)\s+(visant|relative|sur|de|la|le)\s+(.{10,150}?)#{CONTENT_TITLE_END}/i
+    ]
+  }.freeze
+
+  # The title a placeholder is replaced by, read from a type heading in the document's excerpt, with the language of
+  # that heading; nil when the excerpt names none. The headings of the document's own language are tried first: a
+  # French record whose bilingual excerpt opens with its French heading showed the Dutch one, marked French, when the
+  # Dutch patterns always came first (Sol 2026-11-29 09:37:28Z).
+  def extracted_title_and_language(doc)
     content = doc[:description].to_s
     return nil if content.blank?
 
@@ -450,26 +479,18 @@ module ParliamentaryHelper
     content = collapse_spaced_text(content)
     content = content.gsub(/[\r\n]+/, ' ').gsub(/\s+/, ' ')
 
-    # Try to find document type declarations in content
-    patterns = [
-      # NL patterns – broader preposition matching
-      # Terminator: period/comma + space, opening paren, or end of string
-      /(?:WETSONTWERP|WETSVOORSTEL)\s+(tot|houdende|betreffende|inzake|van|de|het|strekkende)\s+(.{10,150}?)(?:[.,]\s|\(|$)/i,
-      /VOORSTEL\s+VAN\s+(?:RESOLUTIE|WET|BIJZONDERE\s+WET)\s+(over|teneinde|betreffende|tot|de|het|strekkende)\s+(.{10,150}?)(?:[.,]\s|\(|$)/i,
-      # FR patterns
-      /(?:PROJET\s+DE\s+LOI|PROPOSITION\s+DE\s+LOI)\s+(modifiant|relatif|portant|visant|de|la|le|les|en)\s+(.{10,150}?)(?:[.,]\s|\(|$)/i,
-      /PROPOSITION\s+DE\s+R[ÉE]SOLUTION\s+(visant|relative|sur|de|la|le)\s+(.{10,150}?)(?:[.,]\s|\(|$)/i
-    ]
+    languages = doc[:language].to_s == 'fr' ? %w[fr nl] : %w[nl fr]
+    languages.each do |language|
+      CONTENT_TITLE_PATTERNS.fetch(language).each do |pattern|
+        next unless (m = ParliamentaryHelper.own_headings(content, pattern).first)
 
-    patterns.each do |pattern|
-      next unless (m = content.match(pattern))
-
-      full_match = m[0].strip
-      # Clean up: strip trailing punctuation and capitalize document type
-      full_match = full_match.sub(/[.,;:]+\z/, '').strip
-      # Capitalize the first letter (document type names like "wetsvoorstel" → "Wetsvoorstel")
-      full_match = full_match[0].upcase + full_match[1..] if full_match.length > 1
-      return full_match.truncate(150) if full_match.length > 15
+        full_match = m[0].strip
+        # Clean up: strip trailing punctuation, and the parenthesis that ends a subject before "(ingediend door ...)"
+        full_match = full_match.sub(/[\s.,;:(]+\z/, '')
+        # Capitalize the first letter (document type names like "wetsvoorstel" → "Wetsvoorstel")
+        full_match = full_match[0].upcase + full_match[1..] if full_match.length > 1
+        return [full_match.truncate(150), language] if full_match.length > 15
+      end
     end
 
     nil
@@ -1248,8 +1269,10 @@ module ParliamentaryHelper
     parliamentary_path(id, same_language: 1)
   end
 
-  # A saved row must still identify the individual document outside its search results.
-  def parliamentary_bookmark_title(doc)
+  # A saved row must still identify the individual document outside its search results. type_key names another type
+  # than the one the document reads as: the bookmarks recognise a label generated before a rule changed that type.
+  def parliamentary_bookmark_title(doc, type_key: nil)
+    override = type_key
     dossier = doc[:dossier_number].to_s.strip
     number = doc[:document_number].to_s.strip
     legislature = doc[:legislature].to_s
@@ -1264,7 +1287,7 @@ module ParliamentaryHelper
 
     raw = doc[:title].to_s
     subject = clean_parliamentary_title_display(raw).squish unless [dossier, number].include?(raw.strip)
-    type_key = parliamentary_document_type(doc)
+    type_key = override || parliamentary_document_type(doc)
     if subject.present? && ParliamentaryHelper.legacy_cut_title?(raw)
       cover_title = parliamentary_cover_title(doc, subject.delete_suffix('…'))
       if cover_title
@@ -1355,13 +1378,13 @@ module ParliamentaryHelper
   end
 
   # The language of a list row's title (Sol 2026-11-29 09:01:23Z): the document's own, as its row holds it, unless the
-  # title is the type and dossier the list makes up for a placeholder title, which is in the list's language
-  # (clean_parliamentary_title_display).
+  # title replaces a placeholder. Then it is the language of the heading it was read from (extracted_title_and_language),
+  # or, made up of the type and the dossier, the list's language (clean_parliamentary_title_display).
   def parliamentary_title_language(doc, row_language)
     title = ParliamentaryHelper.repair_windows1252_controls(doc[:title].to_s).strip
-    return row_language unless ParliamentaryHelper.generic_parl_title?(title) && extract_title_from_content(doc).blank?
+    return row_language unless ParliamentaryHelper.generic_parl_title?(title)
 
-    ParliamentaryRelations.document_language
+    extracted_title_and_language(doc)&.last || ParliamentaryRelations.document_language
   end
 
   # One letter added, dropped or replaced.
@@ -1415,8 +1438,55 @@ module ParliamentaryHelper
   # of both dossiers (56K1906, 56K1919) gave the main document "06 VOORSTEL VAN RESOLUTIE", and "resolutie" was no
   # reliable type of a document 001 either: of the 702 document 001 rows stored so, the 16 whose text named no
   # proposal for a resolution were 5 bills, 4 proposals to amend the Rules, 2 declarations of revision and 5 reports.
-  # A title that names no type keeps the stored "resolutie", as a bill's keeps its type.
+  # A title that names no type keeps the stored "resolutie", as a bill's keeps its type, unless the document's own
+  # heading is a proposal (OWN_TYPE_HEADING).
   TITLE_RETYPED_TYPES = %w[wetsontwerp wetsvoorstel resolutie].freeze
+
+  # A Chamber document 001 stored "resolutie" whose title names no type reads as a proposal for a resolution when its
+  # own heading is one (Sol 2026-11-29 08:13:17Z and 18:22:31Z). On production that day 656 of the 702 such rows read
+  # "Resolutie" although their first 400 characters named a proposal for a resolution, and the Chamber's fiches of 26
+  # of their dossiers (52K0059, 53K1166 and 24 drawn at random, six per legislature 52 to 55) all give the main
+  # document "Document type 06 VOORSTEL VAN RESOLUTIE", whatever the dossier's status. The heading is the first type
+  # heading in capitals of the opening, in Dutch or French: a predecessor or citation list ("Voir: ... 001: Proposition
+  # de résolution de ...") is written in sentence case, and a report or adopted text that cites the proposal opens
+  # with its own heading first. Read so, 650 rows read as proposals. Four reports or report contents that cite one,
+  # two proposals whose opening is their summary (55K1954001) and the 19 rows whose opening names none keep
+  # "resolutie".
+  OWN_HEADING_WINDOW = 400
+  OWN_TYPE_HEADING = /(?<![[:alpha:]])(VOORSTEL\s+VAN\s+RESOLUTIE|PROPOSITION\s+DE\s+R[ÉE]SOLUTION|VOORSTEL\s+VAN\s+VERKLARING|
+                      PROPOSITION\s+DE\s+D[ÉE]CLARATION|WETSVOORSTEL|PROPOSITION\s+DE\s+LOI|WETSONTWERP|PROJET\s+DE\s+LOI|
+                      AANGENOMEN\s+TEKST|TEXTE\s+ADOPT[ÉE]|RESOLUTIE|R[ÉE]SOLUTION|VERSLAG|RAPPORT|AMENDEMENTS?|ADVIES|AVIS|
+                      VOORSTEL\s+TOT|PROPOSITION\s+DE\s+MODIFICATION|MOTIE|MOTION)(?![[:alpha:]])/x
+  OWN_PROPOSAL_HEADING = /\A(?:VOORSTEL\s+VAN\s+RESOLUTIE|PROPOSITION\s+DE\s+R[ÉE]SOLUTION)\z/
+  # The opening as the queries read it, for the rows the rule can apply to only. Reading the first 400 characters of
+  # the text cost ten times the row itself on production (500 random documents 001 on 2026-11-29: 0.149 s and
+  # 0.128 s for the title, 1.562 s for the title and the opening; their texts' median length 12,873 characters).
+  OWN_HEADING_SQL = "CASE WHEN document_number = '001' AND document_type = 'resolutie' AND parliament = 'chamber' " \
+                    "THEN substr(content, 1, #{OWN_HEADING_WINDOW}) END".freeze
+
+  # The first characters of a document's stored text, as each path holds it: :opening where a query reads only those
+  # (the type map, the dossier timeline, the /laws rows, the bookmarks), the whole :content on the document's page,
+  # the raw :description of the dedicated list's rows.
+  def self.document_opening(document)
+    (document[:opening] || document[:content] || document[:description]).to_s[0, OWN_HEADING_WINDOW]
+  end
+
+  def self.own_proposal_heading?(opening)
+    heading = own_headings(opening.to_s[0, OWN_HEADING_WINDOW], OWN_TYPE_HEADING).first&.[](1)
+    heading.present? && heading.match?(OWN_PROPOSAL_HEADING)
+  end
+
+  # A type heading right after a document number and a colon is an item of a predecessor or citation list, also when
+  # it is written in capitals ("Zie: Doc 56 1234/001: VOORSTEL VAN RESOLUTIE. VERSLAG ..."; Sol 2026-11-29 21:38:27Z),
+  # not the document's own heading. A cover's reference to the document itself ("DOC 53 1166/001") has no colon.
+  LIST_ITEM_BEFORE = /\d{3}\s*:\s*\z/
+
+  # The matches of pattern in text that are not list items, in order.
+  def self.own_headings(text, pattern)
+    text.to_s.to_enum(:scan, pattern).map { Regexp.last_match }.reject do |match|
+      text[0, match.begin(0)].match?(LIST_ITEM_BEFORE)
+    end
+  end
 
   # Documents whose type the Chamber's own fiche gives and the stored default contradicts, one by one, where no
   # general rule is reliable (owner's request via Sol, 2026-11-13 14:24:06Z). The dossier table's type is not one:
@@ -1435,7 +1505,14 @@ module ParliamentaryHelper
   #   inzake de ontwikkeling van een laserstrategie ..." (sic) and gives main document 56K1920001 "Document type 06
   #   VOORSTEL VAN RESOLUTIE" (read 2026-11-29, Sol 06:45:15Z); its own text reads "VOORSTEL VAN RESOLUTIE". The
   #   misspelt title opens with no type's name, so the title rule cannot read it.
+  # - 54K2745001 (documents 38912 and 31594), stored "verslag" and without a type: the fiche of dossier 54K2745 gives
+  #   main document 54K2745001 "Document type 07 VOORSTEL VAN VERKLARING" (read 2026-11-29). The French title opens
+  #   "PROPOSITON DE DÉCLARATION" (sic), which the title rule cannot read, and a stored "verslag" is not read past.
+  # - 55K1322001 (document 41346), stored "motie": the fiche of dossier 55K1322 gives main document 55K1322001
+  #   "Document type 05 WETSVOORSTEL" (read 2026-11-29; Sol 11:51:15Z: its own heading is PROPOSITION DE LOI).
   DOCUMENT_TYPE_CORRECTIONS = {
+    ['chamber', 54, 2745, '001'] => 'voorstel van verklaring',
+    ['chamber', 55, 1322, '001'] => 'wetsvoorstel',
     ['chamber', 56, 19, '001'] => 'tabellen of lijsten',
     ['chamber', 56, 613, '001'] => 'voorstel tot herziening',
     ['chamber', 56, 614, '001'] => 'voorstel tot herziening',
@@ -1459,6 +1536,10 @@ module ParliamentaryHelper
     named = TITLE_DOCUMENT_TYPES.find { |_, pattern| title.match?(pattern) }&.first
     return named if named
     return '' if title.match?(TITLE_PROPOSAL)
+    if type == 'resolutie' && document[:parliament].to_s == 'chamber' &&
+       ParliamentaryHelper.own_proposal_heading?(ParliamentaryHelper.document_opening(document))
+      return 'voorstel van resolutie'
+    end
 
     type
   end

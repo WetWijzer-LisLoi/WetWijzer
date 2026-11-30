@@ -2,10 +2,15 @@
 
 # Controller for browsing and searching Belgian parliamentary preparatory works
 class ParliamentaryController < ApplicationController
-  # The columns of the list on this page, for a query that stands on documents itself.
+  # The columns of the list on this page, for a query that stands on documents itself. Each row's stored language goes
+  # with it, for the lang of its title and its excerpt: the list can hold another language than the site's, or all of
+  # them (Sol 2026-11-29 09:01:23Z). document_date and language both stand behind content, so a page's rows read their
+  # language in the walk of their text their date already takes: 500 random rows on production on 2026-11-29 read
+  # their date alone in 0.435 s and 0.495 s (two sets) and their date and language in 0.573 s (a third), 0.010 to
+  # 0.013 s warm. Before 1.1.127 an indexed lookup per listed row read it (ba468bb92).
   DOCUMENT_LIST_COLUMNS = 'id, parliament, dossier_number, document_number, title, url, document_date, document_type, ' \
-                          'substr(content, 1, 800), legislature'
-  # language stands behind content in every row, so reading it for one row walks that row's whole text. Counted that
+                          'substr(content, 1, 800), legislature, language'
+  # language stands behind content in every row, so reading it for every row walks every row's whole text. Counted that
   # way, one broad word read 378,588 pages (1.5 GB), and page 501 of its results 163,657: measured on production
   # 2026-11-03, ledger item 39. This index holds language, parliament and legislature, and the row id with them: the
   # same count read 1,036 pages. So the rows of a page are chosen here, and only those rows are read.
@@ -17,6 +22,11 @@ class ParliamentaryController < ApplicationController
   DATE_DOCUMENT_INDEX = "documents INDEXED BY #{DATE_LANGUAGE_INDEX}".freeze
   # The languages a reader can choose; a bare link keeps the site's own (Sol 2026-11-29 01:29:41Z).
   PARLIAMENT_LANGUAGES = %w[nl fr all].freeze
+  # The page sizes on offer, as on the dedicated case-law page. The first stays the default, so a saved link without a
+  # size lists what it listed (Sol 2026-11-29 01:29:41Z: the combined /laws form offers a page size and this page
+  # always listed 20; 08:13:17Z: keep the bookmark semantics and the existing defaults). A size between them, which a
+  # link can carry, is kept, and offered by the form so the form shows what the page shows.
+  PAGE_SIZES = [20, 50, 100].freeze
 
   # GET /parlement
   def index
@@ -47,7 +57,8 @@ class ParliamentaryController < ApplicationController
     # With a search word it starts newest first, as it always did.
     @sort = params[:sort].presence || (@numac && @query.blank? ? 'dossier' : 'date_desc')
 
-    per_page = 20
+    @per_page = (params[:per_page].presence || PAGE_SIZES.first).to_i.clamp(PAGE_SIZES.first, PAGE_SIZES.last)
+    per_page = @per_page
     offset = (@page - 1) * per_page
 
     db_path = ENV.fetch('CHAMBER_DB') { Rails.root.join('storage', 'chamber.sqlite3').to_s }
@@ -81,7 +92,6 @@ class ParliamentaryController < ApplicationController
       @total_count = total_documents_count(lang)
     end
 
-    with_row_languages(@documents)
     # Enrich documents with dossier status from the dossiers table
     enrich_with_dossier_status(@documents)
 
@@ -143,13 +153,15 @@ class ParliamentaryController < ApplicationController
 
       # Fetch all sibling documents in the same dossier for navigation
       @siblings = chamber_db.execute(
-        'SELECT id, document_number, document_type, substr(title,1,120) FROM documents WHERE parliament = ? AND legislature = ? AND dossier_number = ? AND language = ? ORDER BY document_number',
+        "SELECT id, document_number, document_type, substr(title,1,120), #{ParliamentaryHelper::OWN_HEADING_SQL} " \
+        'FROM documents WHERE parliament = ? AND legislature = ? AND dossier_number = ? AND language = ? ORDER BY document_number',
         [@document[:parliament], @document[:legislature], @document[:dossier_number], @document[:language]]
       ).map do |row|
         # The dossier's key goes with each row, so the timeline reads the type the page reads
-        # (ParliamentaryHelper#parliamentary_document_type, DOCUMENT_TYPE_CORRECTIONS).
-        { id: row[0], document_number: row[1], document_type: row[2], title: row[3], parliament: @document[:parliament],
-          legislature: @document[:legislature], dossier_number: @document[:dossier_number] }
+        # (ParliamentaryHelper#parliamentary_document_type, DOCUMENT_TYPE_CORRECTIONS), and the opening of a document
+        # 001 stored "resolutie" for its own heading (OWN_HEADING_SQL).
+        { id: row[0], document_number: row[1], document_type: row[2], title: row[3], opening: row[4],
+          parliament: @document[:parliament], legislature: @document[:legislature], dossier_number: @document[:dossier_number] }
       end
 
       # Fetch enriched dossier metadata from the dossiers table (scraped from dekamer.be fiche)
@@ -676,33 +688,7 @@ class ParliamentaryController < ApplicationController
 
   def document_list_row(row)
     { id: row[0], parliament: row[1], dossier_number: row[2], document_number: row[3], title: row[4], url: row[5], date: row[6],
-      document_type: row[7], description: row[8], legislature: row[9] }
-  end
-
-  # The stored language of each listed document, for the lang of its title and its excerpt: the list can hold another
-  # language than the site's, or all of them (Sol 2026-11-29 09:01:23Z: a French row on the Dutch site was marked Dutch,
-  # and a list of all languages marked every row alike). Read from the unique index, which holds it next to the row id;
-  # read from the row it would walk that row's whole text (DOCUMENT_LIST_COLUMNS, ledger item 39). One indexed lookup
-  # per listed row, a page's worth; a corpus without that index (older fixtures) reads the row.
-  ROW_LANGUAGE_SQL = 'SELECT id, language FROM documents INDEXED BY idx_documents_unique WHERE parliament = ? AND ' \
-                     'legislature IS ? AND dossier_number = ? AND document_number = ?'
-
-  def with_row_languages(documents)
-    unique = unique_index?
-    Array(documents).each do |doc|
-      found = if unique
-                chamber_db.execute(ROW_LANGUAGE_SQL, doc.values_at(:parliament, :legislature, :dossier_number, :document_number))
-              else
-                chamber_db.execute('SELECT id, language FROM documents WHERE id = ?', [doc[:id]])
-              end
-      doc[:language] = found.find { |id, _language| id == doc[:id] }&.last
-    end
-  end
-
-  def unique_index?
-    return @unique_index if defined?(@unique_index)
-
-    @unique_index = chamber_db.get_first_value("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_documents_unique'").present?
+      document_type: row[7], description: row[8], legislature: row[9], language: row[10] }
   end
 
   def total_documents_count(lang = nil)

@@ -81,12 +81,15 @@ module ParliamentaryRelations
       end
     end
 
+    # With the opening of a document the own-heading rule can apply to (ParliamentaryHelper::OWN_HEADING_SQL), so the
+    # panel's badge reads the type the document's page reads.
     def preview(db, language:, limit: PREVIEW_LIMIT)
       sql, binds = where
-      db.execute("SELECT #{COLUMNS} FROM documents WHERE #{sql} AND language = ? ORDER BY #{ORDER} LIMIT ?",
-                 binds + [language, limit]).map do |id, parliament, legislature, dossier, number, title, type|
+      db.execute("SELECT #{COLUMNS}, #{ParliamentaryHelper::OWN_HEADING_SQL} FROM documents WHERE #{sql} AND language = ? " \
+                 "ORDER BY #{ORDER} LIMIT ?",
+                 binds + [language, limit]).map do |id, parliament, legislature, dossier, number, title, type, opening|
         { id: id, parliament: parliament, legislature: legislature, dossier_number: dossier, document_number: number,
-          title: title, document_type: type }
+          title: title, document_type: type, opening: opening }
       end
     end
 

@@ -258,14 +258,16 @@ module Api
       end.to_h
       return {} if by_id.empty? || !File.file?(ParliamentaryRelations.chamber_db_path)
 
+      # With the opening of a document the own-heading rule can apply to, so the title names the type its page reads.
       rows = ParliamentaryRelations.chamber_db.execute(<<~SQL, [by_id.keys.to_json])
         SELECT #{PARLIAMENTARY_TITLE_FIELDS.join(', ')},
-               CASE WHEN length(title) = #{ParliamentaryHelper::LEGACY_TITLE_CUT} THEN substr(content, 1, 4000) END AS cover
+               CASE WHEN length(title) = #{ParliamentaryHelper::LEGACY_TITLE_CUT} THEN substr(content, 1, 4000) END AS cover,
+               #{ParliamentaryHelper::OWN_HEADING_SQL} AS opening
         FROM documents WHERE id IN (SELECT value FROM json_each(?))
       SQL
       rows.each_with_object({}) do |row, titles|
         document = PARLIAMENTARY_TITLE_FIELDS.zip(row).to_h
-        document[:cover] = row.last
+        document[:cover], document[:opening] = row.last(2)
         bookmark = by_id.fetch(document[:id])
         next unless generated_parliamentary_title?(bookmark, document)
 
@@ -283,6 +285,13 @@ module Api
 
       former = document[:title].presence || document[:document_number].presence || document[:dossier_number].to_s
       return true if saved == former.truncate(200)
+
+      # The label 1.1.125 and 1.1.126 generated before the own-heading rule and the corrections of 1.1.127 named the type
+      # the document reads as: the same label with the stored type (Sol 2026-11-29 21:37:49Z). A custom title is never
+      # that label.
+      stored = document[:document_type].to_s
+      return true if stored != helpers.parliamentary_document_type(document) &&
+                     saved == helpers.parliamentary_bookmark_title(document, type_key: stored)
 
       # A later catalogue repair may complete a word cut in the original import.
       # Recognize this only on the saved document's own link and at the known cutoff.
