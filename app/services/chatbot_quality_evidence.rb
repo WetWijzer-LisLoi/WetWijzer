@@ -17,7 +17,7 @@ module ChatbotQualityEvidence
   # refusal (prompts.rb) but missing here, so that path raised ArgumentError
   # and the orchestrator's generic rescue turned it into an evidence-less 200.
   SKIPPED_RETRIEVAL_STATUSES =
-    %w[no_results unsupported_corpus authoritative_source_unavailable].freeze
+    %w[no_results unsupported_corpus authoritative_source_unavailable clarification_needed].freeze
   GENERATION_STATUSES = %w[generated skipped].freeze
   EVIDENCE_KEYS = %w[
     schema_version retrieval_status generation_status context context_sha256

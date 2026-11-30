@@ -279,8 +279,7 @@ module LegalChatbot
 
     # The result with the call's record, and, when the question was
     # translated, the French question for history replay and the German
-    # follow-up suggestions of the reader's question (the answer path made
-    # French ones from the French question). Never mutates `result`.
+    # follow-up suggestions for the reader. Never mutates `result`.
     def annotate(result, outcome, question:)
       return result unless result.is_a?(Hash) && outcome
 
@@ -288,7 +287,9 @@ module LegalChatbot
       return out unless outcome.french
 
       out[CONTEXT_KEY] = outcome.french
-      out[:suggestions] = GermanAnswerTranslation.german_suggestions(question) if result[:suggestions].is_a?(Array) && result[:suggestions].any?
+      if result[:suggestions].is_a?(Array) && result[:suggestions].any?
+        out[:suggestions] = GermanAnswerTranslation.german_suggestions(question, selected: result[:suggestions])
+      end
       out
     end
 

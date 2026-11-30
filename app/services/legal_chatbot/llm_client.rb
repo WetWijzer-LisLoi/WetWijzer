@@ -221,10 +221,7 @@ module LegalChatbot
       lang_instruction = build_language_instruction(question, detected_lang)
 
       # Build message list
-      sources_label = detected_lang == :fr ? 'Sources juridiques' : 'Sources'
-      question_label = 'Question' # identical in NL/FR/EN/DE
-
-      user_sections = ["#{sources_label}:\n#{context}"]
+      user_sections = ["Sources retrieved by WetWijzer:\n#{context}"]
       # Topic-local instructions are grounded in this exact rendered context,
       # not a canned fact sheet or a law the search failed to supply.
       childcare_guidance = ChildcareExpenseGrounding.guidance(question, context)
@@ -251,7 +248,7 @@ module LegalChatbot
       # instructions may be written in another language, but they never select
       # the language of this generation or its verified literal source quotes.
       user_sections << lang_instruction
-      user_sections << "#{question_label}: #{question}"
+      user_sections << "Question: #{question}"
       messages = [
         { role: 'system', content: system_prompt },
         *conversation_messages,

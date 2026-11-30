@@ -832,11 +832,12 @@ module LegalChatbot
 
     # selected_law_numac: the law page the question is asked from, an
     # explicit selection. Conversation context NUMACs are not one.
-    def initialize(embedding_service:, language: 'nl', context_numacs: [], profile: 'general', selected_law_numac: nil)
+    def initialize(embedding_service:, language: 'nl', context_numacs: [], profile: 'general', selected_law_numac: nil, followup_numacs: nil)
       @language = language
       @language_id = %w[fr de].include?(language) ? 2 : 1
       @embedding_service = embedding_service
       @context_numacs = context_numacs
+      @followup_numacs = followup_numacs
       @profile = profile
       @selected_law_numac = selected_law_numac.to_s.strip.presence
     end
@@ -1900,6 +1901,8 @@ module LegalChatbot
     WIJK_WERKEN_TITLE_PATTERN = /\b(?:wijk[-\s]?werk\p{L}*|travail\s+de\s+proximit[ée]|Nachbarschaftsarbeit\p{L}*)\b/iu
     WIJK_WERKEN_QUERY_PATTERN = /\b(?:wijk[-\s]?werk\p{L}*|travail\s+de\s+proximit[ée]|ch[èe]ques?[-\s]+travail\s+de\s+proximit[ée]|Nachbarschaftsarbeit\p{L}*|neighbou?rhood\s+work\p{L}*)\b/iu
     WITHDRAWAL_RIGHT_QUERY_PATTERN = /\b(?:herroep\p{L}*|bedenktijd|r[ée]tractation|r[ée]tracter|withdraw\p{L}*|cooling[-\s]off|Widerruf\p{L}*)\b/iu
+    DISTANCE_WITHDRAWAL_PATTERN = /\A(?=.*#{FocusedTopicSourceScope::DISTANCE_SALE})(?=.*#{WITHDRAWAL_RIGHT_QUERY_PATTERN})/imu
+    CUSTOM_GOODS_WITHDRAWAL_PATTERN = /\A(?=.*#{FocusedTopicSourceScope::CUSTOM_GOODS})#{DISTANCE_WITHDRAWAL_PATTERN}/imu
     # The timeshare and long-term holiday products act (2011011331) has its
     # own withdrawal period, so the same sample also showed its Art. 15 unused
     # beside the general consumer answer (Sol 2026-11-18 13:42:47Z).
@@ -3048,6 +3051,9 @@ module LegalChatbot
       [/\b(?:ubo[-\s]register|registre\s+ubo|uiteindelijk\s+begunstigde|bénéficiaire\s+effectif)\b/i, '2017013368', '75'],
       [/(?=.*\b(?:kbo|kruispuntbank\s+van\s+ondernemingen|bce|banque-carrefour\s+des\s+entreprises)\b)(?=.*\b(?:inschrij|registr|nummer|identifier|immatricul)\w*\b)/i, '2013A11134', 'III.15'],
       [ONLINE_CONSUMER_RIGHTS_PATTERN, '2013A11134', 'VI.47'],
+      [FocusedTopicSourceScope::FLEXI_QUARTER, '2015205102', '4'],
+      [DISTANCE_WITHDRAWAL_PATTERN, '2013A11134', 'VI.47'],
+      [CUSTOM_GOODS_WITHDRAWAL_PATTERN, '2013A11134', 'VI.53'],
       # How the consumer tells the trader of the withdrawal (Sol 2026-11-16 16:49:59Z: the follow-up "Welk artikel
       # regelt die kennisgeving?" missed Art. VI.49 § 1).
       [WITHDRAWAL_NOTICE_PATTERN, '2013A11134', 'VI.49'],
@@ -4744,6 +4750,9 @@ module LegalChatbot
 
       # Resolve profile-preferred numacs (nudge, not restrict)
       profile_numacs = Set.new(PROFILE_PREFERRED_NUMACS[profile] || [])
+      # Previously retrieved laws can break a near tie on a linked follow-up.
+      # They never inject candidates or exempt them from the gates above.
+      history_numacs = Array(@followup_numacs&.call).to_set
 
       boosted = articles.map do |article|
         numac = article[:numac]
@@ -4779,6 +4788,8 @@ module LegalChatbot
         # Context law boost: user is viewing this law - strongest boost to ensure relevance
         if context_numacs_set.include?(numac)
           boost *= CONTEXT_LAW_BOOST
+        elsif history_numacs.include?(numac)
+          boost *= 1.1
         end
 
         # Keyword overlap boost: articles containing more question words rank higher

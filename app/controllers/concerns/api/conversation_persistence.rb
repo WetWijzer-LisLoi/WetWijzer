@@ -154,8 +154,7 @@ module Api
       raise ConversationPersistenceError.new(outcome: :unknown, cause: e)
     end
 
-    # The NUMACs of the answer's sources, which the conversation keeps as
-    # context for its next ask (injected and boosted by legislation search).
+    # Source NUMACs are ranking hints for a related follow-up after retrieval.
     # None for an ask whose retrieval was degraded: its sources are whatever
     # the incomplete search happened to return (on 2026-09-20, articles that
     # merely contained the word "kleding"), and the answer invites a re-ask

@@ -1777,8 +1777,28 @@ module LegalChatbot
       'verjaringstermijn' => %w[verjaring termijn vervaltermijn prescription]
     }.freeze
 
-    # Follow-up suggestions based on detected topics (NL + FR bilingual)
+    # Follow-up suggestions by topic and answer language.
     FOLLOW_UP_SUGGESTIONS = {
+      'flexi-job' => {
+        nl: ['Hoe bepaal ik het referentiekwartaal voor een flexi-job?', 'Welke flexi-jobvoorwaarden gelden voor gepensioneerden?',
+             'Welke arbeid telt mee voor de vier vijfde bij een flexi-job?'],
+        fr: ['Comment déterminer le trimestre de référence pour un flexi-job ?', 'Quelles conditions du flexi-job s’appliquent aux pensionnés ?',
+             'Quelles prestations comptent pour les quatre cinquièmes dans le cadre d’un flexi-job ?'],
+        de: ['Wie bestimme ich das Referenzquartal für einen Flexi-Job?', 'Welche Flexi-Job-Regeln gelten im Ruhestand?',
+             'Welche Beschäftigungszeiten zählen für die Vierfünftelregel beim Flexi-Job?'],
+        en: ['How do I work out the reference quarter for a flexi-job?', 'Which flexi-job conditions apply to pensioners?',
+             'Which work counts towards the four-fifths requirement for a flexi-job?']
+      },
+      'distance_sale' => {
+        nl: ['Wanneer begint de bedenktijd bij een online aankoop?', 'Welke uitzonderingen gelden voor het herroepingsrecht bij een online aankoop?',
+             'Hoe meld ik de herroeping van een online aankoop aan de verkoper?'],
+        fr: ['Quand le délai de rétractation commence-t-il pour un achat en ligne ?', 'Quelles exceptions au droit de rétractation existent pour un achat en ligne ?',
+             'Comment notifier au vendeur ma rétractation pour un achat en ligne ?'],
+        de: ['Wann beginnt die Widerrufsfrist bei einem Fernabsatzvertrag?', 'Welche Ausnahmen vom Widerrufsrecht gelten im Fernabsatz?',
+             'Wie erkläre ich dem Verkäufer den Widerruf eines Fernabsatzvertrags?'],
+        en: ['When does the cooling-off period start for an online purchase?', 'Which online purchases are exempt from the right of withdrawal?',
+             'How do I tell the seller I am withdrawing from an online purchase?']
+      },
       # Employment - NL
       'opzeg' => {
         nl: ['Wat is de opzegvergoeding bij ontslag?', 'Kan ik ontslagen worden tijdens ziekte?',

@@ -379,11 +379,16 @@ module LegalChatbot
         kept.join("\n\n").strip
       end
 
-      # German follow-up suggestions whatever the question's language (the
-      # reader is on the German site), with the general German list for topics
-      # without one. Topic selection is shared with the ordinary delivery path.
-      def german_suggestions(question)
+      # Keep the German choices selected using the conversation, including a
+      # subset after the orchestrator has removed an already-asked question.
+      # Older French results are localized from the reader's question.
+      def german_suggestions(question, selected: nil)
         map = LegalChatbotService::FOLLOW_UP_SUGGESTIONS
+        if selected.is_a?(Array) && map.any? { |_topic, choices| choices[:de] && (selected - choices[:de]).empty? }
+          asked = question.to_s.downcase.squish.delete_suffix('?').rstrip
+          return selected.reject { |suggestion| suggestion.downcase.squish.delete_suffix('?').rstrip == asked }
+        end
+
         default = map.fetch('_default').fetch(:de)
         topic = LegalChatbot::LanguageDetection.follow_up_suggestion_topic(question, map, language: :de)
         map.fetch(topic)[:de] || default
@@ -618,7 +623,7 @@ module LegalChatbot
       shown = [FRENCH_NOTE, french].reject { |part| part.strip.empty? }.join("\n\n")
       out = result.merge(answer: shown, CONTEXT_KEY => french)
       out[:error] = shown if result[:error].is_a?(String) && result[:error] == french
-      out[:suggestions] = self.class.german_suggestions(question) if german_suggestions?(result)
+      out[:suggestions] = self.class.german_suggestions(question, selected: result[:suggestions]) if german_suggestions?(result)
       finish(out, status: STATUS_FRENCH, reason: reason, started: started, tokens: tokens, provider_model: provider_model,
                   attempts: attempts, retry_reason: retry_reason)
     end
@@ -849,7 +854,7 @@ module LegalChatbot
                 retry_reason: nil)
       out = result.merge(answer: german, CONTEXT_KEY => result[:answer])
       out[:error] = german if result[:error].is_a?(String) && result[:error] == result[:answer]
-      out[:suggestions] = self.class.german_suggestions(question) if german_suggestions?(result)
+      out[:suggestions] = self.class.german_suggestions(question, selected: result[:suggestions]) if german_suggestions?(result)
       finish(out, status: status, reason: nil, started: started, tokens: tokens, provider_model: provider_model,
                   attempts: attempts, retry_reason: retry_reason)
     end

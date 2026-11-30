@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.129] - 2026-11-30
+
+### Fixed
+
+- The assistant reads a recognised follow-up question in the topic of the conversation: a question that refers back ("Geldt die termijn ook voor maatwerk?", "En als ik gepensioneerd ben?") or asks what a term of the exchange before it means. Asked "Wat is kwartaal T?" after a question about the quarter T-3 of a flexi-job, it searches with the reader's own earlier question added, never an earlier answer. The answer model receives the current question separately from the conversation history. Other short questions are read as they stand. A question that received no answer, or an answer that ran out of time, clears the earlier context; an explicit change of subject ("Een andere vraag: ...") starts a new chain, so a later question can refer to the new subject. A follow-up with nothing to refer to, such as "Waarom?" as the first question away from a law page, gets a request to name its subject, before any search.
+- The sources found for earlier questions are no longer added to the sources of a new question, or ranked as if the reader had their law page open. On a linked follow-up, articles that qualify for the new search receive a 10% ranking boost if their law was previously retrieved in the conversation. The law currently open keeps its separate, stronger boost.
+- The assistant's instructions now say that WetWijzer retrieves the sources, which reach the model under the label "Sources retrieved by WetWijzer" in every language: it is not to tell the reader that they added, uploaded or selected them, it attributes a quotation or a document to the reader only when their own message supplied it, an earlier answer is no legal authority, and it follows an explicit change of subject and asks which reference the reader means when several fit and the difference matters. The Dutch instruction to read every short question as a follow-up of the previous one is gone.
+- For recognised flexi-job reference-quarter questions, the legislation search targets article 4 of the law of 16 November 2015 on various provisions on social matters. For a question about withdrawing from an online purchase it targets article VI.47 of the Code of Economic Law, and also VI.53 when made-to-measure or personalised goods are involved. It filters incidental matches on a quarter or custom work.
+- The suggested follow-up questions stay with the topic of the conversation: they are chosen from the reader's question together with their earlier wording, there are suggestions for flexi-jobs and online purchases in all four languages, and the German site keeps German ones when the answer is prepared in French. After a linked follow-up that matches none of their topics, none is suggested instead of the general list.
+
 ## [1.1.128] - 2026-11-30
 
 ### Added

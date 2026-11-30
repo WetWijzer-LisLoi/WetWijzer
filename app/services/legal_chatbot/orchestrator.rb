@@ -53,7 +53,7 @@ module LegalChatbot
     # sources only when their subject is asked, noise counts as a regional
     # subject, and the stale general row of the 1973 Act Art. 10 is never
     # current law for a present-day question.
-    RETRIEVAL_VERSION = 'retrieval_2026_10_20_r48'
+    RETRIEVAL_VERSION = 'retrieval_2026_11_30_r49'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -242,7 +242,7 @@ module LegalChatbot
       end
 
       def eu_search_svc
-        @eu_search_svc ||= LegalChatbot::EuSearch.new(language: @language, depth: @research_depth, history: -> { conversation_messages })
+        @eu_search_svc ||= LegalChatbot::EuSearch.new(language: @language, depth: @research_depth, history: -> { @turn_history || followup_history('') })
       end
 
       def legislation_search_svc
@@ -250,6 +250,7 @@ module LegalChatbot
           language: @language,
           embedding_service: embedding_svc,
           context_numacs: @context_numacs,
+          followup_numacs: -> { @history_numacs if @contextual_followup },
           profile: @profile || 'general',
           selected_law_numac: @selected_law_numac
         )
@@ -305,17 +306,21 @@ module LegalChatbot
     # Returns the same hash format as ask_internal_multi:
     #   { answer:, sources:, suggestions:, language:, response_time: }
     def orchestrated_multi_search(question, sources: [:legislation])
-      # Retrieval-only repair for a bare form reply (e.g. "BV") to the
-      # immediately preceding generic formation-deed question. The displayed
-      # question, analytics and conversation history remain the typed values.
-      question = expand_formation_deed_followup(question)
+      @turn_history = history = followup_history(question)
+      # Keep the existing legal-form clarification for its specialised guards and fallbacks.
+      # General follow-ups add topic context to retrieval only. The model receives the typed
+      # question and the conversation as separate messages, including on a corrective retry.
+      typed_question = question
+      question = expand_formation_deed_followup(question, history)
+      retrieval_question = question == typed_question ? expand_followup_question(question, history) : question
+      @contextual_followup = retrieval_question != typed_question
       start_time = Time.current
       phase_start = Time.current
 
       # Family benefits are community-specific. The regional corpus currently
       # has no German-speaking Community source, so fail closed before generic
       # semantic neighbours can substitute another Belgian regime.
-      return no_answer_response(retrieval_status: 'unsupported_corpus') if unsupported_regional_corpus_question?(question)
+      return no_answer_response(retrieval_status: 'unsupported_corpus') if unsupported_regional_corpus_question?(retrieval_question)
 
       # An article asked for by number that the named law does not contain gets that plain fact, not a withheld answer
       # with unrelated links (ExplicitArticleAnswers).
@@ -323,10 +328,15 @@ module LegalChatbot
       return missing_article if missing_article
       # "Contest a decision, how many days?" naming no decision, authority or field: ask what decides the period
       # (which decision, and when and how it was notified) instead of listing unrelated regimes.
-      return generic_deadline_clarification_response if GenericDeadlineClarification.question?(question)
+      if GenericDeadlineClarification.question?(retrieval_question)
+        return clarification_response(GenericDeadlineClarification.message(@language))
+      end
+      if !@contextual_followup && @selected_law_numac.blank? && @case_context.blank? && @law_context.blank? && unresolved_followup?(typed_question)
+        return clarification_response(LanguageDetection::FOLLOWUP_CLARIFICATION.fetch(@language, LanguageDetection::FOLLOWUP_CLARIFICATION['nl']))
+      end
 
       # Generate embeddings via service
-      question_embedding = embedding_svc.generate(question)
+      question_embedding = embedding_svc.generate(retrieval_question)
       t_embed = ((Time.current - phase_start) * 1000).round
       phase_start = Time.current
 
@@ -337,7 +347,7 @@ module LegalChatbot
       hyde_embedding = if @reasoning_effort == 'low'
                          question_embedding # Skip HyDE - saves ~3s LLM call + embed
                        else
-                         embedding_svc.generate_hyde(question) || question_embedding
+                         embedding_svc.generate_hyde(retrieval_question) || question_embedding
                        end
       t_hyde = ((Time.current - phase_start) * 1000).round
       phase_start = Time.current
@@ -351,7 +361,7 @@ module LegalChatbot
       # a replaced fan-out must never inherit the previous ask's degraded
       # sources.
       @last_retrieval_degradation = nil
-      all_results = execute_parallel_searches(sources, question, question_embedding, hyde_embedding)
+      all_results = execute_parallel_searches(sources, retrieval_question, question_embedding, hyde_embedding)
       retrieval_searches = @last_retrieval_searches || ChatbotQualityEvidence.empty_retrieval_searches
       degraded_sources = @last_retrieval_degradation || {}
       t_search = ((Time.current - phase_start) * 1000).round
@@ -384,14 +394,14 @@ module LegalChatbot
       # Sol 2026-11-23 05:02:05Z: an article whose own subject is narrower than its act's (e-commerce art. 7, GDPR arts.
       # 8 and 83) stays only when the question raises that subject too (EuArticleSubjectScope).
       eu_docs = eu_docs.select do |row|
-        row[:eu_targeted] || (LegalChatbot::SpecialistSubjectScope.source_relevant?(row, question, viewing: true) &&
-                              LegalChatbot::EuArticleSubjectScope.source_relevant?(row, question))
+        row[:eu_targeted] || (LegalChatbot::SpecialistSubjectScope.source_relevant?(row, retrieval_question, viewing: true) &&
+                              LegalChatbot::EuArticleSubjectScope.source_relevant?(row, retrieval_question))
       end
 
       # Apply quality filters to legislation. Hybrid FAISS/FTS retrieval now
       # happens inside LegislationSearch#search, so this remains safe even
       # when FAISS had no hits and FTS supplied the fallback results.
-      leg_articles = apply_legislation_quality_filters(leg_articles, question)
+      leg_articles = apply_legislation_quality_filters(leg_articles, retrieval_question)
       # Regional search uses a different result shape but must obey the same
       # narrowly scoped subject relevance gate. Otherwise unrelated disaster
       # compensation/social-integration rows still reach a consumer repair
@@ -399,7 +409,7 @@ module LegalChatbot
       regional_docs = regional_docs.select do |document|
         LegalChatbot::LegislationSearch.contextual_source_relevant?(
           { numac: document[:numac], law_title: document[:title], article_title: document.dig(:metadata, 'article_number'),
-            source: document[:source] }, question, selected_law: @selected_law_numac
+            source: document[:source] }, retrieval_question, selected_law: @selected_law_numac
         )
       end
       # An article asked for by number and retrieved is the answer's subject (ExplicitArticleAnswers): the context,
@@ -473,7 +483,7 @@ module LegalChatbot
       # these flow through the same context, quote, link, and citation guards
       # as retrieved legislation.
       authoritative_docs = if sources.include?(:legislation)
-                             reference_sheets_svc.select_authoritative_sources(question)
+                             reference_sheets_svc.select_authoritative_sources(retrieval_question)
                            else
                              []
                            end
@@ -482,7 +492,7 @@ module LegalChatbot
       # A processor question may only proceed when the sealed, locale-specific
       # EUR-Lex source set is complete. Never let unrelated Belgian retrieval
       # turn a missing official translation into an apparently grounded answer.
-      unless required_official_sources_available?(question, authoritative_docs)
+      unless required_official_sources_available?(retrieval_question, authoritative_docs)
         return authoritative_source_unavailable_response
       end
 
@@ -572,12 +582,12 @@ module LegalChatbot
       phase_start = Time.current
       # Query LLM via service
       publish_phase(:generating)
-      answer = llm_svc.query(question, context, source_type: :all, conversation_messages: conversation_messages)
+      answer = llm_svc.query(typed_question, context, source_type: :all, conversation_messages: history)
       answer = ensure_utf8(answer)
       ChatbotAnswerSafety.validate_visible_answer!(answer)
       t_llm = ((Time.current - phase_start) * 1000).round
 
-      suggestions = generate_follow_up_suggestions(question)
+      suggestions = generate_follow_up_suggestions(retrieval_question)
       total_ms = ((Time.current - start_time) * 1000).round
 
       # Performance instrumentation - grep for [Perf] to diagnose latency
@@ -603,7 +613,7 @@ module LegalChatbot
       # (31 July, "Moet contract schriftelijk zijn?"). Deepening the evidence
       # first costs one indexed lookup and no provider call, and cannot rescue
       # a false quote: the words must still occur verbatim in the fetched text.
-      quote_repairs = scope_repair_sources_for_question(repair_quote_sources(answer, leg_articles), question)
+      quote_repairs = scope_repair_sources_for_question(repair_quote_sources(answer, leg_articles), retrieval_question)
       quote_repairs = ProDeoAnswer.focus(question, quote_repairs) if aid_sources
       if quote_repairs.any?
         leg_articles += quote_repairs
@@ -667,11 +677,11 @@ module LegalChatbot
       # rejected. The regenerated answer goes through the identical guard
       # chain, so nothing is trusted that was not verified.
       unless citation_guard_passed?
-        repaired = scope_repair_sources_for_question(repair_cited_articles(@last_citation_guard_result, leg_articles), question)
+        repaired = scope_repair_sources_for_question(repair_cited_articles(@last_citation_guard_result, leg_articles), retrieval_question)
         # The tax codes live only in Fisconet; their cited articles are repaired there (CitationRepair).
         repaired_tax = repair_cited_tax_articles(@last_citation_guard_result, tax_articles, text: answer,
                                                                                             leg_articles: leg_articles).select do |article|
-          LegalChatbot::FisconetSearch.contextual_source_relevant?(article, question)
+          LegalChatbot::FisconetSearch.contextual_source_relevant?(article, retrieval_question)
         end
         if aid_sources
           repaired = ProDeoAnswer.focus(question, repaired)
@@ -703,9 +713,9 @@ module LegalChatbot
           begin
             publish_phase(:refining, attempt: 1)
             repaired_answer = llm_svc.query(
-              question, repaired_context,
+              typed_question, repaired_context,
               source_type: :all,
-              conversation_messages: conversation_messages
+              conversation_messages: history
             )
             repaired_answer = ensure_utf8(repaired_answer)
             ChatbotAnswerSafety.validate_visible_answer!(repaired_answer)
@@ -736,9 +746,9 @@ module LegalChatbot
           publish_phase(:refining, attempt: attempts)
           begin
             retry_answer = llm_svc.query(
-              question, context,
+              typed_question, context,
               source_type: :all,
-              conversation_messages: conversation_messages,
+              conversation_messages: history,
               corrective_feedback: corrective
             )
             retry_answer = ensure_utf8(retry_answer)
@@ -1436,12 +1446,8 @@ module LegalChatbot
     #
     # result[:retrieval_degraded] is also what keeps the invited re-ask clean:
     # api/conversation_persistence.rb (#context_numacs_for) stores no context
-    # NUMACs for a result that carries it. Otherwise the degraded ask's
-    # sources would lead the conversation's 10-slot context_numacs list, and
-    # the next ask would INJECT them and multiply their score by
-    # CONTEXT_LAW_BOOST = 2.5 (legislation_search.rb). On 2026-09-20 that
-    # would have force-fed the rest-home-hygiene, nickel-limit and
-    # identity-card articles into the re-ask, at full charge.
+    # NUMACs for a result that carries it. Only a healthy result can
+    # contribute to the historical ranking hint on a later follow-up.
     # A required statutory source that cannot be shown whole (r47): the
     # existing limited-evidence response with the incomplete-search notice and
     # honest degraded metadata, returned before any further provider call.

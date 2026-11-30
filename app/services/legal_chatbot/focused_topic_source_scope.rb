@@ -51,6 +51,11 @@ module LegalChatbot
       .*\z
     /imxu
 
+    # A quarter or custom work alone also matches tax, employment and training legislation.
+    FLEXI_QUARTER = /\A(?=.*\bflexi[-\s]?job\p{L}*)(?=.*(?:\b(?:kwartaal|trimestre|quarter|Quartal)\s+["“«']?T\b|\bT\s*[-−]\s*3\b))/imu
+    CUSTOM_GOODS = /\b(?:maatwerk|op\s+maat|gepersonaliseer\p{L}*|sur\s+mesure|personnalis[ée]\p{L}*|custom[-\s]made|made[-\s]to[-\s]order|personalized|personalised|Ma[ßs]anfertigung\p{L}*)\b/iu
+    DISTANCE_SALE = /\b(?:webshop\p{L}*|webwinkel\p{L}*|online\s+(?:aankoop|aankopen|gekocht|bestel\p{L}*|purchase\p{L}*|shop\p{L}*)|(?:koop|aankoop|overeenkomst)\s+op\s+afstand|afstandsovereenkomst\p{L}*|(?:vente|achat|contrat)\s+(?:[àa]\s+distance|en\s+ligne)|distance\s+(?:sale|contract)\p{L}*|Fernabsatz\p{L}*)/iu
+
     CAMERA_PATTERN = /\b(?:camera\p{L}*|cam[ée]ra\p{L}*|kamera\p{L}*|videobewaking|vid[ée]osurveillance|Video[üu]berwachung\p{L}*)/iu
     WORKPLACE_PATTERN = /\b(?:werkgever\p{L}*|werknemer\p{L}*|werkplek\p{L}*|werkvloer|arbeidsplaats\p{L}*|op\s+(?:het|mijn|zijn|haar)\s+werk|personeel\p{L}*|employeur\p{L}*|travailleur\p{L}*|lieu\s+de\s+travail|au\s+travail|employer\p{L}*|employee\p{L}*|workplace|at\s+work|Arbeitgeber\p{L}*|Arbeitnehmer\p{L}*|Arbeitsplatz\p{L}*|Mitarbeiter\p{L}*)/iu
     CAMERA_FAMILY_PATTERN = /\b(?:camerabewaking|bewakingscamera\p{L}*|videobewaking|cam[ée]ras?\s+de\s+surveillance|surveillance\s+par\s+cam[ée]ras?|vid[ée]osurveillance|Video[üu]berwachung\p{L}*|[ÜU]berwachungskamera\p{L}*|persoonlijke\s+levenssfeer|vie\s+priv[ée]e|Privatsph[äa]re)/iu
@@ -253,6 +258,8 @@ module LegalChatbot
       found << :internet_image if text.match?(IMAGE_PATTERN) && text.match?(ONLINE_ORIGIN_PATTERN)
       found << :portrait_use if text.match?(PORTRAIT_USE_PATTERN)
       found << :guaranteed_pay if text.match?(GUARANTEED_PAY_PATTERN)
+      found << :flexi_quarter if text.match?(FLEXI_QUARTER)
+      found << :distance_withdrawal if text.match?(LegislationSearch::DISTANCE_WITHDRAWAL_PATTERN)
       if text.match?(LegislationSearch::SOCIAL_CONTRIBUTION_RATE_PATTERN)
         found << (text.match?(WORKER_ONLY_PATTERN) ? :worker_contribution_rate : :social_contribution_rate)
       end
@@ -280,6 +287,11 @@ module LegalChatbot
         next false if topic == :workplace_camera && title.match?(CAMERA_SPECIALIST_TITLE_PATTERN)
         next false if topic == :road_speed && title.match?(SHIPPING_TITLE_PATTERN)
         next privacy_notice_source?(title, question) if topic == :privacy_notice
+        next source.match?(FLEXI_QUARTER) if topic == :flexi_quarter
+        if topic == :distance_withdrawal
+          next source.match?(WITHDRAWAL_FAMILY_PATTERN) ||
+            (source.match?(DISTANCE_SALE) && source.match?(/\b(?:consument\p{L}*|consommateur\p{L}*|consumer\p{L}*|Verbraucher\p{L}*)\b/iu))
+        end
         next off_premises_withdrawal_source?(article, title, source) if topic == :off_premises_withdrawal
         next title.match?(TITLE_TOPICS.fetch(topic)) if TITLE_TOPICS.key?(topic)
 

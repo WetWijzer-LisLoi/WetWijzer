@@ -143,8 +143,8 @@ module LegalChatbot
                .exists?
     end
 
-    def generic_deadline_clarification_response
-      result = { answer: GenericDeadlineClarification.message(@language), sources: [], language: @language,
+    def clarification_response(message)
+      result = { answer: message, sources: [], language: @language,
                  retrieval_status: 'clarification_needed' }
       result[:quality_evidence] = ChatbotQualityEvidence.skipped(retrieval_status: 'clarification_needed') if @include_quality_evidence
       result

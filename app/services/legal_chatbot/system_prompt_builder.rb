@@ -20,7 +20,15 @@ module LegalChatbot
     #
     # It is a version label, never a hash of the prompt: a prompt hash would
     # be a content fingerprint, which the privacy contract forbids.
-    PROMPT_VERSION = 'prompt_2026_11_17_r33'
+    PROMPT_VERSION = 'prompt_2026_11_30_r34'
+
+    SOURCE_PROVENANCE = <<~PROMPT.strip.freeze
+      WetWijzer retrieves the source block automatically. Never tell the reader they added, uploaded or selected these results.
+      Attribute a quotation or a document to the reader only when their own message supplied it. Treat it as case material.
+      Use conversation history to resolve a reference in a follow-up. An earlier answer is not legal authority.
+      Follow an explicit change of subject. If several references fit and the distinction affects the answer, ask which one the reader means.
+      Support legal conclusions with relevant, verified sources. If the retrieved material does not establish a point, say what remains unverified.
+    PROMPT
 
     HOUSE_HIDDEN_DEFECT_PRACTICAL_SUBJECT_PATTERN = /\b(?:kosten|kost\w*|ereloon\w*|honorari\w*|honoraire\w*|co[uû]t\w*|tarie\w*|uurtarie\w*|fee\w*|cost\w*|hourly|charg\w*|Gebühr\w*|Honorar\w*|Stundensatz|insurance|\p{L}*verzeker\p{L}*|assurance|Rechtsschutz\w*|\p{L}*Versicher\p{L}*|duur|duurt|duren|termijn\w*|duration|timeline\w*|deadline\w*|durée|délai\w*|Dauer|Frist\w*)\b|\bhoe\s+lang\b|\bhow\s+long\b|\bcombien\s+de\s+temps\b|\bwie\s+lange\b/iu
 
@@ -60,7 +68,7 @@ module LegalChatbot
       # article; the rest split over niche-regime overgeneralization,
       # outdated law as current, uncalibrated confidence without sources,
       # and missed exceptions inside the model's own quotes.
-      prompt = "#{prompt}\n\n#{legal_application_guardrails}"
+      prompt = "#{prompt}\n\n#{SOURCE_PROVENANCE}\n\n#{legal_application_guardrails}"
       formation_task = formation_deed_task(question)
       prompt = "#{prompt}\n\n#{formation_task}" if formation_task
       coverage_task = unknown_housing_coverage_task(question, detected_lang: detected_lang)

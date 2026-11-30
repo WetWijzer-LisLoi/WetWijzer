@@ -59,12 +59,11 @@ class LegalChatbotService
     @domain = domain # Exact configured product host, never a browser locale.
     @language_id = %w[fr de].include?(language) ? 2 : 1 # Search is bilingual; this only affects context enrichment
     @conversation = conversation
-    @context_numacs = conversation&.context_numacs_array || []
-    # Merge in the law NUMAC from the page the user is viewing (chatbot widget on law pages)
-    @context_numacs = (@context_numacs + [law_numac]).compact.uniq if law_numac.present?
-    # That page is also an explicit selection, unlike conversation context:
-    # topic groups such as GeneralNoiseScope leave a selected law's path alone.
+    # Only the law page the user is viewing may bypass the ordinary topic gates.
+    # Saved conversations also remember automatically retrieved NUMACs.
     @selected_law_numac = law_numac.to_s.strip.presence
+    @context_numacs = Array(@selected_law_numac)
+    @history_numacs = Array(conversation&.context_numacs_array)
     # The law reader's article-history context (local pilot; LegalChatbot::DatedArticleAnswer).
     @law_context = law_context.to_h
     @model_override = model # Allow testing different models
@@ -158,22 +157,16 @@ class LegalChatbotService
     )
   end
 
-  def expand_formation_deed_followup(question)
+  def expand_formation_deed_followup(question, history = nil)
     original = question.to_s
     reply = original.strip
     return question unless reply.match?(FORMATION_DEED_FORM_FOLLOWUP_REPLY)
 
-    history = begin
-      conversation_messages
-    rescue StandardError
-      []
-    end
-    previous = Array(history).rfind do |message|
-      message.is_a?(Hash) && message[:role].to_s == 'user'
-    end
-    return question unless previous && previous[:content].is_a?(String)
+    history ||= followup_history(question)
+    previous = history.rfind { |message| message[:role].to_s == 'user' }
+    return question unless previous
 
-    previous_question = previous && previous[:content].strip
+    previous_question = previous[:content].to_s.strip
     return question if previous_question.blank? || previous_question.length > MAX_QUESTION_LENGTH
 
     intent = previous_question.gsub(/[[:space:]]+/, ' ')
@@ -196,6 +189,8 @@ class LegalChatbotService
   # question translation applies), a stored conversation keeps it in the
   # message. Any other turn is replayed as typed.
   def history_message(message)
+    return { role: nil, content: nil } unless message.is_a?(Hash)
+
     role = message['role'] || message[:role]
     content = message['content'] || message[:content]
     key = LegalChatbot::GermanAnswerTranslation::CONTEXT_KEY
@@ -322,14 +317,15 @@ class LegalChatbotService
     nil
   end
 
-  # Localized timeout message (previously NL/FR only - DE/EN users got Dutch)
+  TIMEOUT_ANSWERS = {
+    'nl' => 'De verwerking duurde te lang. Probeer opnieuw.',
+    'fr' => 'Le traitement a pris trop de temps. Veuillez réessayer.',
+    'de' => 'Die Verarbeitung hat zu lange gedauert. Bitte versuchen Sie es erneut.',
+    'en' => 'The processing took too long. Please try again.'
+  }.freeze
+
   def timeout_answer
-    case @language
-    when 'fr' then "Le traitement a pris trop de temps. Veuillez réessayer."
-    when 'de' then 'Die Verarbeitung hat zu lange gedauert. Bitte versuchen Sie es erneut.'
-    when 'en' then 'The processing took too long. Please try again.'
-    else 'De verwerking duurde te lang. Probeer opnieuw.'
-    end
+    TIMEOUT_ANSWERS.fetch(@language, TIMEOUT_ANSWERS['nl'])
   end
 
   def remaining_request_seconds(fallback)
@@ -1870,13 +1866,6 @@ class LegalChatbotService
               Vervroegd pensioen, SWT en pensioenbonus zijn verschillende regelingen. Fiscale aftrek, belastingvermindering en belastingkrediet hebben verschillende gevolgen.
               Civiel erfrecht bepaalt wie erft; regionale erfbelasting bepaalt hoeveel belasting verschuldigd is. Pas nooit Vlaamse fiscale regels toe op Brussel of Wallonië.
               Als de bronnen het onderscheid niet onderbouwen, leg dat uit in plaats van regels van het andere begrip toe te passen.
-
-            FOLLOW-UP CONTEXT RULE:
-            - When the user asks a short follow-up question (e.g. "Welke KBs?", "En de termijn?", "Hoeveel?"),
-              ALWAYS interpret it in the context of the PREVIOUS question and answer in the conversation.
-            - Do NOT reinterpret a follow-up as a new standalone question about a different topic.
-            - Example: if previous answer discussed "inwerkingtreding" and user asks "Welke KBs?",
-              they mean "Which KBs determined the entry into force?" – NOT a general question about KBs.
 
             For specific amounts, rates, and day counts: use the REFERENTIEBLAD provided in the context.
             If a topic is covered in both the referentieblad AND sources, prefer the referentieblad data.

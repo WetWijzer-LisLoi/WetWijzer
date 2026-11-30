@@ -64,7 +64,7 @@ module LegalChatbot
     # must not match the English rental keyword. Keep the established topic
     # lists; rent supplies their existing EN/DE equivalent when needed.
     def self.follow_up_suggestion_topic(question, suggestions_map, language: nil)
-      text = question.to_s.downcase.gsub(/\s+/, ' ')
+      text = detection_prose(question).downcase.squish
       rental_topic = FOLLOW_UP_RENTAL_PATTERNS.find { |keyword, pattern| suggestions_map.key?(keyword) && text.match?(pattern) }&.first
       if rental_topic
         return 'rent' if language && !suggestions_map.fetch(rental_topic).key?(language) && suggestions_map['rent']&.key?(language)
@@ -76,6 +76,10 @@ module LegalChatbot
         next if keyword == '_default'
 
         matched = case keyword
+                  when 'flexi-job'
+                    text.match?(/\bflexi[- ]?jobs?\b/)
+                  when 'distance_sale'
+                    text.match?(LegislationSearch::DISTANCE_WITHDRAWAL_PATTERN)
                   when 'contract'
                     text.match?(FOLLOW_UP_EMPLOYMENT_CONTEXT) && text.match?(FOLLOW_UP_EMPLOYMENT_CONTRACT)
                   when 'rent', 'huur', 'locataire', 'bail'
@@ -184,68 +188,139 @@ module LegalChatbot
       LanguageDetection.detection_prose(question)
     end
 
-    # Detect if question is a vague follow-up that needs context
-    def is_followup_question?(question)
-      q = question.downcase.strip
+    # A short question can introduce a completely different subject. Only reuse a user turn
+    # when the new wording refers back, or asks about a term present in that exchange.
+    FOLLOWUP_RESET = /\A(?:(?:een\s+)?(?:nieuw(?:e)?\s+(?:vraag|onderwerp)|andere\s+vraag)|autre\s+(?:question|sujet)|nouvelle\s+question|
+                         (?:(?:a\s+)?(?:new|different|unrelated)|another)\s+(?:question|topic)|(?:andere|neue)\s+frage|neues\s+thema)\b/ix
+    FOLLOWUP_REFERENCE = /\b(?:(?:bedoel\p{L}*|valt|hoort|wordt|zit|geldt|staat)\s+(?:daar(?:voor|over|op|bij|van|mee|onder)|hier(?:voor|over|op|bij|van|mee|onder)|ervan|ermee)|
+                         (?:geldt|werkt|kan|mag|moet|betekent|kost|duurt|staat|doet)\s+(?:dat|dit)\b|
+                         (?:dat|dit)\s+(?:ook|dan|precies|betekent)|(?:bedoelt|bedoel)\s+(?:u|je)\s+(?:daar|hier)mee|
+                         (?:die|deze|dit)\s+(?:termijn|regel|voorwaarde|uitzondering|artikel|begrip|bedrag|beslissing)|
+                         cela|ça|là-dessus|dans\s+ce\s+cas|cet(?:te)?\s+(?:décision|règle|article)|ce\s+délai|
+                         (?:does|would|did|can|could)\s+(?:it|this|that)\s+(?:apply|mean|include|change)|
+                         (?:this|that)\s+(?:rule|decision|period|exception|amount|term)|
+                         dafür|dabei|darüber|damit|diese(?:n|r)?\s+(?:entscheidung|frist|regel)|(?:gilt|bedeutet|dauert)\s+das)\b/ix
+    FOLLOWUP_ELLIPSIS = /\A(?:
+      (?:en\s+(?:voor|bij|(?:wat\s+)?als)|et\s+(?:pour|si|qu[’']en\s+est-il\s+pour)|and\s+(?:for|if)|und\s+(?:für|wenn))\s+.+|
+      (?:what|how)\s+about\s+(?:the\s+)?(?:pensioners?|retirees?|(?:retired|part-time|full-time)\s+workers?|employees?|self-employed(?:\s+workers?)?|students?|minors?|tenants?|consumers?|employers?|landlords?)[?.!\s]*|
+      wie\s+sieht\s+es\s+bei\s+(?:den\s+)?(?:rentner\p{L}*|pensioniert\p{L}*|arbeitnehmer\p{L}*|selbstst[äa]ndig\p{L}*|student\p{L}*|mieter\p{L}*|verbraucher\p{L}*)\s+aus[?! .]*|
+      (?:en|et|and|und)\s+(?:in|en|im\s+jahr)\s+[12]\d{3}|
+      (?:en\s+|et\s+|and\s+|und\s+)?(?:waarom|hoezo|(?:vanaf\s+)?wanneer|hoeveel|hoe\s+lang|welk\s+(?:artikel|bedrag)|
+        welke\s+(?:termijn|voorwaarden|bronnen)|een\s+voorbeeld|kunt\s+u\s+(?:dit\s+)?toelichten|
+        pourquoi|combien|quel\s+(?:article|délai)|un\s+exemple|why|how\s+(?:long|much)|which\s+article|
+        an\s+example|warum|wie\s+(?:lange|viel)|welcher\s+artikel|ein\s+beispiel)
+      )[?!.\s]*\z/ix
+    FOLLOWUP_DEFINITION = /\A(?:wat\s+(?:is|zijn|betekent)|wat\s+bedoelt\s+u\s+met|
+      que\s+(?:signifie|veut\s+dire)|qu['’]est-ce\s+que|
+      what\s+(?:is|are)|what\s+do\s+you\s+mean\s+by|was\s+(?:ist|bedeutet))\s+
+      (?:(?:de|het|een|la|le|les|un|une|the|a|an|der|die|das)\s+)?(.+)/ix
 
-      # Short questions are likely follow-ups
-      return true if q.split.length <= 5
+    # A deictic somewhere in a self-contained question (e.g. "de uitvoering ervan"
+    # in the formal title of an act) does not by itself warrant asking for the topic.
+    FOLLOWUP_DIRECT_REFERENCE = /\A(?:geldt|werkt|kan|mag|moet|betekent|kost|duurt|staat|doet|hoeveel\s+dagen\s+heb\s+ik|
+      (?:wat|hoe|waar|wie|wanneer)\s+(?:is|kan|mag|moet|geldt|werkt|duurt|bedoelt)|
+      (?:est-ce\s+que|cela|ça)|(?:does|would|did|can|could)\s+(?:this|it|that)|
+      (?:gilt|wie|was|ist|kann|darf))\b/ix
 
-      # Dutch follow-up patterns
-      nl_patterns = [
-        /^(wat|welke|hoe|wanneer|waar|wie|waarom)\s+(zijn|is|moet|kan|mag)\s+(die|dat|deze|dit|ze|het)/i,
-        /^(en|maar|of|dus)\s/i,
-        /^(meer|verder|specifiek|detail)/i,
-        /\b(die|dat|deze|dit|ervan|erbij|erover|hierover|daarover)\b/i,
-        /^(leg uit|vertel meer|geef meer|kun je|kunt u)/i,
-        /^(wat bedoel|wat betekent|wat houdt)/i,
-        /\b(de regels|de wet|de voorwaarden|de procedure)\b/i
-      ]
+    FOLLOWUP_CLARIFICATION = {
+      'nl' => 'Over welk onderwerp gaat uw vraag? Noem de regel of situatie waarnaar u verwijst, dan zoek ik de toepasselijke bronnen.',
+      'fr' => 'Sur quel sujet porte votre question ? Précisez la règle ou la situation à laquelle vous faites référence pour que je puisse chercher les sources applicables.',
+      'en' => 'Which topic is your question about? Please name the rule or situation you mean so I can look up the relevant sources.',
+      'de' => 'Auf welches Thema bezieht sich Ihre Frage? Nennen Sie bitte die Regel oder Situation, damit ich die passenden Quellen suchen kann.'
+    }.freeze
 
-      # French follow-up patterns
-      fr_patterns = [
-        /^(qu'est-ce|quelles?|comment|quand|où|qui|pourquoi)\s+(sont|est|dois|peut|faut)\s+(ces?|cette?|cela|ça)/i,
-        /^(et|mais|ou|donc)\s/i,
-        /^(plus|encore|spécifiquement|en détail)/i,
-        /\b(ces?|cette?|cela|ça|en|y|là-dessus)\b/i,
-        /^(expliquez|dites-moi|donnez-moi|pouvez-vous)/i,
-        /^(que signifie|qu'entendez|que veut dire)/i,
-        /\b(les règles|la loi|les conditions|la procédure)\b/i
-      ]
+    # A failed or unanswered turn and an explicit subject change both break the chain.
+    # All consumers, including the EU unit and company-form resolvers, see the same boundary.
+    def followup_history(question)
+      return [] if question.to_s.strip.match?(FOLLOWUP_RESET)
 
-      (nl_patterns + fr_patterns).any? { |p| q.match?(p) }
+      history = []
+      conversation_messages.slice_before { |turn| turn[:role].to_s == 'user' }.each do |exchange|
+        user, *replies = exchange
+        if user[:role].to_s != 'user' || user[:content].blank? || replies.empty? ||
+           replies.any? { |turn| turn[:role].to_s != 'assistant' || turn[:content].blank? || self.class::TIMEOUT_ANSWERS.value?(turn[:content].to_s.strip) }
+          history.clear
+          next
+        end
+
+        history.clear if user[:content].to_s.strip.match?(FOLLOWUP_RESET)
+        history.concat(exchange)
+      end
+      history
     end
 
-    # Expand vague follow-up questions with context from conversation
-    def expand_followup_question(question)
-      return question unless @conversation && is_followup_question?(question)
+    def expand_followup_question(question, history)
+      # Walk back only through adjacent, related exchanges. Assistant prose may identify
+      # the term being discussed; only the preceding user's own words enter a new query.
+      search_parts = [question]
+      turns = history.slice_before { |message| message[:role].to_s == 'user' }.to_a
+      turns.reverse_each do |exchange|
+        user_text = exchange.first[:content].to_s.strip
+        break if user_text.empty? || user_text.size > self.class::MAX_QUESTION_LENGTH
+        break unless followup_refers_to_exchange?(search_parts.last, exchange)
 
-      # Get the topic from last question
-      last_q = @conversation.last_question
-      return question unless last_q.present?
+        # A pasted document or long narrative is not a suitable search topic.
+        topic = LanguageDetection.detection_prose(user_text).lines.first.to_s.squish
+        break if topic.empty? || topic.length > 300 || search_parts.include?(topic)
 
-      # Extract key topic words from last question
-      topic_words = last_q.downcase.split(/\s+/).select { |w| w.length > 4 }
-      return question if topic_words.empty?
+        search_parts << topic
+      end
+      return question if dependent_followup?(search_parts.last)
 
-      # Combine current question with topic context
-      "#{question} (context: #{topic_words.first(5).join(' ')})"
+      search_parts.join("\n")
+    end
+
+    def followup_refers_to_exchange?(question, exchange)
+      text = question.to_s.strip
+      return false if text.empty? || text.size > 240 || text.match?(FOLLOWUP_RESET) || text.match?(%r{https?://|\n})
+      return true if dependent_followup?(text)
+
+      term = text[FOLLOWUP_DEFINITION, 1] || text[/\Awhat\s+does\s+(.+?)\s+mean[?! .]*\z/i, 1]
+      return false unless term
+
+      # Match whole words and preserve short legal identifiers, including “kwartaal T”.
+      words = term.downcase.scan(/[[:alnum:]]+/)
+      return false unless words.size.between?(1, 8)
+
+      phrase = " #{words.join(' ')} "
+      exchange.any? do |message|
+        content = message[:content].to_s[0, 8000].downcase.scan(/[[:alnum:]]+/).join(' ')
+        " #{content} ".include?(phrase)
+      end
+    end
+
+    def unresolved_followup?(question)
+      text = question.to_s.strip
+      dependent_followup?(text) && (text.match?(FOLLOWUP_ELLIPSIS) || text.match?(FOLLOWUP_DIRECT_REFERENCE))
+    end
+
+    def dependent_followup?(text)
+      text = text.to_s.strip
+      text.length <= 240 && !text.match?(FOLLOWUP_RESET) && !text.match?(%r{https?://|\n}) &&
+        (text.match?(FOLLOWUP_REFERENCE) || text.match?(FOLLOWUP_ELLIPSIS))
     end
 
     # Generate follow-up suggestions based on detected keywords in question
     def generate_follow_up_suggestions(question)
       question_lower = question.downcase
 
-      # Detect question language for suggestions
+      # The German site can run retrieval and generation in French. Select
+      # its suggestions here while the resolved conversation topic is available.
       lang_key = @resolved_answer_language&.to_sym || detect_question_language(question_lower)
+      german_translation = @german_lane && [nil, 'de'].include?(@resolved_language_override) &&
+                           (GermanAnswerTranslation.enabled? || GermanQuestionTranslation.enabled?)
+      lang_key = :de if german_translation
 
       # FOLLOW_UP_SUGGESTIONS is defined in CoreLawMappings (peer module)
       suggestions_map = self.class::FOLLOW_UP_SUGGESTIONS
 
       topic = LanguageDetection.follow_up_suggestion_topic(question_lower, suggestions_map, language: lang_key)
-      suggestions = suggestions_map.fetch(topic)
-      asked = question_lower.squish.delete_suffix('?').rstrip
-      (suggestions[lang_key] || suggestions[:nl]).reject { |suggestion| suggestion.downcase.squish.delete_suffix('?').rstrip == asked }
+      return [] if topic == '_default' && @contextual_followup
+
+      asked = question_lower.lines.map { |line| line.squish.delete_suffix('?').rstrip }
+      localized = suggestions_map.fetch(topic)[lang_key]
+      localized ||= suggestions_map.fetch('_default')[:de] if german_translation && !@contextual_followup
+      Array(localized).reject { |suggestion| asked.include?(suggestion.downcase.squish.delete_suffix('?').rstrip) }
     end
   end
 end
