@@ -33,6 +33,27 @@ module LegalChatbot
     EURLEX_OPERATIVE_CLAIM_PATTERN = /\b(?:verplicht|vereist|moet(?:en)?|mag|mogen|verbiedt|verboden|bepaalt|waarborgt|geeft|kent|must|shall|requires?|obliges?|prohibits?|forbids?|permits?|grants?|entitles?|impose|exige|oblige|doit|doivent|interdit|autorise|gew[aä]hrt|verpflichtet|verlangt|fordert|muss|m[üu]ssen|darf|d[üu]rfen|verbietet|bestimmt)\b/i
     EURLEX_REFERENCE_QUALIFIER_PATTERN = /\A[\s,]*(?:(?<paragraph_prefix>lid|leden|paragraphs?|paragraphes?|Absatz|Abs[aä]tze|Abs\.)\s*\(?(?<paragraph>\d+)\)?|(?<point_prefix>onder|under|points?|punt(?:en)?|Buchstabe(?:n)?)\s*\(?(?<point>[a-z]|\d+)\)?|\((?<parenthesized>\d+|[a-z])\)|(?<bare_point>[a-z])\))/i
 
+    # The label the model input gives its sources (LlmClient#query). Sol 2026-11-30 15:41:26Z, replay turn 6 on Luna
+    # (1.1.129): the answer ended its paragraph with it, "consumentenovereenkomsten.### Sources retrieved by
+    # WetWijzer:", shown as text because the reader's Markdown makes a heading only at the start of a line. No step
+    # after the model removes a line break, so the model wrote it so. The label goes when it stands as a heading or with
+    # its colon, at the start of a line or right after a sentence, together with the sources echoed under it, also after
+    # a blank line; the cards already show the sources. Sol 18:24:37Z: a bullet with a sentence of its own stays, and so
+    # does the phrase in ordinary prose. Text after the label on the same line starts a new paragraph.
+    #
+    # One echoed source: a bullet or number with only a reference on its line, an article number with at most two code
+    # words, bare or as the label of a link, as "- [Art. VI.47](/laws/2013A11134#art-VI.47)" or "- Art. VI.47 WER".
+    # Sol 18:35:34Z: a link whose label is a sentence, as "- [Voor maatwerk geldt een uitzondering ...](/laws/...)", is
+    # the answer's own advice and stays.
+    SOURCE_REFERENCE = %r{(?:Art(?:ikel|icle)?\.?|§)[ \t]*[\w./-]{1,24}(?:,[ \t]*\d{1,3}°)?(?:[ \t]+[[:upper:]][\w.]{0,15}){0,2}}
+    ECHOED_SOURCE_LINE = /[ \t]*(?:[-•*]|\d{1,2}[.)])[ \t]+
+                          (?:\[#{SOURCE_REFERENCE}\]\([^)\s]{1,300}\)(?:[ \t]+[[:upper:]][\w.]{0,15}){0,2}|#{SOURCE_REFERENCE})
+                          [ \t]*[.;,]?[ \t]*(?=\n|\z)/x
+    INTERNAL_SOURCE_LABEL = /(?<![^\n.!?;:)\]*])[ \t]*
+                             (?:\#{1,6}[ \t]*\*{0,2}[ \t]*Sources[ \t]+retrieved[ \t]+by[ \t]+WetWijzer[ \t]*:?[ \t]*\*{0,2}[ \t]*:?
+                               |\*{0,2}[ \t]*Sources[ \t]+retrieved[ \t]+by[ \t]+WetWijzer[ \t]*(?::[ \t]*\*{0,2}|\*{0,2}[ \t]*:))
+                             [ \t]*(?:\n(?:[ \t]*\n)*#{ECHOED_SOURCE_LINE})*/ix
+
     # SECURITY: Strip any leaked internal markers from LLM output.
     # Catches cases where the LLM echoes XML tags, delimiter labels, or
     # system prompt fragments that should never reach the user.
@@ -40,6 +61,7 @@ module LegalChatbot
       return text if text.blank?
 
       text
+        .gsub(/\r\n?/, "\n") # Line breaks as LF first (Sol 18:35:34Z: a CRLF list stayed after its label went)
         .gsub(%r{</?verified_legal_data>}i, '') # XML-style tags (current)
         .gsub(/===\s*(?:END\s+)?CRITICAL CORRECTIONS\s*===/i, '') # Legacy delimiters
         .gsub(%r{</?referentieblad>}i, '')                # Referentieblad tags
@@ -50,6 +72,7 @@ module LegalChatbot
         .gsub(/INTERNAL DATA RULE.*?$/im, '')             # System prompt fragment
         .gsub(%r{\(LINK:\s*(/[^)]+)\)}, '(\1)')            # Strip "LINK: " prefix from URLs the LLM copied literally
         .gsub(%r{\(VALEUR_LINK:\s*(/[^)]+)\)}, '(\1)')     # Strip FR variant "VALEUR_LINK: " prefix
+        .gsub(INTERNAL_SOURCE_LABEL) { Regexp.last_match.post_match.match?(/\A[^\n]/) ? "\n\n" : '' } # The model input's own source label
         .gsub(/\n+(?:#+\s*)?\*{0,2}(?:(?:RELEVANTE\s+)?BRONNEN|BASE JURIDIQUE|SOURCES PERTINENTES|LEGAL BASIS|RELEVANT SOURCES|RECHTSGRUNDLAGE|RELEVANTE QUELLEN|QUELLEN|SOURCES):?\*{0,2}\s*\n(?:(?:[-•*]|\d+[.)])\s*.*\n?)*/i, "\n") # Strip trailing source sections; UI source cards already render them
         .gsub(/\n{3,}/, "\n\n") # Collapse excessive newlines
         .strip

@@ -53,7 +53,7 @@ module LegalChatbot
     # sources only when their subject is asked, noise counts as a regional
     # subject, and the stale general row of the 1973 Act Art. 10 is never
     # current law for a present-day question.
-    RETRIEVAL_VERSION = 'retrieval_2026_11_30_r49'
+    RETRIEVAL_VERSION = 'retrieval_2026_11_30_r50'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.

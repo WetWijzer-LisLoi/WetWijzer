@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.131] - 2026-11-30
+
+### Fixed
+
+- An answer no longer shows the heading under which the assistant receives its sources ("Sources retrieved by WetWijzer:"). The model could write it glued to the end of a sentence, where it showed as plain text.
+- A question about a document of the reader's own purchase continues a conversation about that purchase, for example "In mijn bestelbevestiging staat: «…» Is die zin op zichzelf een wetsartikel?". The search and the suggested questions keep the purchase as their subject. After an unrelated subject, or with no conversation, such a question starts its own topic.
+- Questions on the flexi-job reference quarter no longer show articles of the law of 18 July 2018 on economic recovery and the strengthening of social cohesion, whose official title notes its annulment by the Constitutional Court (judgment 53/2020). A flexi-job question about pensioners also shows Article 3 of the law of 16 November 2015, which defines the pensioner that Article 4 § 3 exempts.
+- Questions on withdrawing from an online purchase no longer show the withdrawal from a credit agreement (Art. VII.83 of the Code of Economic Law) or from a distance contract for a financial service (Art. VI.58), unless the question raises credit or a financial service.
+- A bookmark button no longer falls back to an earlier state when an older check of the saved bookmarks answers after a newer one, or after a save or removal. A save or removal the server refuses now says so: an expired session is asked to log in again, and any other refusal shows that the change was not saved.
+
 ## [1.1.130] - 2026-11-30
 
 ### Fixed

@@ -1026,6 +1026,7 @@ public/vite/assets/application-DZVf9TOW.css
 public/vite/assets/application-DZwDCCOo.js
 public/vite/assets/application-Dc1GM41R.js
 public/vite/assets/application-DdQwCuwY.js
+public/vite/assets/application-Df-DyHdL.js
 public/vite/assets/application-DgBGIIBh.css
 public/vite/assets/application-DgsDupa0.js
 public/vite/assets/application-DjXJUpuh.css

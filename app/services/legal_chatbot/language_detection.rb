@@ -229,6 +229,36 @@ module LegalChatbot
       'de' => 'Auf welches Thema bezieht sich Ihre Frage? Nennen Sie bitte die Regel oder Situation, damit ich die passenden Quellen suchen kann.'
     }.freeze
 
+    # Sol 2026-11-30 15:41:26Z and 15:42:38Z (replay turn 6 on Luna): "In mijn bestelbevestiging staat: «Dit hemd is
+    # volgens uw eigen maten gemaakt.» Is die zin op zichzelf een wetsartikel?" names the reader's own order, so it
+    # belongs to the purchase the conversation is about; searched alone, the quotation found measures of capacity,
+    # prison staff clothing and a Civil Protection uniform, and the suggestions fell back to the general ones. A
+    # question that names a document of the reader's own purchase continues the latest topic when that topic is about
+    # buying. Sol 18:24:37Z: after an ordinary change of subject without "Een andere vraag" (vacation days, a
+    # flexi-job), such a question took the other subject along, because any earlier purchase counted and "staat dat"
+    # reads as a reference back; after a latest topic that names no document of the same kind, it starts its own. Sol
+    # 18:49:52Z: when the latest topic names that kind of document, as "Geldt dat ook voor mijn factuur?" after a
+    # question on a btw-factuur, the ordinary follow-up rules decide, as before.
+    OWN_PURCHASE_DOCUMENT = /\b(?:mijn|onze|ma|mon|mes|notre|nos|meine[mnrs]?|unsere[mnrs]?|my|our)\s+
+                             (?:bestelbevestiging\p{L}*|orderbevestiging\p{L}*|bevestigingsmail\p{L}*|bestelling\p{L}*|factuur|
+                                facturen|kassaticket\p{L}*|kasticket\p{L}*|aankoopbewijs\p{L}*|pakje|pakket|levering|
+                                confirmation\s+de\s+commande|commande|facture|ticket\s+de\s+caisse|bon\s+de\s+commande|colis|
+                                livraison|bestellbest[äa]tigung\p{L}*|auftragsbest[äa]tigung\p{L}*|bestellung|rechnung|kassenbon|
+                                kassenzettel|lieferung|paket|order\s+confirmation|confirmation\s+e-?mail|order|invoice|receipt|
+                                delivery|parcel|package)\b/ixu
+    PURCHASE_DOCUMENT_KINDS = [
+      /bestelbevestiging|orderbevestiging|bevestigingsmail|confirmation\s+de\s+commande|bestellbest[äa]tigung|
+       auftragsbest[äa]tigung|order\s+confirmation|confirmation\s+e-?mail/ix,
+      /bestelling|commande|bestellung|\border\b/i,
+      /factu(?:ur|ren)|facture|rechnung|invoice/i,
+      /kassaticket|kasticket|aankoopbewijs|ticket\s+de\s+caisse|kassenbon|kassenzettel|receipt/i,
+      /pakje|pakket|levering|colis|livraison|lieferung|paket|delivery|parcel|package/i
+    ].freeze
+    PURCHASE_TOPIC = /\b(?:aankoop\p{L}*|aankopen|gekocht|kopen|koop|bestel\p{L}*|webshop\p{L}*|webwinkel\p{L}*|maatwerk|
+                        levering\p{L}*|achat\p{L}*|achet\p{L}*|command\p{L}*|livraison\p{L}*|sur\s+mesure|vente\s+[àa]\s+distance|
+                        kauf\p{L}*|gekauft|bestell\p{L}*|lieferung\p{L}*|fernabsatz\p{L}*|ma[ßs]anfertigung\p{L}*|purchas\p{L}*|
+                        bought|buy\p{L}*|order\p{L}*|deliver\p{L}*|custom[-\s]made)\b/ixu
+
     # A failed or unanswered turn and an explicit subject change both break the chain.
     # All consumers, including the EU unit and company-form resolvers, see the same boundary.
     def followup_history(question)
@@ -253,11 +283,14 @@ module LegalChatbot
       # Walk back only through adjacent, related exchanges. Assistant prose may identify
       # the term being discussed; only the preceding user's own words enter a new query.
       search_parts = [question]
+      own_purchase = own_purchase_followup?(question, history)
+      return question if !own_purchase && other_subject_than_own_document?(question, history)
+
       turns = history.slice_before { |message| message[:role].to_s == 'user' }.to_a
       turns.reverse_each do |exchange|
         user_text = exchange.first[:content].to_s.strip
         break if user_text.empty? || user_text.size > self.class::MAX_QUESTION_LENGTH
-        break unless followup_refers_to_exchange?(search_parts.last, exchange)
+        break unless (own_purchase && search_parts.one?) || followup_refers_to_exchange?(search_parts.last, exchange)
 
         # A pasted document or long narrative is not a suitable search topic.
         topic = LanguageDetection.detection_prose(user_text).lines.first.to_s.squish
@@ -268,6 +301,38 @@ module LegalChatbot
       return question if dependent_followup?(search_parts.last)
 
       search_parts.join("\n")
+    end
+
+    def own_purchase_document?(question)
+      text = question.to_s.strip
+      return false if text.empty? || text.size > 240 || text.match?(FOLLOWUP_RESET) || text.match?(%r{https?://|\n})
+
+      text.match?(OWN_PURCHASE_DOCUMENT)
+    end
+
+    # A question that names a document of the reader's own purchase, after a latest topic that names no document of the
+    # same kind.
+    def other_subject_than_own_document?(question, history)
+      return false unless own_purchase_document?(question)
+
+      latest = latest_topic_questions(history)
+      PURCHASE_DOCUMENT_KINDS.none? { |kind| question.to_s.match?(kind) && latest.any? { |text| text.match?(kind) } }
+    end
+
+    def own_purchase_followup?(question, history)
+      own_purchase_document?(question) && latest_topic_questions(history).any? { |text| text.match?(PURCHASE_TOPIC) }
+    end
+
+    # The user's own words of the latest topic, newest first: the latest exchange, and each earlier one that the next
+    # refers to, as the walk of expand_followup_question follows them.
+    def latest_topic_questions(history)
+      questions = []
+      history.slice_before { |message| message[:role].to_s == 'user' }.reverse_each do |exchange|
+        break unless questions.empty? || followup_refers_to_exchange?(questions.last, exchange)
+
+        questions << exchange.first[:content].to_s.strip
+      end
+      questions
     end
 
     def followup_refers_to_exchange?(question, exchange)

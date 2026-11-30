@@ -53,6 +53,11 @@ module LegalChatbot
 
     # A quarter or custom work alone also matches tax, employment and training legislation.
     FLEXI_QUARTER = /\A(?=.*\bflexi[-\s]?job\p{L}*)(?=.*(?:\b(?:kwartaal|trimestre|quarter|Quartal)\s+["“«']?T\b|\bT\s*[-−]\s*3\b))/imu
+    # Sol 2026-11-30 15:41:26Z (replay turn 3, "En als ik gepensioneerd ben?"): Art. 4 § 3 of the flexi-job law exempts
+    # a pensioner "als bedoeld in artikel 3, 7°", and the answer said it lacked that definition (Art. 3, 7°: a person
+    # drawing a pension, the transition benefit excluded). A flexi-job question that names a pensioner gets Art. 3 too.
+    FLEXI_PENSIONER = /\A(?=.*\bflexi[-\s]?job\p{L}*)(?=.*(?:\bgepensioneerd\p{L}*|\bpensioen\p{L}*|\bpensionn[ée]\p{L}*|
+                       \bretrait[ée]\p{L}*|\bRentner\p{L}*|\bRuhestand|\bpensioner\p{L}*|\bretire[ds]?\b|\bretirees?\b))/imxu
     CUSTOM_GOODS = /\b(?:maatwerk|op\s+maat|gepersonaliseer\p{L}*|sur\s+mesure|personnalis[ée]\p{L}*|custom[-\s]made|made[-\s]to[-\s]order|personalized|personalised|Ma[ßs]anfertigung\p{L}*)\b/iu
     DISTANCE_SALE = /\b(?:webshop\p{L}*|webwinkel\p{L}*|online\s+(?:aankoop|aankopen|gekocht|bestel\p{L}*|purchase\p{L}*|shop\p{L}*)|(?:koop|aankoop|overeenkomst)\s+op\s+afstand|afstandsovereenkomst\p{L}*|(?:vente|achat|contrat)\s+(?:[àa]\s+distance|en\s+ligne)|distance\s+(?:sale|contract)\p{L}*|Fernabsatz\p{L}*)/iu
 
@@ -222,6 +227,18 @@ module LegalChatbot
                                  consommat\p{L}*[^.;]{0,120}?r[ée]tract\p{L}*|verbraucher\p{L}*[^.;]{0,120}?widerruf\p{L}*|
                                  consumer\p{L}*[^.;]{0,120}?withdraw\p{L}*)/iux
 
+    # Sol 2026-11-30 15:41:26Z (replay turns 4 and 5): a question on withdrawing from an online purchase showed Art.
+    # VII.83 (withdrawing from a credit agreement) and Art. VI.58 (from a distance contract for a financial service) of
+    # the Code of Economic Law. That withdrawal is another contract's; such a source stays only when the question
+    # raises credit or a financial service.
+    CREDIT_OR_FINANCIAL_SERVICE = /(?<![[:alnum:]])(?:kredietovereenkomst\p{L}*|financi[ëe]le\s+dienst\p{L}*|contrats?\s+de\s+cr[ée]dit|
+                                   services?\s+financiers?|kreditvertr[äa]g\p{L}*|finanzdienstleistung\p{L}*|
+                                   credit\s+agreements?|financial\s+services?)(?![[:alnum:]])/ixu
+    CREDIT_OR_FINANCE_QUESTION = /(?<![[:alnum:]])(?:krediet\p{L}*|lening\p{L}*|financi[ëe]le\s+dienst\p{L}*|verzekering\p{L}*|
+                                  cr[ée]dit\p{L}*|prêts?|services?\s+financiers?|assurances?|kredit\p{L}*|darlehen\p{L}*|
+                                  finanzdienstleistung\p{L}*|versicherung\p{L}*|credit|loans?|financial\s+services?|
+                                  insurance)(?![[:alnum:]])/ixu
+
     TOPICS = {
       gas_fine_challenge: GAS_FAMILY_PATTERN,
       internet_image: COPYRIGHT_FAMILY_PATTERN,
@@ -233,6 +250,37 @@ module LegalChatbot
       # the old Civil Code and the co-maternity act, which contest paternity. The fine's own articles are pinned.
       traffic_fine_challenge: ROAD_TRAFFIC_FAMILY_PATTERN
     }.freeze
+
+    # Sol 2026-11-30 15:42:38Z: on all three flexi-job turns the cards held Art. 4 (association work) and Art. 21
+    # (occasional services between citizens) of the law of 18 July 2018 on economic recovery and the strengthening of
+    # social cohesion (2018040291). Both state the T-3 condition and name the flexi-job, but only as work their own
+    # regimes leave out, and the act's Justel title says "(NOTA : vernietigd door het arrest nr. 53/2020 van het
+    # Grondwettelijk Hof ...)".
+    # A flexi-job question is about the law in force, so the articles of an act whose title says it was annulled as a
+    # whole leave its cards. The note must open with the annulment itself and limit nothing: "artikelen 153 tot 170
+    # vernietigd", "in zoverre", "en ce qui concerne" or "en tant seulement qu'il" make it partial. The full titles of
+    # the act's own rows decide: the search shows a Dutch short title, which lacks the note.
+    ANNULMENT_NOTE_OPENING = /(?:\(|<|&lt;)\s*(?:nota|note)?\s*:?\s*
+                              (?:vernietigd\s+(?:door|bij)\s+(?:het\s+)?arrest|annul[ée]e?s?\s+par\s+l\s*['’]\s*arr[êe]t)/ixu
+    ANNULMENT_LIMITS = /gedeeltelijk|in\s*zoverre|in\s+de\s+mate|voor\s+zover|behalve|met\s+uitzondering|wat\s+betreft|
+                        en\s+ce\s+qu|en\s+tant\s+(?:seulement\s+)?qu|dans\s+la\s+mesure|partiel|\bsauf\b|
+                        [àa]\s+l['’]\s*exception|pour\s+autant/ixu
+    NEXT_TITLE_NOTE = /\((?:nota|note)\b|<|&lt;/iu
+
+    def self.annulled_title?(title)
+      title = title.to_s
+      title.to_enum(:scan, ANNULMENT_NOTE_OPENING).any? do
+        rest = title[Regexp.last_match.end(0), 320].to_s
+        note = rest[0, rest.index(NEXT_TITLE_NOTE) || rest.length]
+        !note.match?(ANNULMENT_LIMITS)
+      end
+    end
+
+    def self.annulled_act?(numac)
+      return false if numac.blank?
+
+      ::Legislation.where(numac: numac).pluck(:title).any? { |title| annulled_title?(title) }
+    end
 
     def self.road_speed_question?(question)
       text = question.to_s
@@ -287,8 +335,11 @@ module LegalChatbot
         next false if topic == :workplace_camera && title.match?(CAMERA_SPECIALIST_TITLE_PATTERN)
         next false if topic == :road_speed && title.match?(SHIPPING_TITLE_PATTERN)
         next privacy_notice_source?(title, question) if topic == :privacy_notice
-        next source.match?(FLEXI_QUARTER) if topic == :flexi_quarter
+        next source.match?(FLEXI_QUARTER) && !annulled_act?(field(article, :numac, :content_numac)) if topic == :flexi_quarter
+
         if topic == :distance_withdrawal
+          next false if source.match?(CREDIT_OR_FINANCIAL_SERVICE) && !question.to_s.match?(CREDIT_OR_FINANCE_QUESTION)
+
           next source.match?(WITHDRAWAL_FAMILY_PATTERN) ||
             (source.match?(DISTANCE_SALE) && source.match?(/\b(?:consument\p{L}*|consommateur\p{L}*|consumer\p{L}*|Verbraucher\p{L}*)\b/iu))
         end

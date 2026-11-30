@@ -42,7 +42,11 @@ export default class extends Controller {
     // Load bookmark state from server for this numac
     this._bookmarked = false
     this._bookmarksCache = null
-    
+    // The read numbers keep counting for the lifetime of the controller instance. Sol 2026-11-30 18:26:18Z: connect()
+    // restarted them, so after a disconnect and a reconnect of the same element a read begun before them took the
+    // number of the new read, and its older answer flipped the button back.
+    this._stateReads ??= 0
+
     if (prefs.isLoggedIn()) {
       this.checkBookmarkState()
     }
@@ -85,7 +89,10 @@ export default class extends Controller {
         })
         if (response.ok) {
           this._bookmarked = false
+          this.outdateStateReads()
           showToast(uiText('bookmarkRemoved'))
+        } else {
+          this.reportRejectedWrite(response)
         }
       } else {
         // Add bookmark via API
@@ -105,7 +112,10 @@ export default class extends Controller {
         })
         if (response.ok) {
           this._bookmarked = true
+          this.outdateStateReads()
           showToast(uiText('bookmarkAdded'))
+        } else {
+          this.reportRejectedWrite(response)
         }
       }
     } catch (e) {
@@ -118,14 +128,30 @@ export default class extends Controller {
   }
 
   // Every button of the page is asked about in one request (utils/bookmark_state_batch.js); a check that could not
-  // be read leaves the button as it is.
+  // be read leaves the button as it is. Only the latest read counts (Sol 2026-11-30 16:01:54Z): an older answer that
+  // arrived later, or a read begun before a successful save or removal, flipped the button back, and the next press
+  // then sent the wrong request.
   async checkBookmarkState() {
     if (!this.numacValue) return
 
+    const read = this.outdateStateReads()
     const saved = await bookmarkedState(this.numacValue)
-    if (saved === null) return
+    if (saved === null || read !== this._stateReads) return
     this._bookmarked = saved
     this.updateUI()
+  }
+
+  // Every read begun before this call is outdated; returns the number of the next read.
+  outdateStateReads() {
+    this._stateReads = (this._stateReads || 0) + 1
+    return this._stateReads
+  }
+
+  // A save or removal the server refused keeps the button as it was. An expired session (401) is asked to log in
+  // again; any other refusal gets the message the bookmarks page shows for a write it could not make (Sol 16:01:54Z:
+  // a refused write gave no feedback).
+  reportRejectedWrite(response) {
+    showToast(uiText(response?.status === 401 ? 'bookmarkLogin' : 'bookmarkWriteFailed'))
   }
 
   // Private methods

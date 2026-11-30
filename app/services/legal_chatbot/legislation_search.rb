@@ -3052,6 +3052,7 @@ module LegalChatbot
       [/(?=.*\b(?:kbo|kruispuntbank\s+van\s+ondernemingen|bce|banque-carrefour\s+des\s+entreprises)\b)(?=.*\b(?:inschrij|registr|nummer|identifier|immatricul)\w*\b)/i, '2013A11134', 'III.15'],
       [ONLINE_CONSUMER_RIGHTS_PATTERN, '2013A11134', 'VI.47'],
       [FocusedTopicSourceScope::FLEXI_QUARTER, '2015205102', '4'],
+      [FocusedTopicSourceScope::FLEXI_PENSIONER, '2015205102', '3'],
       [DISTANCE_WITHDRAWAL_PATTERN, '2013A11134', 'VI.47'],
       [CUSTOM_GOODS_WITHDRAWAL_PATTERN, '2013A11134', 'VI.53'],
       # How the consumer tells the trader of the withdrawal (Sol 2026-11-16 16:49:59Z: the follow-up "Welk artikel
