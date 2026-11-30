@@ -8,6 +8,22 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.128] - 2026-11-30
+
+### Added
+
+- The Chamber's proposals to amend its Rules are a document type of their own, "Voorstel tot wijziging van het Kamerreglement" and "Proposition de modification du Règlement de la Chambre", which both search filters offer. The documents whose Chamber record gives them that type read it, in every language: on 30 November 2026 that was 18 catalogue records of 9 documents. Each of these records shows the title the Chamber's record gives it, in its own language: in the dedicated list, on its page, in the /laws rows, in its bookmark and in a law's panel of preparatory works. Of their 18 catalogue titles, 14 had been taken from the explanatory text, began with a damaged date or had lost words. No type name stands before a title that opens as the proposal itself.
+
+### Fixed
+
+- A resolution is named "Résolution" on LisLoi, and "Resolution" on the German and English sites, where it read "Resolutie": on its page and in its dossier's timeline, in the result lists, in a law's panel of preparatory works and in its bookmark, also one saved before this release.
+- Chamber documents 001 that still read as resolutions read the type the Chamber's own record of their dossier gives them, in each language and in their bookmarks. On 30 November 2026 that was 25 catalogue records of 23 documents: 6 bill proposals, 10 reports, 1 proposal for a declaration of revision of the Constitution, 3 proposals for a resolution and 3 proposals to amend the Rules. With their other language records and the records of the six other proposals to amend the Rules, 45 catalogue records read another type, and no Chamber document 001 reads as a resolution any more.
+- When WetWijzer cannot extract a usable title from a parliamentary document with a placeholder title, the dedicated list shows its own reference, followed by the known type when available. On 30 November 2026 that gave 814 of the 821 catalogue records with a placeholder title a new heading. Before, 499 of them shared their heading with another catalogue record of their dossier in the same language; now none does. A row without a document number keeps its heading, as does the document's own page.
+
+### Security
+
+- websocket-driver 0.9.1 (from 0.8.2), with websocket-extensions 0.3.0 (from 0.1.5), for GHSA-pf93-24xc-xgxc: a client that opened a WebSocket connection in the old draft75 or draft76 protocol could, with a few bytes, corrupt or duplicate messages or crash the server. Version 0.9.0 fixed the parser and turned those protocols off by default. WetWijzer does not load Action Cable and has no WebSocket endpoint, so the flaw was not reachable on production; the gem comes with Rails's Action Cable and with Ferrum, which drives Chrome in the system tests.
+
 ## [1.1.127] - 2026-11-30
 
 ### Added

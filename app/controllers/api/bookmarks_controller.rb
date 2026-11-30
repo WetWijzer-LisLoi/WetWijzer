@@ -286,12 +286,17 @@ module Api
       former = document[:title].presence || document[:document_number].presence || document[:dossier_number].to_s
       return true if saved == former.truncate(200)
 
-      # The label 1.1.125 and 1.1.126 generated before the own-heading rule and the corrections of 1.1.127 named the type
-      # the document reads as: the same label with the stored type (Sol 2026-11-29 21:37:49Z). A custom title is never
-      # that label.
-      stored = document[:document_type].to_s
-      return true if stored != helpers.parliamentary_document_type(document) &&
-                     saved == helpers.parliamentary_bookmark_title(document, type_key: stored)
+      # The labels generated before a rule or a name changed (a custom title is never one of them): before 1.1.127 a
+      # document the own-heading rule or a correction by number has retyped since was named by its stored type (Sol
+      # 2026-11-29 21:37:49Z), and until 1.1.128 a type without names of its own was named as stored, a "resolutie" as
+      # "Resolutie" also on the French site, while a proposal to amend the Rules had no type (Sol 2026-11-30
+      # 02:23:54Z: the French record of 55K2145001 read "DOC 55 2145/001 · PROPOSITION modifiant le Règlement ...").
+      # Each with the stored title too where the document's own is shown since 1.1.128 (Sol 2026-11-30 03:08:31Z).
+      types = [document[:document_type].to_s, helpers.parliamentary_document_type(document)].uniq
+      former_labels = types.product([false, true]).map do |type, stored_title|
+        helpers.parliamentary_bookmark_title(document, type_key: type, former_label: true, stored_title: stored_title)
+      end
+      return true if former_labels.include?(saved)
 
       # A later catalogue repair may complete a word cut in the original import.
       # Recognize this only on the saved document's own link and at the known cutoff.

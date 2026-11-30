@@ -51,7 +51,8 @@
               <% reference = summary ? doc[:dossier_number] : [[doc[:legislature], doc[:dossier_number].to_s.rjust(4, '0')].compact_blank.join('-'), doc[:document_number]].compact_blank.join('/') %>
               <% body = capture do %>
                 <div class="text-sm text-gray-900 dark:text-white">
-                  <%= ParliamentaryHelper.repair_windows1252_controls(doc[:title].presence)&.truncate(80) || reference %>
+                  <%# The document's own title where the stored one is not (ParliamentaryHelper::DOCUMENT_TITLE_CORRECTIONS). %>
+                  <%= ParliamentaryHelper.repair_windows1252_controls(ParliamentaryHelper.document_title(doc).presence)&.truncate(80) || reference %>
                 </div>
                 <div class="text-xs text-gray-500 dark:text-gray-400">
                   <%# The type the document reads as on its own page (parliamentary_document_type); a dossier summary keeps its own. %>

@@ -1,4 +1,5 @@
-<% cleaned_title = clean_parliamentary_title_display(@document[:title], @document[:dossier_number]) %>
+<%# The document's own title where the stored one is not (ParliamentaryHelper::DOCUMENT_TITLE_CORRECTIONS). %>
+<% cleaned_title = clean_parliamentary_title_display(ParliamentaryHelper.document_title(@document), @document[:dossier_number]) %>
 <% parl_label = t("public_navigation.parliaments.#{@document[:parliament]}", default: @document[:parliament]&.capitalize) %>
 <%# The type the document reads as: document 001's own title corrects a stored default (parliamentary_document_type). %>
 <% display_type = parliamentary_document_type(@document).presence %>

@@ -398,6 +398,8 @@ module ParliamentaryHelper
   # @param doc [Hash, nil] Full document hash for extracting title from content
   # @return [String] Cleaned title
   def clean_parliamentary_title_display(title, dossier = nil, doc: nil)
+    # With the document, its own title where the stored one is not (DOCUMENT_TITLE_CORRECTIONS).
+    title = ParliamentaryHelper.document_title(doc) if doc
     s = ParliamentaryHelper.repair_windows1252_controls(title.to_s).strip
 
     # Detect generic placeholder titles
@@ -408,13 +410,18 @@ module ParliamentaryHelper
       extracted = extract_title_from_content(doc) if doc
       return extracted if extracted.present?
 
-      # Fall back to the type the document reads as, and the dossier: parliamentary_document_type cleans the title
-      # without the document, so it does not come back here.
-      effective_type = parliamentary_document_type(doc).presence if doc && dossier.present?
-      if effective_type
+      # Fall back to the document's own reference, as the /laws rows and the bookmarks name it, and the type it reads
+      # as: two documents of a dossier no longer share one heading (Sol 2026-11-29 22:16:48Z: 50K1499/002 and /004 both
+      # read "Dossier 1499"). parliamentary_document_type cleans the title without the document, so it does not come
+      # back here. Without a document number the dossier is all there is.
+      if doc && dossier.present?
+        reference = parliamentary_reference(doc)
+        reference = nil if reference == dossier.to_s.strip
+        effective_type = parliamentary_document_type(doc).presence
         # A title, so in the language the list shows (ParliamentaryRelations.document_language).
-        type_label = parliamentary_type_label(effective_type, ParliamentaryRelations.document_language)
-        return "#{type_label} #{dossier}"
+        type_label = parliamentary_type_label(effective_type, ParliamentaryRelations.document_language) if effective_type
+        return [reference, type_label].compact.join(' · ') if reference
+        return "#{type_label} #{dossier}" if type_label
       end
 
       return "Dossier #{dossier}" if dossier.present?
@@ -1222,6 +1229,11 @@ module ParliamentaryHelper
                               en: 'Supplementary report' },
     'informatieverslag' => { nl: 'Informatieverslag', fr: "Rapport d'information", de: 'Informationsbericht', en: 'Information report' },
     'bijlage' => { nl: 'Bijlage', fr: 'Annexe', de: 'Anlage', en: 'Annex' },
+    # The Chamber heads an adopted resolution "TEKST AANGENOMEN IN PLENAIRE VERGADERING RESOLUTIE ..." and "TEXTE ADOPTÉ
+    # EN SÉANCE PLÉNIÈRE RÉSOLUTION ..." (DOC 52 1246/006 and 52 1477/010 in both languages, read on production on
+    # 2026-11-30); until then the French, German and English sites named it with the stored Dutch "Resolutie". The
+    # German and English names are the search filter's, which had them already.
+    'resolutie' => { nl: 'Resolutie', fr: 'Résolution', de: 'Resolution', en: 'Resolution' },
     'voorstel van resolutie' => { nl: 'Voorstel van resolutie', fr: 'Proposition de résolution', de: 'Entschließungsvorschlag',
                                   en: 'Motion for a resolution' },
     'voorstel van verklaring' => { nl: 'Voorstel van verklaring', fr: 'Proposition de déclaration', de: 'Erklärungsvorschlag',
@@ -1240,7 +1252,12 @@ module ParliamentaryHelper
     'schriftelijke vraag' => { nl: 'Schriftelijke vraag', fr: 'Question écrite', de: 'Schriftliche Frage', en: 'Written question' },
     # The Chamber's document type 50, "TABELLEN OF LIJSTEN" / "TABLEAUX OU LISTES" (its fiche of dossier 56K0019 in
     # both languages, read 2026-11-13); 439 stored rows that day, shown in Dutch on every site until then.
-    'tabellen of lijsten' => { nl: 'Tabellen of lijsten', fr: 'Tableaux ou listes', de: 'Tabellen oder Listen', en: 'Tables or lists' }
+    'tabellen of lijsten' => { nl: 'Tabellen of lijsten', fr: 'Tableaux ou listes', de: 'Tabellen oder Listen', en: 'Tables or lists' },
+    # The Chamber's document type 21, "VOORSTEL REGLEMENT", a proposal to amend the Rules of the Chamber (the fiches of
+    # 52K1865, 54K2806, 55K1100, 55K2145 and 55K2353, read 2026-11-30). The Dutch and French names are the ones Sol
+    # proposed (2026-11-30 02:23:40Z); the German and English ones are descriptive.
+    'voorstel reglement' => { nl: 'Voorstel tot wijziging van het Kamerreglement', fr: 'Proposition de modification du Règlement de la Chambre',
+                              de: 'Vorschlag zur Änderung der Geschäftsordnung der Kammer', en: 'Proposal to amend the Rules of the Chamber' }
   }.freeze
 
   # Every stored form of a type: its key, its Dutch and French names, and the stored variant "voorstel_bijzondere_wet".
@@ -1256,8 +1273,9 @@ module ParliamentaryHelper
     'wetsvoorstel' => { nl: 'Wetsvoorstel', fr: 'Proposition de loi', de: 'Gesetzesvorschlag', en: 'Legislative proposal' },
     'amendement' => { nl: 'Amendement', fr: 'Amendement', de: 'Änderungsantrag', en: 'Amendment' },
     'verslag' => { nl: 'Verslag', fr: 'Rapport', de: 'Bericht', en: 'Report' },
-    'resolutie' => { nl: 'Resolutie', fr: 'Résolution', de: 'Resolution', en: 'Resolution' },
+    'resolutie' => nil,
     'voorstel van resolutie' => nil,
+    'voorstel reglement' => nil,
     'motie' => { nl: 'Motie', fr: 'Motion', de: 'Antrag', en: 'Motion' },
     'advies' => { nl: 'Advies', fr: 'Avis', de: 'Gutachten', en: 'Advisory' },
     'bijlage' => { nl: 'Bijlage', fr: 'Annexe', de: 'Anhang', en: 'Annex' }
@@ -1269,23 +1287,31 @@ module ParliamentaryHelper
     parliamentary_path(id, same_language: 1)
   end
 
-  # A saved row must still identify the individual document outside its search results. type_key names another type
-  # than the one the document reads as: the bookmarks recognise a label generated before a rule changed that type.
-  def parliamentary_bookmark_title(doc, type_key: nil)
-    override = type_key
+  # A document's own reference, as the Chamber writes it ("DOC 50 1499/002"), or its number with its dossier's.
+  def parliamentary_reference(doc)
     dossier = doc[:dossier_number].to_s.strip
     number = doc[:document_number].to_s.strip
     legislature = doc[:legislature].to_s
-    reference = if doc[:parliament] == 'chamber' && legislature.match?(/\A\d{2}\z/) &&
-                   dossier.match?(/\A\d{1,4}\z/) && number.match?(/\A\d{1,3}\z/)
-                  "DOC #{legislature} #{dossier.rjust(4, '0')}/#{number.rjust(3, '0')}"
-                elsif number == dossier || number.include?('/')
-                  number
-                else
-                  [dossier, number].compact_blank.join('/')
-                end
+    if doc[:parliament] == 'chamber' && legislature.match?(/\A\d{2}\z/) && dossier.match?(/\A\d{1,4}\z/) && number.match?(/\A\d{1,3}\z/)
+      "DOC #{legislature} #{dossier.rjust(4, '0')}/#{number.rjust(3, '0')}"
+    elsif number == dossier || number.include?('/')
+      number
+    else
+      [dossier, number].compact_blank.join('/')
+    end
+  end
 
-    raw = doc[:title].to_s
+  # A saved row must still identify the individual document outside its search results. type_key names another type
+  # than the one the document reads as, former_label names the type as before 1.1.128, and stored_title takes the
+  # stored title where DOCUMENT_TITLE_CORRECTIONS gives the document's own: the bookmarks recognise a label generated
+  # before a rule changed that type, a type was given its names (NAMED_SINCE_1_1_128) or a title was corrected.
+  def parliamentary_bookmark_title(doc, type_key: nil, former_label: false, stored_title: false)
+    override = type_key
+    dossier = doc[:dossier_number].to_s.strip
+    number = doc[:document_number].to_s.strip
+    reference = parliamentary_reference(doc)
+
+    raw = (stored_title ? doc[:title] : ParliamentaryHelper.document_title(doc)).to_s
     subject = clean_parliamentary_title_display(raw).squish unless [dossier, number].include?(raw.strip)
     type_key = override || parliamentary_document_type(doc)
     if subject.present? && ParliamentaryHelper.legacy_cut_title?(raw)
@@ -1299,7 +1325,8 @@ module ParliamentaryHelper
         subject += '…' if subject.present?
       end
     end
-    type = parliamentary_type_label(type_key, doc[:language].presence || ParliamentaryRelations.document_language)
+    language = doc[:language].presence || ParliamentaryRelations.document_language
+    type = former_label ? former_parliamentary_type_label(type_key, language) : parliamentary_type_label(type_key, language)
     title = parliamentary_title_names_type?(subject, type) ? subject : [type, subject].compact_blank.join(' ')
     label = [reference, title].compact_blank.join(' · ').presence || "Document #{doc[:id]}"
     label.truncate(500, separator: /\s/, omission: '…')
@@ -1362,6 +1389,21 @@ module ParliamentaryHelper
     labels ? labels.fetch(locale.to_s.to_sym, labels[:nl]) : shown.upcase_first
   end
 
+  # The types PARLIAMENTARY_TYPE_LABELS lists since 1.1.128, and how a label generated before then named them: a
+  # "resolutie" as stored, in every language; a proposal to amend the Rules not at all, its documents having no type
+  # (Sol 2026-11-30 02:23:54Z: the French record of 55K2145001).
+  NAMED_SINCE_1_1_128 = { 'resolutie' => :as_stored, 'voorstel reglement' => :typeless }.freeze
+
+  # A type's name as a label generated before 1.1.128 gave it, so that label is still recognised.
+  def former_parliamentary_type_label(type, locale = I18n.locale)
+    shown = type.to_s.tr('_', ' ').squish
+    case NAMED_SINCE_1_1_128[PARLIAMENTARY_TYPE_KEYS[shown.downcase]]
+    when :as_stored then shown.upcase_first
+    when :typeless then nil
+    else parliamentary_type_label(type, locale)
+    end
+  end
+
   # Whether a title already opens with its type's name, so the page's heading puts no label before it: as the label
   # reads, or with the name's first word one letter off, as the Chamber's own fiche titles 56K1920001 "Voorsel van
   # resolutie inzake ..." (sic; Sol 2026-11-29 06:45:15Z), so the heading does not read "Voorstel van resolutie Voorsel
@@ -1371,6 +1413,10 @@ module ParliamentaryHelper
     title = title.to_s.downcase
     name = label.to_s.downcase
     return true if name.present? && title.start_with?(name)
+    # A proposal to amend the Rules is titled in its own words ("Voorstel tot wijziging van artikel 75 van het Reglement
+    # ...", "PROPOSITION modifiant le Règlement ..."), never with the type's name: "Voorstel tot wijziging van het
+    # Kamerreglement" before it would name the proposal twice.
+    return true if PARLIAMENTARY_TYPE_KEYS[name] == 'voorstel reglement' && title.match?(TITLE_PROPOSAL)
 
     first, rest = name.split(' ', 2)
     opening, after = title.split(' ', 2)
@@ -1450,8 +1496,8 @@ module ParliamentaryHelper
   # heading in capitals of the opening, in Dutch or French: a predecessor or citation list ("Voir: ... 001: Proposition
   # de résolution de ...") is written in sentence case, and a report or adopted text that cites the proposal opens
   # with its own heading first. Read so, 650 rows read as proposals. Four reports or report contents that cite one,
-  # two proposals whose opening is their summary (55K1954001) and the 19 rows whose opening names none keep
-  # "resolutie".
+  # two proposals whose opening is their summary (55K1954001) and the 19 rows whose opening names none kept
+  # "resolutie"; since 1.1.128 each has its fiche's type by number (DOCUMENT_TYPE_CORRECTIONS).
   OWN_HEADING_WINDOW = 400
   OWN_TYPE_HEADING = /(?<![[:alpha:]])(VOORSTEL\s+VAN\s+RESOLUTIE|PROPOSITION\s+DE\s+R[ÉE]SOLUTION|VOORSTEL\s+VAN\s+VERKLARING|
                       PROPOSITION\s+DE\s+D[ÉE]CLARATION|WETSVOORSTEL|PROPOSITION\s+DE\s+LOI|WETSONTWERP|PROJET\s+DE\s+LOI|
@@ -1500,7 +1546,7 @@ module ParliamentaryHelper
   #   "wetsontwerp": the fiches of dossiers 56K0613 and 56K0614 give each main document "Document type 08 VOORSTEL TOT
   #   HERZIENING" (read 2026-11-13; Sol 2026-11-14 04:47:11Z). Their titles do not name the Constitution, so the title
   #   rule gives them no type; the label "Voorstel tot herziening" does not say whose revision, and is true of them.
-  #   54K2806001 (Chamber type 21, "VOORSTEL REGLEMENT") has no label here and stays without a type.
+  #   54K2806001 is the Chamber's type 21, "VOORSTEL REGLEMENT" (below).
   # - 56K1920001 (document 112812), stored "resolutie": the fiche of dossier 56K1920 titles it "Voorsel van resolutie
   #   inzake de ontwikkeling van een laserstrategie ..." (sic) and gives main document 56K1920001 "Document type 06
   #   VOORSTEL VAN RESOLUTIE" (read 2026-11-29, Sol 06:45:15Z); its own text reads "VOORSTEL VAN RESOLUTIE". The
@@ -1510,9 +1556,50 @@ module ParliamentaryHelper
   #   "PROPOSITON DE DÉCLARATION" (sic), which the title rule cannot read, and a stored "verslag" is not read past.
   # - 55K1322001 (document 41346), stored "motie": the fiche of dossier 55K1322 gives main document 55K1322001
   #   "Document type 05 WETSVOORSTEL" (read 2026-11-29; Sol 11:51:15Z: its own heading is PROPOSITION DE LOI).
+  # - The 25 catalogue records of Chamber documents 001 stored "resolutie" that still read so after 1.1.127 (of 702
+  #   such records on production on 2026-11-30): 19 whose first 400 characters name no proposal for a resolution, 4
+  #   reports that cite one, and 55K1954001 in both languages, which opens with its summary. The fiches of their 23
+  #   dossiers (read 2026-11-30) give each main document's type: "05 WETSVOORSTEL" 52K1929, 52K2059, 54K1269, 54K2533,
+  #   55K0631, 55K1011; "23 VERSLAG" 53K1863 (filed with the Senate's 53S1295001), 54K2096, 55K0395, 55K0801, 55K1767,
+  #   55K2069, 55K2189, 55K2503, 55K2579, 55K2907; "07 VOORSTEL VAN VERKLARING" 55K0932; "06 VOORSTEL VAN RESOLUTIE"
+  #   55K1848, 55K1954, 55K2200; "21 VOORSTEL REGLEMENT" 52K1865, 55K2145, 55K2353.
+  # - The Chamber's type 21, "VOORSTEL REGLEMENT", a type with names of its own since 1.1.128 (Sol 2026-11-30
+  #   02:23:40Z and 03:08:31Z): besides those three, 54K2806001 and 55K1100001, and 54K0889001, 54K1338001, 54K1550001
+  #   and 55K1085001, whose French or Dutch record has no stored type (their fiches read 2026-11-30). Their other
+  #   records were stored "wetsontwerp", "resolutie", "verslag", "motie", "wetsvoorstel" or "amendement". A proposal to
+  #   amend the Rules whose fiche has not been read keeps no type.
   DOCUMENT_TYPE_CORRECTIONS = {
+    ['chamber', 52, 1865, '001'] => 'voorstel reglement',
+    ['chamber', 52, 1929, '001'] => 'wetsvoorstel',
+    ['chamber', 52, 2059, '001'] => 'wetsvoorstel',
+    ['chamber', 53, 1863, '001'] => 'verslag',
+    ['chamber', 54, 889, '001'] => 'voorstel reglement',
+    ['chamber', 54, 1269, '001'] => 'wetsvoorstel',
+    ['chamber', 54, 1338, '001'] => 'voorstel reglement',
+    ['chamber', 54, 1550, '001'] => 'voorstel reglement',
+    ['chamber', 54, 2096, '001'] => 'verslag',
+    ['chamber', 54, 2533, '001'] => 'wetsvoorstel',
     ['chamber', 54, 2745, '001'] => 'voorstel van verklaring',
+    ['chamber', 54, 2806, '001'] => 'voorstel reglement',
+    ['chamber', 55, 395, '001'] => 'verslag',
+    ['chamber', 55, 631, '001'] => 'wetsvoorstel',
+    ['chamber', 55, 801, '001'] => 'verslag',
+    ['chamber', 55, 932, '001'] => 'voorstel van verklaring',
+    ['chamber', 55, 1011, '001'] => 'wetsvoorstel',
+    ['chamber', 55, 1085, '001'] => 'voorstel reglement',
+    ['chamber', 55, 1100, '001'] => 'voorstel reglement',
     ['chamber', 55, 1322, '001'] => 'wetsvoorstel',
+    ['chamber', 55, 1767, '001'] => 'verslag',
+    ['chamber', 55, 1848, '001'] => 'voorstel van resolutie',
+    ['chamber', 55, 1954, '001'] => 'voorstel van resolutie',
+    ['chamber', 55, 2069, '001'] => 'verslag',
+    ['chamber', 55, 2145, '001'] => 'voorstel reglement',
+    ['chamber', 55, 2189, '001'] => 'verslag',
+    ['chamber', 55, 2200, '001'] => 'voorstel van resolutie',
+    ['chamber', 55, 2353, '001'] => 'voorstel reglement',
+    ['chamber', 55, 2503, '001'] => 'verslag',
+    ['chamber', 55, 2579, '001'] => 'verslag',
+    ['chamber', 55, 2907, '001'] => 'verslag',
     ['chamber', 56, 19, '001'] => 'tabellen of lijsten',
     ['chamber', 56, 613, '001'] => 'voorstel tot herziening',
     ['chamber', 56, 614, '001'] => 'voorstel tot herziening',
@@ -1523,6 +1610,42 @@ module ParliamentaryHelper
     key = [document[:parliament].to_s, document[:legislature].to_i, document[:dossier_number].to_s.to_i,
            document[:document_number].to_s]
     DOCUMENT_TYPE_CORRECTIONS[key]
+  end
+
+  # The title of a record whose stored title is not its document's own, from the Chamber's fiche of its dossier in the
+  # record's language (a fiche is titled by its main document, 001): the nine proposals to amend the Rules typed by
+  # number above, whose stored titles were taken from their text ("DAMES EN HEREN, ...", the explanatory text, a damaged
+  # date before "PROPOSITION"; Sol 2026-11-30 03:08:31Z) or lost words in the extraction ("du Règlement de la concerne
+  # ..."). The fiches in Dutch and French were read 2026-11-30. Keyed by parliament, legislature, dossier, document
+  # number and language. The stored title is unchanged: the type rules read it, and a label generated from it is still
+  # recognised (Api::BookmarksController#generated_parliamentary_title?).
+  DOCUMENT_TITLE_CORRECTIONS = {
+    ['chamber', 52, 1865, '001', 'nl'] => 'Voorstel tot wijziging van artikel 75 van het Reglement, van de Kamer van volksvertegenwoordigers, wat betreft het aantal leden die een voorstel mogen ondertekenen.',
+    ['chamber', 52, 1865, '001', 'fr'] => "Proposition de modification de l'article 75 du Règlement de la Chambre des représentants en ce qui concerne le nombre de membres autorisés à signer une proposition.",
+    ['chamber', 54, 889, '001', 'nl'] => 'Voorstel tot wijziging van het Reglement van de Kamer van volksvertegenwoordigers wat betreft de orde in de Kamer en op de tribunes.',
+    ['chamber', 54, 889, '001', 'fr'] => "Proposition de modification du Règlement de la Chambre des représentants en ce qui concerne l'ordre à la Chambre et dans les tribunes.",
+    ['chamber', 54, 1338, '001', 'nl'] => 'Voorstel tot wijziging van het Reglement van de Kamer van volksvertegenwoordigers wat het vergelijkend examen voor de functies bij de diensten betreft.',
+    ['chamber', 54, 1338, '001', 'fr'] => "Proposition de modification du Règlement de la Chambre des représentants en ce qui concerne l'organisation d'un concours pour les fonctions à pourvoir au sein des services.",
+    ['chamber', 54, 1550, '001', 'nl'] => 'Voorstel tot wijziging van het Reglement van de Kamer van volksvertegenwoordigers, teneinde te waarborgen dat een daadwerkelijke controle wordt ingesteld op de wapenverkoop door de politiediensten.',
+    ['chamber', 54, 1550, '001', 'fr'] => "Proposition modifiant le Règlement de la Chambre des représentants visant à garantir le contrôle effectif des ventes d'armements par la police.",
+    ['chamber', 54, 2806, '001', 'nl'] => 'Voorstel tot herziening van het Reglement van de Kamer wat de elektronische stemming betreft.',
+    ['chamber', 54, 2806, '001', 'fr'] => 'Proposition de modification du Règlement de la Chambre en ce qui concerne le vote électronique.',
+    ['chamber', 55, 1085, '001', 'nl'] => 'Voorstel tot wijziging van artikel 40 van het Reglement van de Kamer van volksvertegenwoordigers, met het oog op de beperking van het parlementair zomerreces tot vier weken.',
+    ['chamber', 55, 1085, '001', 'fr'] => "Proposition de modification de l'article 40 du Règlement de la Chambre des représentants en vue de limiter les vacances parlementaires à quatre semaines.",
+    ['chamber', 55, 1100, '001', 'nl'] => 'Voorstel tot wijziging van het Reglement van de Kamer van volksvertegenwoordigers teneinde de wijze waarop de Kamer beraadslaagt en besluit aan te passen ten gevolge van een ernstige en uitzonderlijke toestand die de volksgezondheid bedreigt en die het Kamerleden verhindert om fysiek aanwezig te zijn.',
+    ['chamber', 55, 1100, '001', 'fr'] => "Proposition modifiant le Règlement de la Chambre des représentants en vue d'adapter la manière dont la Chambre délibère à la suite d'une situation grave et exceptionnelle qui menace la santé publique et qui empêche des membres de la Chambre d'être physiquement présents.",
+    ['chamber', 55, 2145, '001', 'nl'] => 'Voorstel tot wijziging van het Reglement van de Kamer van volksvertegenwoordigers, houdende opname in de beleidsnota van de lijst van wetten waarvoor nog niet alle vereiste uitvoeringsmaatregelen zijn genomen en houdende opheffing van de verplichting om die lijst en de wijze waarop gevolg wordt gegeven aan de door de Kamer aangenomen resoluties voor te leggen aan de Conferentie van voorzitters.',
+    ['chamber', 55, 2145, '001', 'fr'] => "Proposition modifiant le Règlement de la Chambre des représentants, en vue de faire figurer dans la note de politique la liste des lois qui n'ont pas encore fait l'objet de toutes les mesures d'exécution requises et de supprimer l'obligation de présenter à la Conférence des présidents cette liste et les mesures prises pour donner suite aux résolutions adoptées par la Chambre.",
+    ['chamber', 55, 2353, '001', 'nl'] => 'Voorstel tot wijziging van het Reglement van de Kamer van volksvertegenwoordigers, wat betreft de spreektijd in de plenaire vergadering voor voorstellen van resolutie en voorstellen tot verwerping van wetsontwerpen en wetsvoorstellen.',
+    ['chamber', 55, 2353, '001', 'fr'] => "Proposition de modification du Règlement de la Chambre des représentants en ce qui concerne le temps de parole imparti en séance plénière à l'examen des propositions de résolution et des propositions de rejet de projets ou de propositions de loi."
+  }.freeze
+
+  # A record's title as it is shown: its fiche's where DOCUMENT_TITLE_CORRECTIONS names the record, else the stored one.
+  # A row that lacks a key (no legislature or language read) is shown with its stored title.
+  def self.document_title(document)
+    key = [document[:parliament].to_s, document[:legislature].to_i, document[:dossier_number].to_s.to_i,
+           document[:document_number].to_s, document[:language].to_s]
+    DOCUMENT_TITLE_CORRECTIONS.fetch(key, document[:title])
   end
 
   def parliamentary_document_type(document)
