@@ -13,15 +13,18 @@
  * <button data-controller="bookmark" 
  *         data-bookmark-numac-value="2024001234"
  *         data-bookmark-title-value="Wet van 15 januari 2024"
- *         data-action="click->bookmark#toggle">
- *   <span data-bookmark-target="icon">☆</span>
+ *         data-bookmark-add-label-value="Bladwijzer toevoegen"
+ *         data-bookmark-remove-label-value="Bladwijzer verwijderen"
+ *         data-action="click->bookmark#toggle"
+ *         aria-label="Bladwijzer" aria-pressed="false" title="Bladwijzer toevoegen">
+ *   <svg data-bookmark-target="icon" aria-hidden="true">…</svg>
  * </button>
  */
 import { Controller } from "@hotwired/stimulus"
-import { showToast } from '../utils/toast'
-import { uiText } from '../utils/ui_translations'
-import { prefs } from '../services/preferences_store'
-import { bookmarkedState } from '../utils/bookmark_state_batch'
+import { showToast } from '../utils/toast.js'
+import { uiText } from '../utils/ui_translations.js'
+import { prefs } from '../services/preferences_store.js'
+import { bookmarkedState } from '../utils/bookmark_state_batch.js'
 
 export default class extends Controller {
   static targets = ["icon", "count", "list", "emptyMessage", "exportBtn", "importInput"]
@@ -29,7 +32,10 @@ export default class extends Controller {
     numac: String,
     title: String,
     // The item's own page (a result row is not on it); the current page when absent.
-    url: String
+    url: String,
+    // The tooltip in each state, which names what a press does (bookmarks.add, bookmarks.remove).
+    addLabel: String,
+    removeLabel: String
   }
 
   connect() {
@@ -128,12 +134,18 @@ export default class extends Controller {
     return this._bookmarked
   }
 
+  // The button is a toggle (WAI-ARIA APG, Button pattern). aria-pressed on the button itself carries the state, the
+  // button keeps one name in both states (aria-label, bookmarks.toggle), and only the tooltip says what a press does.
+  // Sol 2026-11-30 11:56:22Z: a saved result showed the filled icon but still read "Bladwijzer toevoegen", also after
+  // a reload, and the pressed state was set on the icon, which is not the control.
   updateUI() {
+    const isBookmarked = this.isBookmarked()
+    this.element.setAttribute('aria-pressed', isBookmarked.toString())
+    const tooltip = isBookmarked ? this.removeLabelValue : this.addLabelValue
+    if (tooltip) this.element.setAttribute('title', tooltip)
     // Update icon if present
     if (this.hasIconTarget) {
-      const isBookmarked = this.isBookmarked()
       this.iconTarget.classList.toggle('bookmarked', isBookmarked)
-      this.iconTarget.setAttribute('aria-pressed', isBookmarked.toString())
       // Fill the SVG when bookmarked for visual clarity
       this.iconTarget.setAttribute('fill', isBookmarked ? 'currentColor' : 'none')
       // Apply accent color when bookmarked

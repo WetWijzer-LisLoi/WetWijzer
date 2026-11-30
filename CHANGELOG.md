@@ -8,6 +8,13 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.130] - 2026-11-30
+
+### Fixed
+
+- The document type menus on /laws and on the parliamentary search page offer "Voorstel van verklaring" ("Proposition de déclaration", "Erklärungsvorschlag", "Proposal for a declaration") and keep it selected after the search. These documents could already be found through the address, while both menus read "Alle".
+- Every bookmark button (on a law, on a Fisconet text, and on each result of every source) tells assistive technology whether the item is saved. It is a toggle button that is pressed for a saved item, and its name stays "Bladwijzer" ("Signet", "Lesezeichen", "Bookmark") in both states. Its tooltip names what a press does: "Bladwijzer verwijderen" for a saved item, "Bladwijzer toevoegen" otherwise, also after a reload. A saved result used to show its filled icon while its button still read "Bladwijzer toevoegen".
+
 ## [1.1.129] - 2026-11-30
 
 ### Fixed

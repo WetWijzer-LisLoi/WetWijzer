@@ -1026,6 +1026,7 @@ nl:
     title: "Bladwijzers"
     add: "Bladwijzer toevoegen"
     remove: "Bladwijzer verwijderen"
+    toggle: "Bladwijzer"
     added: "Bladwijzer toegevoegd"
     removed: "Bladwijzer verwijderd"
     empty: "Geen bladwijzers. Klik op het bladwijzer-icoon bij een wet om deze toe te voegen."

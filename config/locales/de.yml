@@ -1046,6 +1046,7 @@ de:
     title: "Lesezeichen"
     add: "Lesezeichen hinzufügen"
     remove: "Lesezeichen entfernen"
+    toggle: "Lesezeichen"
     added: "Lesezeichen hinzugefügt"
     removed: "Lesezeichen entfernt"
     empty: "Keine Lesezeichen. Klicken Sie auf das Lesezeichen-Symbol bei einem Gesetz, um es hinzuzufügen."

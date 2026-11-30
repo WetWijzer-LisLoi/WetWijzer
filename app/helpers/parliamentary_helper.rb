@@ -1275,6 +1275,7 @@ module ParliamentaryHelper
     'verslag' => { nl: 'Verslag', fr: 'Rapport', de: 'Bericht', en: 'Report' },
     'resolutie' => nil,
     'voorstel van resolutie' => nil,
+    'voorstel van verklaring' => nil,
     'voorstel reglement' => nil,
     'motie' => { nl: 'Motie', fr: 'Motion', de: 'Antrag', en: 'Motion' },
     'advies' => { nl: 'Advies', fr: 'Avis', de: 'Gutachten', en: 'Advisory' },

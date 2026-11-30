@@ -1012,6 +1012,7 @@ en:
     title: "Bookmarks"
     add: "Add bookmark"
     remove: "Remove bookmark"
+    toggle: "Bookmark"
     added: "Bookmark added"
     removed: "Bookmark removed"
     empty: "No bookmarks. Click the bookmark icon on a law to add it."

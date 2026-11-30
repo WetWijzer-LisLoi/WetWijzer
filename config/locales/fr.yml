@@ -1024,6 +1024,7 @@ fr:
     title: "Signets"
     add: "Ajouter un signet"
     remove: "Supprimer le signet"
+    toggle: "Signet"
     added: "Signet ajouté"
     removed: "Signet supprimé"
     empty: "Aucun signet. Cliquez sur l'icône de signet d'une loi pour l'ajouter."
