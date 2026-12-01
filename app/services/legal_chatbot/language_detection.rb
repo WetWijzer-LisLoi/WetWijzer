@@ -380,7 +380,8 @@ module LegalChatbot
     end
 
     # Generate follow-up suggestions based on detected keywords in question
-    # answer: the turn's visible answer, once known (Orchestrator); what it explains is not suggested again.
+    # answer: the turn's visible answer, once known (Orchestrator); what it explains is not suggested again, nor what an
+    # earlier answer on the same subject explained (subject_answers).
     def generate_follow_up_suggestions(question, answer: nil)
       question_lower = question.downcase
 
@@ -401,7 +402,36 @@ module LegalChatbot
       subjects = self.class::FOLLOW_UP_SUGGESTION_SUBJECTS[topic] if localized
       explained = self.class::FOLLOW_UP_SUGGESTION_EXPLAINED[topic] if localized
       localized ||= suggestions_map.fetch('_default')[:de] if german_translation && !@contextual_followup
-      LanguageDetection.unasked_suggestions(Array(localized), question_lower, subjects: subjects, explained: explained, answer: answer)
+      answers = explained ? [*subject_answers(topic, lang_key), answer].compact_blank.join("\n\n") : answer
+      LanguageDetection.unasked_suggestions(Array(localized), question_lower, subjects: subjects, explained: explained, answer: answers)
+    end
+
+    # The visible answers of the conversation's earlier exchanges on this turn's subject (Sol 2026-12-01 01:57:13Z: at
+    # turns 5 and 6 the suggestions asked again when the period begins and how to notify the seller, both explained at
+    # turn 4). The exchanges are the turn's chain (followup_history, @turn_history: an explicit subject change, a failed
+    # or an unanswered turn breaks it). An exchange's subject is its own question's topic. A question that names none
+    # keeps the subject before it only when it continues that exchange (continues_subject?: "Geldt die termijn ook voor
+    # maatwerk?"); an independently phrased one has no subject (Sol 02:06:23Z: "Wanneer kan ik bezwaar maken tegen een
+    # omgevingsvergunning?" took the purchase's, and its answer on the permit's period hid the purchase's start).
+    def subject_answers(topic, language)
+      return [] if topic == '_default'
+
+      exchanges = Array(@turn_history).slice_before { |turn| turn[:role].to_s == 'user' }.to_a
+      subject = nil
+      exchanges.each_with_index.select do |(user, *), index|
+        text = user[:content].to_s
+        own = LanguageDetection.follow_up_suggestion_topic(text.downcase, self.class::FOLLOW_UP_SUGGESTIONS, language: language)
+        subject = if own != '_default' then own
+                  elsif index.positive? && continues_subject?(text, exchanges.first(index)) then subject
+                  end
+        subject == topic
+      end.flat_map { |(_user, *replies), _index| replies.map { |reply| reply[:content].to_s } }
+    end
+
+    # Whether a question continues the exchange before it, as the follow-up expansion reads it: it refers to that
+    # exchange (followup_refers_to_exchange?) or names a document of the purchase the conversation is about.
+    def continues_subject?(question, earlier)
+      followup_refers_to_exchange?(question, earlier.last) || own_purchase_followup?(question, earlier.flatten)
     end
   end
 end

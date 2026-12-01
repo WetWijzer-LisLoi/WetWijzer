@@ -20,9 +20,13 @@
 <% source_url = OfficialSourceUrl.parliamentary(source_url) %>
 <% pdf_url = OfficialSourceUrl.parliamentary(@document[:pdf_url]) %>
 
-<%# Chatbot context: enables the floating widget to offer document analysis %>
+<%# Chatbot context: enables the floating widget to offer document analysis. The row id of this language version and
+    its language go with a question about this document (page_context, LegalChatbot::ViewedDocument; Sol 2026-11-30
+    04:01:06Z: the dossier number names several documents and languages). %>
 <meta name="chatbot-context"
       data-context-type="parliamentary"
+      data-context-reference="<%= @document[:id] %>"
+      data-context-language="<%= @document[:language] %>"
       data-doc-title="<%= html_to_plain_text(full_title).truncate(200) %>"
       data-doc-parliament="<%= parl_label %>"
       data-doc-type="<%= display_type&.gsub('_', ' ')&.capitalize %>"

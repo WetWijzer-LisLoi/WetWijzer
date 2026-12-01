@@ -70,10 +70,21 @@ module LegalChatbot
     attr_reader :retrieval_degradation
 
     # Find similar parliamentary documents using FAISS vector search
-    def search(question_embedding, limit: 5, question: nil)
+    # viewed: the document the reader asks about from its page (ViewedDocument, read by viewed_document_for). It stands
+    # alone: no semantic neighbour of its dossier, a sibling document or the other language's row, is read as the
+    # document (Sol 2026-11-30 04:01:06Z).
+    def search(question_embedding, limit: 5, question: nil, viewed: nil)
       # Reset first: one service instance can serve more than one ask.
       @retrieval_degradation = nil
+      return [viewed] if viewed && limit.to_i.positive?
+
       search_faiss(question_embedding, limit: limit, question: question)
+    end
+
+    # The parliamentary document of the page the reader asks from, by its row id, as the page reads it (the same
+    # chamber database), or nil when the database does not hold the row.
+    def viewed_document_for(viewed)
+      document_candidate(viewed.reference.to_i, 1.0)&.merge(explicit_reference: true, viewed_document: true)
     end
 
     # Build context from parliamentary documents
@@ -227,24 +238,8 @@ module LegalChatbot
         # Skip low-relevance results (prevents irrelevant French bills from polluting sources)
         next if similarity.to_f < SIMILARITY_THRESHOLD
 
-        row = db.get_first_row(
-          "SELECT parliament, dossier_number, document_number, title, content, url, #{metadata_select(db)} FROM documents WHERE id = ?",
-          [doc_id]
-        )
-        next unless row
-
-        doc = {
-          document_id: doc_id,
-          parliament: row[0],
-          dossier: row[1],
-          document_number: row[2],
-          title: display_title(row[3], row[1], row[2]),
-          content: row[4],
-          url: row[5],
-          similarity: similarity
-        }.merge(METADATA_COLUMNS.zip(row[6, METADATA_COLUMNS.length]).to_h.symbolize_keys)
-        doc.merge!(source_metadata(doc))
-        doc[:url] = source_url(doc)
+        doc = document_candidate(doc_id, similarity, db)
+        next unless doc
         next unless secondary_source_relevant?(doc, question)
 
         docs << doc
@@ -259,6 +254,29 @@ module LegalChatbot
       Rails.logger.warn("[Parliamentary FAISS] Error: #{e.class}")
       @retrieval_degradation = 'semantic_unavailable'
       []
+    end
+
+    # A row of the documents table as the candidate the chatbot works with, or nil when there is no such row.
+    def document_candidate(doc_id, similarity, db = chamber_db)
+      row = db.get_first_row(
+        "SELECT parliament, dossier_number, document_number, title, content, url, #{metadata_select(db)} FROM documents WHERE id = ?",
+        [doc_id]
+      )
+      return nil unless row
+
+      doc = {
+        document_id: doc_id,
+        parliament: row[0],
+        dossier: row[1],
+        document_number: row[2],
+        title: display_title(row[3], row[1], row[2]),
+        content: row[4],
+        url: row[5],
+        similarity: similarity
+      }.merge(METADATA_COLUMNS.zip(row[6, METADATA_COLUMNS.length]).to_h.symbolize_keys)
+      doc.merge!(source_metadata(doc))
+      doc[:url] = source_url(doc)
+      doc
     end
 
     def metadata_select(db)

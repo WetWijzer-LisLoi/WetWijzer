@@ -14,7 +14,7 @@ import { answerMetaOf } from './answer_meta.js'
 // (a plaintext conversation must not send a revision).
 export function buildAskPayload({
   question, language, source, sources, intelligence, reasoningEffort, researchDepth, linkedResearch,
-  modelOverride, profile, lawNumac, lawHistory, conversationId, zkReady, zkKeyGeneration,
+  modelOverride, profile, lawNumac, lawHistory, pageContext, conversationId, zkReady, zkKeyGeneration,
   zkConversation, conversationRevision, contextMessages
 }) {
   return {
@@ -32,6 +32,8 @@ export function buildAskPayload({
     // The article-history pilot's reader context (local only), sent only when the law page shows a date.
     ...(lawHistory?.asOf ? { law_article: lawHistory.article || null, law_as_of: lawHistory.asOf,
                              law_language: lawHistory.language || null } : {}),
+    // The judgment or parliamentary document of the page (chatbot_page_context.js), only when there is one.
+    ...(pageContext ? { page_context: pageContext } : {}),
     conversation_id: conversationId,
     ...(zkReady ? { key_generation: zkKeyGeneration } : {}),
     ...(conversationId && zkConversation ? { conversation_revision: conversationRevision ?? null } : {}),

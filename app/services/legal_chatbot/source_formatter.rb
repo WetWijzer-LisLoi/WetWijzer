@@ -74,7 +74,8 @@ module LegalChatbot
           end
         end
 
-        internal_url = ecli.present? ? "/jurisprudence/#{ecli}" : nil
+        # A version the reader viewed in another language than the stored text opens in that language (ViewedDocument).
+        internal_url = ecli.present? ? JurisprudenceSearch.page_path(ecli, c[:page_language_id]) : nil
 
         {
           type: JurisprudenceSearch.source_metadata(case_number: ecli)[:authority_kind] == 'advisory' ? 'ADVIES' : 'RECHTSPRAAK',

@@ -45,7 +45,7 @@ class LegalChatbotService
   # never writes question text, hashes, or vectors to a shared cache.
   ARTICLE_EMBEDDING_CACHE_TTL = 1.hour
 
-  def initialize(language: 'nl', conversation: nil, model: nil, domain: nil, concise: false, case_context: nil, reasoning_effort: nil, research_depth: nil, profile: 'general', context_messages_override: nil, law_numac: nil, include_quality_evidence: false, mistral_api_key_env: 'MISTRAL_API_KEY', german_lane: false, request_deadline_at: nil, answer_language_override: nil, site_language_policy: true, law_context: nil)
+  def initialize(language: 'nl', conversation: nil, model: nil, domain: nil, concise: false, case_context: nil, reasoning_effort: nil, research_depth: nil, profile: 'general', context_messages_override: nil, law_numac: nil, include_quality_evidence: false, mistral_api_key_env: 'MISTRAL_API_KEY', german_lane: false, request_deadline_at: nil, answer_language_override: nil, site_language_policy: true, law_context: nil, page_context: nil)
     @language = language
     @configured_language = language
     @answer_language_override = answer_language_override.to_s.downcase.presence
@@ -66,6 +66,8 @@ class LegalChatbotService
     @history_numacs = Array(conversation&.context_numacs_array)
     # The law reader's article-history context (local pilot; LegalChatbot::DatedArticleAnswer).
     @law_context = law_context.to_h
+    # The judgment or parliamentary document of the page the reader asks from (LegalChatbot::ViewedDocument), or nil.
+    @viewed_document = page_context
     @model_override = model # Allow testing different models
     @concise = concise # WhatsApp/API: brief strict answers, no hedging
     @case_context = case_context # firm-specific case context injection (no live producer)
@@ -577,7 +579,8 @@ class LegalChatbotService
         metadata = "#{metadata}\nPREPARATORY WORKS REFERENCES, as the decision gives them: #{references.join(' | ')}" if references.any?
       end
       ecli = c[:case_number]
-      link = ecli ? "/jurisprudence/#{ecli}" : nil
+      # A decision viewed in another language than its stored text links to that version (ViewedDocument).
+      link = ecli ? LegalChatbot::JurisprudenceSearch.page_path(ecli, c[:page_language_id]) : nil
       if LegalChatbot::AdvisoryOpinions.advisory?(ecli)
         advisory_label = { 'en' => 'COUNCIL OF STATE LEGISLATIVE OPINION',
                            'de' => 'GUTACHTEN DES STAATSRATS (GESETZGEBUNG)' }[@language] ||

@@ -55,7 +55,9 @@ module LegalChatbot
     # current law for a present-day question.
     # r51 (1.1.132): the flexi-job scope reads LawAnnulment's status; the off-premises chapter of book VI leaves an
     # online purchase; Art. VI.49 joins a distance-withdrawal question.
-    RETRIEVAL_VERSION = 'retrieval_2026_11_30_r51'
+    # r52 (1.1.133): a question about the judgment or parliamentary document of the page it is asked from reads that
+    # document by its reference (ViewedDocument), and a request for its gist reads it alone.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r52'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -309,6 +311,7 @@ module LegalChatbot
     #   { answer:, sources:, suggestions:, language:, response_time: }
     def orchestrated_multi_search(question, sources: [:legislation])
       @turn_history = history = followup_history(question)
+      @viewed_document_candidate = nil
       # Keep the existing legal-form clarification for its specialised guards and fallbacks.
       # General follow-ups add topic context to retrieval only. The model receives the typed
       # question and the conversation as separate messages, including on a corrective retry.
@@ -328,12 +331,28 @@ module LegalChatbot
       # with unrelated links (ExplicitArticleAnswers).
       missing_article = missing_explicit_article_response(question)
       return missing_article if missing_article
+
+      # Sol 2026-11-30 04:01:06Z: the document of the page the reader asks from (ViewedDocument). A question that points
+      # at it gets that document, read by its reference inside its own source, or the reason it cannot be read: no other
+      # source is read in its place, and that answer sends nothing to a provider. A request for its gist is answered
+      # from the document alone.
+      viewed = viewed_document_asked(retrieval_question, typed_question)
+      if viewed
+        reason = viewed.unavailable_reason(sources)
+        row = viewed_document_row(viewed) unless reason
+        reason ||= :missing unless row
+        return viewed_document_response(viewed, reason) if reason
+
+        @viewed_document_candidate = { source: viewed.source, row: row }
+        sources = [viewed.source] if viewed.summary_request?(typed_question)
+      end
       # "Contest a decision, how many days?" naming no decision, authority or field: ask what decides the period
       # (which decision, and when and how it was notified) instead of listing unrelated regimes.
-      if GenericDeadlineClarification.question?(retrieval_question)
+      if !viewed && GenericDeadlineClarification.question?(retrieval_question)
         return clarification_response(GenericDeadlineClarification.message(@language))
       end
-      if !@contextual_followup && @selected_law_numac.blank? && @case_context.blank? && @law_context.blank? && unresolved_followup?(typed_question)
+      if !viewed && !@contextual_followup && @selected_law_numac.blank? && @case_context.blank? && @law_context.blank? &&
+         unresolved_followup?(typed_question)
         return clarification_response(LanguageDetection::FOLLOWUP_CLARIFICATION.fetch(@language, LanguageDetection::FOLLOWUP_CLARIFICATION['nl']))
       end
 
@@ -1124,6 +1143,36 @@ module LegalChatbot
 
     # The room of the decisions a question names when they stand alone (JurisprudenceSearch#named_cases): the case
     # rows they leave unused add theirs. nil when a row is not named or the policy sets no number of case rows.
+    # The page's document (page_context, @viewed_document) when this question points at it or continues a conversation
+    # about it, else nil.
+    def viewed_document_asked(question, typed_question = question)
+      return nil unless @viewed_document
+
+      @viewed_document if @viewed_document.asked_in?(question) || @viewed_document.continued_in?(typed_question, @turn_history)
+    end
+
+    # The viewed document read as its page shows it, or nil when its source does not hold it (or cannot be read).
+    def viewed_document_row(viewed)
+      if viewed.source == :jurisprudence
+        jurisprudence_search_svc.viewed_case_for(viewed)
+      else
+        parliamentary_search_svc.viewed_document_for(viewed)
+      end
+    rescue SQLite3::Exception => e
+      Rails.logger.warn("[ViewedDocument] #{viewed.kind} not readable: #{e.class}")
+      nil
+    end
+
+    # Why the viewed document cannot be read for this question, as the whole answer: delivered without a provider call,
+    # so free, like a clarification.
+    def viewed_document_response(viewed, reason)
+      status = reason == :missing ? 'no_results' : 'clarification_needed'
+      result = { answer: ViewedDocument.message(viewed.kind, reason, @language), sources: [], language: @language,
+                 retrieval_status: status }
+      result[:quality_evidence] = ChatbotQualityEvidence.skipped(retrieval_status: status) if @include_quality_evidence
+      result
+    end
+
     def named_case_chars(cases, policy, max_article_chars)
       return nil unless policy[:bounded] && cases.any? && cases.all? { |row| row[:explicit_reference] }
 

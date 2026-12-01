@@ -413,6 +413,10 @@ module LegalChatbot
                     german.send(:authoritative_source_unavailable_response)[:answer]]
           pairs << [LlmClient.incomplete_response_message('fr'), LlmClient.incomplete_response_message('de')]
           pairs << [ChatbotAnswerSafety.blocked_message('fr'), ChatbotAnswerSafety.blocked_message('de')]
+          # Why the document of the page cannot be read (ViewedDocument, 1.1.133).
+          ViewedDocument::KINDS.product(ViewedDocument::REASONS).each do |kind, reason|
+            pairs << [ViewedDocument.message(kind, reason, 'fr'), ViewedDocument.message(kind, reason, 'de')]
+          end
           pairs.to_h.freeze
         end
       end

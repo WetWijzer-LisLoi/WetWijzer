@@ -27,7 +27,7 @@
     </p>
     <% if judgment.effects %>
       <p data-law-annulment-effects>
-        <%= law_annulment_text(:effects) %>:
+        <%= law_annulment_text(:effects, language: judgment.effects.lang.upcase) %>:
         <span lang="<%= judgment.effects.lang %>" class="italic"><%= judgment.effects.text %></span>
       </p>
     <% end %>

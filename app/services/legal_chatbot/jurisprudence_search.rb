@@ -227,7 +227,10 @@ module LegalChatbot
     end
 
     # Find similar jurisprudence cases using FAISS vector search
-    def search(question_embedding, limit: 5, question: nil)
+    # viewed: the judgment the reader asks about from its page (ViewedDocument, read by viewed_case_for). It comes first,
+    # as a decision the question names: with the decisions the question also names, without vector neighbours (Sol
+    # 2026-11-30 04:01:06Z).
+    def search(question_embedding, limit: 5, question: nil, viewed: nil)
       # Reset first: one service instance can serve more than one ask.
       @retrieval_degradation = nil
       @missing_references = []
@@ -235,7 +238,9 @@ module LegalChatbot
       return [] if limit.zero?
 
       source_db = jurisprudence_source_db
-      named = named_cases(question, source_db).first(limit)
+      named = named_cases(question, source_db)
+      named = [viewed, *named].uniq { |row| row[:case_number] } if viewed
+      named = named.first(limit)
       return named if named.any?
 
       # FAISS service (fast path) - request more to filter by threshold
@@ -343,7 +348,7 @@ module LegalChatbot
     def format_sources(cases)
       cases.map do |c|
         # Build WetWijzer URL using ECLI case_number, fallback to JuPortal URL if available
-        wetwijzer_url = c[:case_number] ? "https://wetwijzer.be/jurisprudence/#{c[:case_number]}" : nil
+        wetwijzer_url = c[:case_number] ? "https://wetwijzer.be#{self.class.page_path(c[:case_number], c[:page_language_id])}" : nil
         juportal_url = c[:url].presence
 
         # Extract court code from ECLI and map to readable name
@@ -368,6 +373,41 @@ module LegalChatbot
           relevance: c[:similarity]&.round(2)
         }.merge(self.class.source_metadata(case_number: c[:case_number], court: court_name))
       end
+    end
+
+    # The judgment of the page the reader asks from, as that page shows it (JurisprudenceController#set_case and
+    # #apply_requested_language), read in the site's case-law database the page reads, not in this compact one: the
+    # stored row by its key, its pseudonymised text before the full text; for another language than the stored text's,
+    # the published document of that language when the case has one, with its own summary or none, and that language
+    # as page_language_id, so its card and its links open that version (Sol 2026-12-01 02:22:23Z). In the shape of a
+    # decision the question names. nil when the database does not hold the key.
+    def viewed_case_for(viewed, db: nil)
+      own = db.nil?
+      db ||= SQLite3::Database.new(self.class.site_cases_db_path, readonly: true)
+      db.busy_timeout = 3000
+      columns = db.execute('PRAGMA table_info(cases)').map { |column| column[1] }
+      text = columns.include?('pseudonymized_text') ? 'COALESCE(pseudonymized_text, full_text)' : 'full_text'
+      row = db.execute("SELECT id, case_number, court, decision_date, summary, #{text}, url, language_id FROM cases " \
+                       'WHERE case_number = ? LIMIT 1', [viewed.reference]).first
+      return nil unless row
+
+      stored_language_id = row[7].to_i
+      row = shown_language_row(db, row, viewed.language_id)
+      candidate = case_candidate(row, 1.0).merge(explicit_reference: true, viewed_document: true)
+      candidate[:page_language_id] = row[7] unless row[7].to_i == stored_language_id
+      candidate
+    ensure
+      db&.close if own
+    end
+
+    def self.site_cases_db_path
+      ENV.fetch('JURISPRUDENCE_SOURCE_DB') { Rails.root.join('storage', 'jurisprudence.db').to_s }
+    end
+
+    # The page of a decision; for a version in another language than its stored text, that version's page.
+    def self.page_path(case_number, page_language_id = nil)
+      path = "/jurisprudence/#{case_number}"
+      page_language_id ? "#{path}?language_id=#{page_language_id.to_i}" : path
     end
 
     private
@@ -422,6 +462,25 @@ module LegalChatbot
         @missing_references << ecli
         nil
       end
+    end
+
+    # The row with the text of the language the page shows: the published document of that language when it is not the
+    # stored text's and the case has one; an advisory opinion's other language is a row of its own, reached by its own key.
+    def shown_language_row(db, row, language_id)
+      return row if language_id == row[7].to_i || JurisprudenceController::ADVISORY_KEY.match?(row[1].to_s)
+
+      columns = db.execute('PRAGMA table_info(case_documents)').map { |column| column[1] }
+      return row unless (JurisprudenceController::CASE_DOCUMENT_REQUIRED - columns).empty?
+
+      optional = %w[summary url].map { |column| columns.include?(column) ? column : 'NULL' }
+      document = db.execute(
+        "SELECT full_text, #{optional.join(', ')} FROM case_documents WHERE case_number = ? AND language_id = ? " \
+        "AND status = ? AND #{JurisprudenceController::CASE_DOCUMENT_HAS_TEXT} LIMIT 1",
+        [row[1], language_id, JurisprudenceController::CASE_DOCUMENT_PUBLIC_STATUS]
+      ).first
+      return row unless document
+
+      [row[0], row[1], row[2], row[3], document[1].presence, document[0], document[2], language_id]
     end
 
     # A row of the cases table (CASE_COLUMNS) as the candidate the chatbot works with.

@@ -1,0 +1,266 @@
+# frozen_string_literal: true
+
+module LegalChatbot
+  # The document a reader asks about from its own page (Sol 2026-11-30 04:01:06Z: launched from a judgment or a
+  # parliamentary record, the chat offered "Geef me de kern van deze zaak!" or "Vat dit document voor mij samen!", but
+  # the request carried only a law page's NUMAC, and the parliamentary search took semantic neighbours of the dossier).
+  #
+  # The page's chatbot-context meta names the kind, the exact reference and the language of the text shown; the browser
+  # sends them as page_context (chatbot_page_context.js), and only these shapes are accepted:
+  #   jurisprudence  the key of the judgment page, /jurisprudence/<key>: a Belgian ECLI, a Council of State advisory
+  #                  opinion (RVSADV:<number>:NL|FR) or a key of the historical Cassation collections (ARRCASS:, PAS:),
+  #                  the four forms the case-law corpus holds (2026-12-01)
+  #   parliamentary  the row id of the parliamentary page, /parliamentary_work/<id>; a language version or another document
+  #                  of the dossier is a row of its own
+  #
+  # A question asks about the document when it points at it with a demonstrative ("deze zaak", "dit arrest", "dit
+  # document", "cette affaire", "ce document", "dieses Urteil", "this ruling" and the like; the toast's own prompts do),
+  # or continues a question that did (the follow-up expansion carries that question along). The document is then read
+  # by its reference, as its page shows it, inside its own source, and only when the reader selected that source for
+  # the question; the controller refuses a Pro-only source to an account without Pro before anything runs. Otherwise
+  # the answer says why, and no other source is read in its place. A question that does not point at the document is
+  # answered as any other.
+  class ViewedDocument
+    KINDS = %w[jurisprudence parliamentary].freeze
+    LANGUAGES = %w[nl fr de].freeze
+    LANGUAGE_IDS = { 'nl' => 1, 'fr' => 2, 'de' => 3 }.freeze
+    CASE_REFERENCE = /\A(?:ECLI:BE:[A-Z0-9]{2,12}:\d{4}:[A-Z0-9.:]{1,40}|RVSADV:\d{1,7}(?:\.\d{1,7})*:(?:NL|FR)|
+                       (?:ARRCASS|PAS):\d{4}:\d{8}\.\d{1,3})\z/x
+    ROW_ID = /\A[1-9]\d{0,9}\z/
+
+    POINTERS = {
+      'jurisprudence' => /(?<![[:alnum:]])(?:
+        (?:deze|dit)\s+(?:zaak|arrest|vonnis|uitspraak|beslissing|beschikking|advies)|
+        (?:cette|cet|ce)\s+(?:affaire|arr[êe]t|jugement|d[ée]cision|ordonnance|avis)|
+        diese[nmrs]?\s+(?:Fall(?:e?s)?|Urteils?|Entscheidung|Beschlusses|Beschluss|Gutachtens?|Rechtssache|Sache)|
+        this\s+(?:ruling|judge?ment|decision|opinion)|(?<!in\s)this\s+case
+      )(?![[:alnum:]])/ix,
+      'parliamentary' => /(?<![[:alnum:]])(?:
+        (?:dit|deze)\s+(?:document|stuk|parlementair\s+stuk|wetsvoorstel|wetsontwerp|voorstel|ontwerp|verslag|amendement|
+                         advies|resolutie)|
+        (?:ce|cette|cet)\s+(?:document|proposition|projet|rapport|amendement|avis|r[ée]solution)|
+        diese[nmrs]?\s+(?:Dokuments?|Vorlage|Gesetzesvorschlags?|Gesetzentwurfs?|Entwurfs?|Vorschlags?|Berichts?|Antrags?)|
+        this\s+(?:document|bill|proposal|draft|report|amendment|resolution)
+      )(?![[:alnum:]])/ix
+    }.freeze
+    # A question that continues a conversation about the document without a demonstrative asks what happened in it, in
+    # the past tense of a decision or of the procedure ("Wie moest de proceskosten betalen?", "En wat besliste het Hof
+    # over de kosten?", "Wanneer werd het aangenomen?"), or names the document itself (DOCUMENT_ITSELF). An institution
+    # alone does not: "Mag de politie mijn auto doorzoeken zonder toestemming van de rechter?" and "Hoe wordt de regering
+    # in België gevormd?" are questions of their own (Sol 2026-12-01 02:31:15Z). Nor does a past tense beside another
+    # decision or law the question names, unless it names the document too, as a comparison does (Sol 02:36:03Z: "Wat
+    # besliste het Grondwettelijk Hof in ECLI:BE:GHCC:2020:ARR.053 over flexi-jobs?", "Wanneer werd de Belgische Grondwet
+    # aangenomen?").
+    PAST_EVENT = {
+      'jurisprudence' => /(?<![[:alnum:]])(?:
+        besliste|beslisten|besloot|besloten|oordeelde|oordeelden|verwierp|verwierpen|vernietigde|vernietigden|veroordeelde|
+        veroordeelden|moest|moesten|kreeg|kregen|won|wonnen|verloor|aanvaardde|aanvaardden|motiveerde|
+        (?:heeft|hebben)\s+(?:\p{L}+\s+){0,4}(?:beslist|geoordeeld|verworpen|vernietigd|veroordeeld|gemotiveerd|afgewezen|gekregen)|
+        d[ée]cidé|d[ée]cida|jugé|jugea|rejeté|rejeta|annulé|annula|condamné|condamna|devait|devaient|(?:a|ont)\s+d[ûu]|
+        obtenu|obtint|estimé|estima|motivé|motiva|
+        entschied|entschieden|urteilte|geurteilt|abgewiesen|verurteilte|verurteilt|musste|mussten|bekam|begr[üu]ndete|
+        decided|held|ruled|rejected|dismissed|annulled|quashed|ordered|had\s+to|awarded|reasoned
+      )(?![[:alnum:]])/ix,
+      'parliamentary' => /(?<![[:alnum:]])(?:
+        stelde|stelden|voorgesteld|diende|dienden|ingediend|aangenomen|goedgekeurd|keurde|keurden|stemde|stemden|gestemd|
+        wijzigde|wijzigden|geamendeerd|verworpen|
+        proposé|proposa|d[ée]posé|d[ée]posa|adopté|adopta|amendé|voté|vota|approuvé|approuva|
+        vorgeschlagen|schlug|eingereicht|reichte|angenommen|abgestimmt|stimmte|ge[äa]ndert|
+        proposed|tabled|introduced|adopted|passed|amended|voted|approved
+      )(?![[:alnum:]])/ix
+    }.freeze
+    DOCUMENT_ITSELF = {
+      'jurisprudence' => /(?<![[:alnum:]])(?:
+        het\s+(?:arrest|vonnis)|de\s+uitspraak|l['’]arr[êe]t|le\s+jugement|das\s+Urteil|die\s+Entscheidung|
+        the\s+(?:ruling|judge?ment|decision)
+      )(?![[:alnum:]])/ix,
+      'parliamentary' => /(?<![[:alnum:]])(?:
+        het\s+(?:voorstel|wetsvoorstel|ontwerp|wetsontwerp|verslag|amendement)|de\s+(?:memorie\s+van\s+toelichting|toelichting|indieners?)|
+        la\s+proposition|le\s+projet|le\s+rapport|l['’]expos[ée]\s+des\s+motifs|les\s+auteurs|
+        die\s+Vorlage|der\s+(?:Entwurf|Gesetzentwurf|Bericht)|die\s+Begr[üu]ndung|
+        the\s+(?:bill|proposal|draft|report|explanatory\s+memorandum|authors?)
+      )(?![[:alnum:]])/ix
+    }.freeze
+    # Another act the question names: the Constitution, a code, a law by its date or its name ("Camerawet").
+    OTHER_LAW = /(?<![[:alnum:]])(?:grondwet|constitution|verfassung|grundgesetz|\p{L}*wetboek|\p{L}*gesetzbuch|
+                 code\s+(?:civil|p[ée]nal|judiciaire|des\s+\p{L}+|du\s+\p{L}+|de\s+(?:droit\s+)?\p{L}+)|\p{L}{3,}wet|\p{L}{3,}gesetz|
+                 (?:wet|loi|gesetz|decreet|d[ée]cret|ordonnantie|ordonnance|besluit|arr[êe]t[ée]|law|act)\s+(?:van|du|vom|of)\s+\d)
+                 (?![[:alnum:]])/ix
+    # A request for the gist of the document itself (the toast's prompts and the like): answered from the document
+    # alone, so nothing that merely resembles the request's words is read beside it.
+    SUMMARY_REQUEST = /(?<![[:alnum:]])(?:kern|samenvat\p{L}*|vat\b[^.?!\n]{0,40}\bsamen|waar\s+gaat\b[^.?!\n]{0,30}\bover|
+                       essentiel|r[ée]sum\p{L}*|de\s+quoi\s+(?:parle|traite)|Wesentliche\p{L}*|zusammenfass\p{L}*|
+                       fass\p{L}*\b[^.?!\n]{0,40}\bzusammen|worum\s+geht|brass\s+tacks|summar\p{L}*|gist)(?![[:alnum:]])/ix
+    # A request that also compares the document, or asks about other law or other decisions, is not one for the
+    # document alone: the other selected sources stay (Sol 2026-12-01 02:22:23Z: "Vat dit wetsvoorstel samen en vergelijk
+    # het met de huidige Camerawet."). A document's own kind ("projet de loi") is no other law.
+    BEYOND_DOCUMENT = /(?<![[:alnum:]])(?:vergelijk\p{L}*|vergeleken|verschil\p{L}*|compar\p{L}*|diff[ée]ren\p{L}*|vergleich\p{L}*|
+                       Unterschied\p{L}*|versus|art\.|artikel\p{L}*|articles?|wet(?:ten|boek\p{L}*|geving)?|lois?|codes?|
+                       Gesetz(?:e|es|buch\p{L}*|gebung)?|laws?|statutes?|legislation|l[ée]gislation|rechtspraak|jurisprudence|
+                       Rechtsprechung|case\s+law|ander[es]?|autres?|other|weitere[nmrs]?)(?![[:alnum:]])/ix
+    OWN_KIND = /(?:projet|proposition)\s+de\s+loi/i
+    COMPARISON = /(?<![[:alnum:]])(?:vergelijk\p{L}*|vergeleken|verschil\p{L}*|tegenover|compar\p{L}*|diff[ée]ren\p{L}*|
+                  par\s+rapport\s+[àa]|vergleich\p{L}*|Unterschied\p{L}*|versus)(?![[:alnum:]])/ix
+
+    # The sources' names as the chatbot's settings show them (chatbot/_settings_panel.html.erb).
+    SOURCE_NAMES = {
+      'jurisprudence' => { 'nl' => 'Rechtspraak', 'fr' => 'Jurisprudence', 'de' => 'Rechtsprechung', 'en' => 'Case law' },
+      'parliamentary' => { 'nl' => 'Parlementaire voorbereidingen', 'fr' => 'Travaux préparatoires',
+                           'de' => 'Parlamentarische Vorarbeiten', 'en' => 'Parliamentary work' }
+    }.freeze
+    # Why the document cannot be read for this question. Fixed texts, so the German answer path pairs them exactly
+    # (GermanAnswerTranslation.code_built_messages).
+    MESSAGES = {
+      'jurisprudence' => {
+        'nl' => { subject: 'U vraagt naar de beslissing die u op deze pagina bekijkt.',
+                  not_selected: 'Die staat in de bron %<source>s, die voor deze vraag niet is aangevinkt. Vink %<source>s aan bij de ' \
+                                'bronnen en stel uw vraag opnieuw.',
+                  missing: 'Ik vind ze niet in de rechtspraak die ik kan lezen.',
+                  instead: 'Ik beantwoord de vraag niet uit andere bronnen in plaats van deze beslissing.' },
+        'fr' => { subject: 'Vous posez une question sur la décision que vous consultez sur cette page.',
+                  not_selected: 'Elle se trouve dans la source %<source>s, qui n’est pas cochée pour cette question. Cochez ' \
+                                '%<source>s parmi les sources et posez à nouveau votre question.',
+                  missing: 'Je ne la trouve pas dans la jurisprudence que je peux lire.',
+                  instead: 'Je ne réponds pas à la question à partir d’autres sources à la place de cette décision.' },
+        'de' => { subject: 'Sie fragen nach der Entscheidung, die Sie auf dieser Seite ansehen.',
+                  not_selected: 'Sie steht in der Quelle %<source>s, die für diese Frage nicht ausgewählt ist. Wählen Sie ' \
+                                '%<source>s bei den Quellen aus und stellen Sie Ihre Frage erneut.',
+                  missing: 'Ich finde sie nicht in der Rechtsprechung, die ich lesen kann.',
+                  instead: 'Ich beantworte die Frage nicht aus anderen Quellen an Stelle dieser Entscheidung.' },
+        'en' => { subject: 'You are asking about the decision you are viewing on this page.',
+                  not_selected: 'It is in the %<source>s source, which is not selected for this question. Select %<source>s ' \
+                                'among the sources and ask your question again.',
+                  missing: 'I cannot find it in the case law I can read.',
+                  instead: 'I do not answer the question from other sources in place of this decision.' }
+      },
+      'parliamentary' => {
+        'nl' => { subject: 'U vraagt naar het parlementaire stuk dat u op deze pagina bekijkt.',
+                  not_selected: 'Het staat in de bron %<source>s, die voor deze vraag niet is aangevinkt. Vink %<source>s aan ' \
+                                'bij de bronnen en stel uw vraag opnieuw.',
+                  missing: 'Ik vind het niet in de parlementaire stukken die ik kan lezen.',
+                  instead: 'Ik beantwoord de vraag niet uit andere bronnen in plaats van dit stuk.' },
+        'fr' => { subject: 'Vous posez une question sur le document parlementaire que vous consultez sur cette page.',
+                  not_selected: 'Il se trouve dans la source %<source>s, qui n’est pas cochée pour cette question. Cochez ' \
+                                '%<source>s parmi les sources et posez à nouveau votre question.',
+                  missing: 'Je ne le trouve pas dans les documents parlementaires que je peux lire.',
+                  instead: 'Je ne réponds pas à la question à partir d’autres sources à la place de ce document.' },
+        'de' => { subject: 'Sie fragen nach dem parlamentarischen Dokument, das Sie auf dieser Seite ansehen.',
+                  not_selected: 'Es steht in der Quelle %<source>s, die für diese Frage nicht ausgewählt ist. Wählen Sie ' \
+                                '%<source>s bei den Quellen aus und stellen Sie Ihre Frage erneut.',
+                  missing: 'Ich finde es nicht in den parlamentarischen Dokumenten, die ich lesen kann.',
+                  instead: 'Ich beantworte die Frage nicht aus anderen Quellen an Stelle dieses Dokuments.' },
+        'en' => { subject: 'You are asking about the parliamentary document you are viewing on this page.',
+                  not_selected: 'It is in the %<source>s source, which is not selected for this question. Select %<source>s ' \
+                                'among the sources and ask your question again.',
+                  missing: 'I cannot find it in the parliamentary documents I can read.',
+                  instead: 'I do not answer the question from other sources in place of this document.' }
+      }
+    }.freeze
+    REASONS = %i[not_selected pro_only missing].freeze
+
+    attr_reader :kind, :reference, :language
+
+    # The page_context of an ask, or nil for anything but the accepted shapes. entitled_sources: the sources the account
+    # may use through the chatbot (User#can_access_source?), nil for all (signed service traffic), for the reason an
+    # answer gives when the document's source is not selected.
+    def self.from_params(raw, entitled_sources: nil)
+      values = raw.is_a?(Hash) ? raw.stringify_keys : nil
+      return nil unless values
+
+      kind, reference, language = values.values_at('kind', 'reference', 'language')
+      return nil unless [kind, reference, language].all?(String)
+      return nil unless KINDS.include?(kind) && LANGUAGES.include?(language)
+      return nil unless reference.match?(kind == 'jurisprudence' ? CASE_REFERENCE : ROW_ID)
+
+      entitled = entitled_sources.nil? || Array(entitled_sources).map(&:to_sym).include?(kind.to_sym)
+      new(kind: kind, reference: reference, language: language, entitled: entitled)
+    end
+
+    # The answer for a document that cannot be read for this question, in the answer's language (nl, fr, de, en).
+    def self.message(kind, reason, language)
+      raise ArgumentError, "unknown reason #{reason}" unless REASONS.include?(reason)
+
+      language = MESSAGES.fetch(kind).key?(language.to_s) ? language.to_s : 'nl'
+      texts = MESSAGES.fetch(kind).fetch(language)
+      cause = case reason
+              when :pro_only then I18n.t("chatbot.#{kind}_paid_only", locale: language)
+              when :missing then texts.fetch(:missing)
+              else format(texts.fetch(:not_selected), source: SOURCE_NAMES.fetch(kind).fetch(language))
+              end
+      [texts.fetch(:subject), cause, texts.fetch(:instead)].join(' ')
+    end
+
+    def initialize(kind:, reference:, language:, entitled: true)
+      @kind = kind
+      @reference = reference
+      @language = language
+      @entitled = entitled
+    end
+
+    # The chatbot source that holds the document.
+    def source = kind.to_sym
+
+    def entitled? = @entitled
+
+    def language_id = LANGUAGE_IDS.fetch(language)
+
+    # Whether the question points at the document (the retrieval question: a follow-up carries the question it
+    # continues), in the reader's own words: a pointer only inside a quotation, pasted text or a link does not count
+    # (Sol 2026-12-01 02:22:23Z: "Mijn e-mail zegt: «Vat dit document samen.» Is die zin een geldige opzegging?").
+    def asked_in?(question)
+      LanguageDetection.detection_prose(question).match?(POINTERS.fetch(kind))
+    end
+
+    # Whether the question continues a conversation about the document (follow_up?), and so does every question of the
+    # chain back to one that pointed at it. history: the turn's chain (followup_history: an explicit subject change, a
+    # failed or an unanswered turn breaks it).
+    def continued_in?(question, history)
+      return false unless follow_up?(question)
+
+      Array(history).select { |turn| turn[:role].to_s == 'user' }.reverse_each do |turn|
+        return true if asked_in?(turn[:content])
+        return false unless follow_up?(turn[:content])
+      end
+      false
+    end
+
+    # Whether the reader asks for the gist of the document itself, and for nothing beyond it.
+    def summary_request?(question)
+      prose = LanguageDetection.detection_prose(question)
+      prose.match?(POINTERS.fetch(kind)) && prose.match?(SUMMARY_REQUEST) && !prose.gsub(OWN_KIND, ' ').match?(BEYOND_DOCUMENT)
+    end
+
+    # Why the document cannot be read for a question whose sources are `sources`, or nil when it can.
+    def unavailable_reason(sources)
+      return nil if Array(sources).map(&:to_sym).include?(source)
+
+      entitled? ? :not_selected : :pro_only
+    end
+
+    private
+
+    # A question that asks what happened in the document or names it (PAST_EVENT, DOCUMENT_ITSELF), and does not turn to
+    # another decision or act in its place. "Het arrest" beside the ECLI of another decision names that decision (Sol
+    # 2026-12-01 02:40:24Z: "Vat het arrest ECLI:BE:GHCC:2020:ARR.053 samen."), unless the question compares the two.
+    def follow_up?(text)
+      prose = LanguageDetection.detection_prose(text)
+      return !competing_decision?(prose) || prose.match?(COMPARISON) if prose.match?(DOCUMENT_ITSELF.fetch(kind))
+
+      prose.match?(PAST_EVENT.fetch(kind)) && !names_other_target?(prose)
+    end
+
+    # Another decision than the one viewed, by its ECLI or its Constitutional Court number.
+    def competing_decision?(prose)
+      kind == 'jurisprudence' && (JurisprudenceSearch.named_eclis(prose) - [reference]).any?
+    end
+
+    # Another decision (by its ECLI or its Constitutional Court number) or another act the question names.
+    def names_other_target?(prose)
+      return true if prose.match?(OTHER_LAW)
+
+      named = JurisprudenceSearch.named_eclis(prose)
+      named -= [reference] if kind == 'jurisprudence'
+      named.any?
+    end
+  end
+end

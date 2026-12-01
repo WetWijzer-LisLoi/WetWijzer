@@ -136,11 +136,20 @@ module LegalChatbot
         end
       end
 
+      # The document of the page the reader asks about (Orchestrator#viewed_document_candidate): its own source's
+      # search gets it, and no EU result or scope filter is added to or taken from that source.
+      viewed = @viewed_document_candidate
+
       # Jurisprudence: via extracted service object
       if sources.include?(:jurisprudence)
         jobs[:jurisprudence] = lambda do
-          merge_eu_source_results(:jurisprudence, question) do
-            jurisprudence_search_svc.search(question_embedding, question: question, limit: research ? research.fetch(:jurisprudence_candidates) : 3)
+          limit = research ? research.fetch(:jurisprudence_candidates) : 3
+          if viewed&.dig(:source) == :jurisprudence
+            jurisprudence_search_svc.search(question_embedding, question: question, limit: limit, viewed: viewed.fetch(:row))
+          else
+            merge_eu_source_results(:jurisprudence, question) do
+              jurisprudence_search_svc.search(question_embedding, question: question, limit: limit)
+            end
           end
         end
       end
@@ -148,8 +157,13 @@ module LegalChatbot
       # Parliamentary: via extracted service object
       if sources.include?(:parliamentary)
         jobs[:parliamentary] = lambda do
-          native_rows = parliamentary_search_svc.search(question_embedding, question: question, limit: research ? research.fetch(:parliamentary_candidates) : 3)
-          scope_native_source_results(native_rows, question)
+          limit = research ? research.fetch(:parliamentary_candidates) : 3
+          if viewed&.dig(:source) == :parliamentary
+            parliamentary_search_svc.search(question_embedding, question: question, limit: limit, viewed: viewed.fetch(:row))
+          else
+            native_rows = parliamentary_search_svc.search(question_embedding, question: question, limit: limit)
+            scope_native_source_results(native_rows, question)
+          end
         end
       end
 

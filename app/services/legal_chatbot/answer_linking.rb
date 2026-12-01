@@ -63,6 +63,11 @@ module LegalChatbot
         allowed_article_pairs << [numac, article_number]
       end
       allowed_ecli = jur_cases.to_set { |c| c[:case_number].to_s }
+      # A decision the reader views in another language than its stored text (ViewedDocument, :page_language_id): its
+      # links open that version, as its card does (Sol 2026-12-01 02:22:23Z).
+      page_languages = jur_cases.each_with_object({}) do |c, languages|
+        languages[c[:case_number].to_s] = c[:page_language_id].to_i if c[:page_language_id]
+      end
       all_sources = leg_articles + tax_articles + jur_cases + parl_docs + regional_docs + authoritative_docs
       eu_records = all_sources.filter_map do |document|
         verified_eurlex_corpus_record(document) if eurlex_corpus_source?(document)
@@ -155,7 +160,8 @@ module LegalChatbot
 
         result = if path.start_with?('/jurisprudence/')
                    if allowed_ecli.include?(id) || allowed_ecli.include?(CGI.unescape(id))
-                     whole
+                     page_language = page_languages[id] || page_languages[CGI.unescape(id)]
+                     page_language ? with_page_language(label, path, suffix, page_language) : whole
                    else
                      stripped << path
                      label
@@ -556,6 +562,15 @@ module LegalChatbot
     # Generic law-name tokens that appear in many CORE_LAW_NUMACS short names
     # and cannot disambiguate on their own.
     REHOME_TOKEN_STOPLIST = %w[wetboek besluit koninklijk vlaamse waalse brussels codex decreet uitvoering].freeze
+
+    # The link of a decision viewed in another language than its stored text, with that language (?language_id=) in
+    # place of any other the generated link named (Sol 2026-12-01 02:31:15Z: "?language_id=1#motifs" beside a card of
+    # the French version), the rest of its query and its fragment kept.
+    def with_page_language(label, path, suffix, language_id)
+      query, fragment = suffix.split('#', 2)
+      kept = query.to_s.delete_prefix('?').split('&').reject { |pair| pair.empty? || pair.start_with?('language_id=') }
+      "[#{label}](#{path}?#{["language_id=#{language_id}", *kept].join('&')}#{"##{fragment}" if fragment})"
+    end
 
     def rehome_law_anchor(whole, label, numac, suffix, allowed_article_pairs, rewritten, stripped, after_text = nil, before_text = nil)
       anchor_num = link_article_number(suffix)

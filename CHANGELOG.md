@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.133] - 2026-12-01
+
+### Added
+
+- The chat widget opened on a judgment or a parliamentary document page sends that document with the question: its kind, its exact reference (the judgment's key, the parliamentary document's own row) and the language of the text shown. A question about it ("deze zaak", "dit arrest", "dit document", "cette affaire", "this ruling" and the like), or a follow-up on what it decided or how it went, is answered from that document itself, read as its page shows it: a judgment in the language the reader views, with its card and its links opening that version; a parliamentary document by its own row, never another document of its dossier or its other language. A request for its gist is answered from the document alone. When the document's source is not selected, not included in the account, or does not hold it, the answer says so instead of answering from other sources, without a model call. A question on another subject, or about another decision or act it names, is answered as before.
+
+### Fixed
+
+- The suggested follow-up questions also leave out what an earlier answer on the same subject explained, within the recent turns the conversation keeps: a question that continues the subject counts, an independently phrased question on another subject does not.
+- The effects that a judgment maintained, quoted on the law page in the judgment's language, say which language that is, as the notes do (judgment 53/2020 is held in French only).
+
 ## [1.1.132] - 2026-12-01
 
 ### Added

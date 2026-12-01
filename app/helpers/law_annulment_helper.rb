@@ -25,8 +25,11 @@ module LawAnnulmentHelper
                                 de: 'das Datum, das der Titel für das Urteil nennt, liegt vor dem Datum des Akts und wird nicht angezeigt.',
                                 en: 'the date the title gives for the judgment comes before the act itself and is not shown.' },
     judgment: { nl: 'Nagelezen in het arrest', fr: 'Vérifié dans l’arrêt', de: 'Im Urteil geprüft', en: 'Checked in the judgment' },
-    effects: { nl: 'Gevolgen gehandhaafd volgens het arrest', fr: 'Effets maintenus selon l’arrêt',
-               de: 'Laut Urteil aufrechterhaltene Wirkungen', en: 'Effects maintained by the judgment' },
+    # The quotation's language, as the notes give theirs (Sol 2026-12-01 01:57:13Z: "The quoted operative sentence on
+    # the Dutch page is French."): WetWijzer holds judgment 53/2020 in French only, no other language version (cases
+    # and case_documents, read 2026-12-01).
+    effects: { nl: 'Gevolgen gehandhaafd volgens het arrest (%<language>s)', fr: 'Effets maintenus selon l’arrêt (%<language>s)',
+               de: 'Laut Urteil aufrechterhaltene Wirkungen (%<language>s)', en: 'Effects maintained by the judgment (%<language>s)' },
     repealed: { nl: 'Justel vermeldt de akte ook als opgeheven.', fr: 'Justel mentionne aussi l’acte comme abrogé.',
                 de: 'Justel führt den Akt auch als aufgehoben.', en: 'Justel also lists the act as repealed.' }
   }.freeze

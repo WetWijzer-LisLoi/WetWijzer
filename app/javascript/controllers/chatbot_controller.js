@@ -11,6 +11,7 @@ import {
   browserStreamTimeoutMs
 } from "../services/chatbot_stream_timeout"
 import { migrateChatbotModelPreference } from "../services/chatbot_model_preference_migration"
+import { pageContextFrom } from "../services/chatbot_page_context"
 import {
   readIntelligenceChoices,
   bestUnlockedChoice,
@@ -859,6 +860,7 @@ class ChatbotController extends Controller {
           profile: this.profileValue,
           lawNumac: document.querySelector('meta[name="chatbot-context"]')?.dataset?.lawNumac,
           lawHistory: this._lawHistoryContext(),
+          pageContext: pageContextFrom(document.querySelector('meta[name="chatbot-context"]')),
           conversationId: this.conversationId,
           zkReady: this._isZkReady(),
           zkKeyGeneration: this._zkKeyGeneration,

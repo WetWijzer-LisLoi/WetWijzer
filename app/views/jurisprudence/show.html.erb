@@ -18,9 +18,12 @@
 <% export_params = @showing_alternate ? { language_id: @page_language_id } : {} %>
 <% appeal_info = court_appeal_info(@case[:court]) %>
 
-<%# Chatbot context: enables the floating widget to offer case analysis %>
+<%# Chatbot context: enables the floating widget to offer case analysis. The page's key and the language of the text
+    shown go with a question about this decision (page_context, LegalChatbot::ViewedDocument; Sol 2026-11-30 04:01:06Z). %>
 <meta name="chatbot-context"
       data-context-type="jurisprudence"
+      data-context-reference="<%= @case[:case_number] %>"
+      data-context-language="<%= { 1 => 'nl', 2 => 'fr', 3 => 'de' }[@page_language_id.to_i] %>"
       data-case-court="<%= @case[:court] %>"
       data-case-number="<%= @case[:case_number] %>"
       data-case-date="<%= @case[:decision_date] %>"
