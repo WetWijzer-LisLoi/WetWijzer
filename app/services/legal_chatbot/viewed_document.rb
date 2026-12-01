@@ -99,6 +99,36 @@ module LegalChatbot
                        Gesetz(?:e|es|buch\p{L}*|gebung)?|laws?|statutes?|legislation|l[ée]gislation|rechtspraak|jurisprudence|
                        Rechtsprechung|case\s+law|ander[es]?|autres?|other|weitere[nmrs]?)(?![[:alnum:]])/ix
     OWN_KIND = /(?:projet|proposition)\s+de\s+loi/i
+    # The reader's own situation: a possessive of the first person, the first person with a verb of what the reader
+    # may, must or did do, or "for me". Such a question still reads the other selected sources beside the document.
+    READER_SITUATION = /(?<![[:alnum:]])(?:
+      mijn|mijne|ons|onze|voor\s+mij|
+      (?:kan|kon|moet|moest|mag|mocht|heb|had|ben|was|zou|wil|word|krijg)\s+ik|
+      ik\s+(?:kan|kon|moet|moest|mag|mocht|heb|had|ben|was|zou|wil|word|krijg)|
+      mon|ma|mes|notre|nos|pour\s+moi|j['’]ai|(?:puis|dois|ai|suis|peux|pourrais|devrais|aurais)-je|
+      je\s+(?:peux|dois|suis|pourrais|devrais|vais|veux)|
+      mein(?:e[mnrs]?)?|unser(?:e[mnrs]?)?|f[üu]r\s+mich|
+      (?:kann|muss|darf|habe|bin|soll|sollte|k[öo]nnte|m[üu]sste|werde)\s+ich|
+      ich\s+(?:kann|muss|darf|habe|bin|soll|sollte|k[öo]nnte|m[üu]sste|werde)|
+      my|our|for\s+me|(?:can|could|must|should|may|might|do|did|am|have|would|will)\s+I|
+      I\s+(?:can|could|must|should|may|might|do|did|am|have|would|will|need|want)
+    )(?![[:alnum:]])/ix
+    # The "for me" of a request for the gist ("Vat dit document voor mij samen!", the toast's prompt) names who reads the
+    # summary, not the reader's own situation: it is excused inside the clause that asks for the gist, with no other
+    # clause between the summary verb and it. "Vat dit arrest samen en leg uit wat het voor mij betekent." asks about
+    # the reader as well (Sol 2026-12-01 10:11:12Z).
+    FOR_ME = /(?<![[:alnum:]])(?:voor\s+mij|pour\s+moi|f[üu]r\s+mich|for\s+me)(?![[:alnum:]])/i
+    GIST_FOR_ME = /(?<![[:alnum:]])(?:vat(?![[:alnum:]])|samenvat\p{L}*|kern|r[ée]sum\p{L}*|essentiel|fass\p{L}*|
+                   zusammenfass\p{L}*|Wesentliche\p{L}*|summar\p{L}*|gist)
+                   (?:(?!\s(?:en|et|and|und|of|ou|or|oder)\s)[^.?!\n,;]){0,60}?#{FOR_ME.source}/ix
+    # The article words of BEYOND_DOCUMENT. A question about the document's own article ("Hoe heeft de commissie gestemd
+    # over artikel 2 van dit verslag?") stays with the document (Sol 2026-12-01 09:48:26Z); an article of another act
+    # still goes beyond it through the act the question names (names_other_target?: a code, a named law, a law by its
+    # date).
+    ARTICLE_WORDS = /(?<![[:alnum:]])(?:art\.|artikel\p{L}*|articles?)(?![[:alnum:]])/i
+    # How the document relates to something else ("Hoe verhoudt het zich tot de Camerawet?") goes beyond it, as a
+    # comparison does.
+    RELATION = /(?<![[:alnum:]])(?:verhoud\p{L}*|verh[äa]lt|Verh[äa]ltnis\p{L}*|relat(?:e|es|ed|ion|ions|ionship))(?![[:alnum:]])/i
     COMPARISON = /(?<![[:alnum:]])(?:vergelijk\p{L}*|vergeleken|verschil\p{L}*|tegenover|compar\p{L}*|diff[ée]ren\p{L}*|
                   par\s+rapport\s+[àa]|vergleich\p{L}*|Unterschied\p{L}*|versus)(?![[:alnum:]])/ix
 
@@ -228,6 +258,20 @@ module LegalChatbot
     def summary_request?(question)
       prose = LanguageDetection.detection_prose(question)
       prose.match?(POINTERS.fetch(kind)) && prose.match?(SUMMARY_REQUEST) && !prose.gsub(OWN_KIND, ' ').match?(BEYOND_DOCUMENT)
+    end
+
+    # Whether a question that asks about the document (asked_in? or continued_in?) asks about it alone: its gist, or
+    # what it says or decided, with no comparison or relation, no other law, decision or source, and not the reader's
+    # own situation. Only the document's own source is then searched (Sol 2026-12-01 06:43:18Z: "suppress unrelated
+    # cards for a document-only question, retaining mixed sources when the user explicitly asks for a comparison").
+    # A request for the gist is held to the same checks (Sol 09:48:26Z: "Vat dit verslag samen. Hoe verhoudt het zich
+    # tot de Camerawet?"); it excuses only the "for me" of its own clause (GIST_FOR_ME).
+    def document_only?(question)
+      prose = LanguageDetection.detection_prose(question)
+      return false if prose.gsub(OWN_KIND, ' ').gsub(ARTICLE_WORDS, ' ').match?(BEYOND_DOCUMENT) || prose.match?(RELATION)
+      return false if names_other_target?(prose)
+
+      !prose.gsub(GIST_FOR_ME) { |clause| clause.sub(FOR_ME, ' ') }.match?(READER_SITUATION)
     end
 
     # Why the document cannot be read for a question whose sources are `sources`, or nil when it can.

@@ -548,14 +548,17 @@ class LegalChatbotService
 
     cases.each_with_index do |c, index|
       lang_label = source_context_language(c)
-      text = LegalChatbot::SourcePassageExcerpt.excerpt(
-        ensure_utf8(c[:full_text]), question, max_chars: LegalChatbot::SourcePassageExcerpt.room_for_named(
-          ensure_utf8(c[:full_text]), question, (c[:explicit_reference] && case_chars) || max_article_chars,
-          labels: c[:considerations], summary: ensure_utf8(c[:summary])
-        ),
-                                              summary: ensure_utf8(c[:summary]),
-                                              court: c[:court], labels: c[:considerations]
+      body = ensure_utf8(c[:full_text])
+      room = LegalChatbot::SourcePassageExcerpt.room_for_named(
+        body, question, (c[:explicit_reference] && case_chars) || max_article_chars,
+        labels: c[:considerations], summary: ensure_utf8(c[:summary])
       )
+      # The judgment the reader asks about from its page is read whole, up to VIEWED_ROOM (Sol 2026-12-01 06:43:18Z:
+      # asked who bore the costs and how much, the answer declined both, while the judgment's operative part says it).
+      room = LegalChatbot::SourcePassageExcerpt.viewed_room(body, room) if c[:viewed_document]
+      text = LegalChatbot::SourcePassageExcerpt.excerpt(body, question, max_chars: room, summary: ensure_utf8(c[:summary]),
+                                                                        court: c[:court], labels: c[:considerations],
+                                                                        ends: c[:viewed_document])
       judicial_kind = if LegalChatbot::AdvisoryOpinions.advisory?(c[:case_number])
                         'legislative_opinion'
                       else
@@ -608,9 +611,13 @@ class LegalChatbotService
                         when 'senate' then 'Senaat'
                         else doc[:parliament]&.capitalize
                         end
-      text = LegalChatbot::SourcePassageExcerpt.excerpt(
-        ensure_utf8(doc[:content]), question, max_chars: max_article_chars, summary: ensure_utf8(doc[:summary])
-      )
+      # The parliamentary document the reader asks about from its page is read whole, up to VIEWED_ROOM (Sol 2026-12-01
+      # 06:43:18Z: asked how the committee voted, the answer said only article 1's vote was visible, while the report
+      # gives the votes on articles 1, 2 and 3 and on the whole proposal).
+      body = ensure_utf8(doc[:content])
+      room = doc[:viewed_document] ? LegalChatbot::SourcePassageExcerpt.viewed_room(body, max_article_chars) : max_article_chars
+      text = LegalChatbot::SourcePassageExcerpt.excerpt(body, question, max_chars: room, summary: ensure_utf8(doc[:summary]),
+                                                                        ends: doc[:viewed_document])
       metadata = source_context_metadata(doc, kind: 'parliamentary_preparation')
       link = parliamentary_search_svc.source_url(doc)
       resolution_note = parliamentary_search_svc.resolution_context_note(doc)

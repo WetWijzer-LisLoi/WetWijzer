@@ -59,7 +59,9 @@ module LegalChatbot
     # document by its reference (ViewedDocument), and a request for its gist reads it alone.
     # r53 (1.1.134): a sentence of the answer saying that the withdrawal right does not depend on how or where the goods
     # were bought goes (WithdrawalChannelScope); retrieval itself is unchanged.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r53'
+    # r54 (1.1.135): a question about the viewed document alone searches only its source, and the viewed document is
+    # read whole up to SourcePassageExcerpt::VIEWED_ROOM, beyond it with its opening and its closing.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r54'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -336,8 +338,9 @@ module LegalChatbot
 
       # Sol 2026-11-30 04:01:06Z: the document of the page the reader asks from (ViewedDocument). A question that points
       # at it gets that document, read by its reference inside its own source, or the reason it cannot be read: no other
-      # source is read in its place, and that answer sends nothing to a provider. A request for its gist is answered
-      # from the document alone.
+      # source is read in its place, and that answer sends nothing to a provider. A question about the document alone,
+      # its gist or what it says or decided, is answered from the document's own source alone (Sol 2026-12-01
+      # 06:43:18Z); a comparison, another law or decision, or the reader's own situation keeps the other sources.
       viewed = viewed_document_asked(retrieval_question, typed_question)
       if viewed
         reason = viewed.unavailable_reason(sources)
@@ -346,7 +349,7 @@ module LegalChatbot
         return viewed_document_response(viewed, reason) if reason
 
         @viewed_document_candidate = { source: viewed.source, row: row }
-        sources = [viewed.source] if viewed.summary_request?(typed_question)
+        sources = [viewed.source] if viewed.document_only?(typed_question)
       end
       # "Contest a decision, how many days?" naming no decision, authority or field: ask what decides the period
       # (which decision, and when and how it was notified) instead of listing unrelated regimes.

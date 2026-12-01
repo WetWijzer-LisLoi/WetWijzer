@@ -2,8 +2,7 @@
 <%= turbo_frame_tag 'search_results', target: '_top', data: { turbo_action: 'advance', controller: 'results-landing' } do %>
 <%# ── Search Results Container ── %>
 <div class="mt-4 space-y-4">
-  <!-- Mount target for the completed pill below the search bar -->
-  <div id="search-status-mount" class="w-full"></div>
+  <%= render 'laws/search_status' %>
   <%= render 'laws/search_hints' %>
 
   <!-- Results Section: one landmark for the selected sources (it closed after the legislation list until 1.1.31) -->
@@ -99,7 +98,7 @@
           <svg class="w-4 h-4 text-(--accent-600) shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
           </svg>
-          <%= case I18n.locale when :fr then 'Travaux parlementaires' when :de then 'Parlamentarische Dokumente' when :en then 'Parliamentary documents' else 'Parlementaire stukken' end %>
+          <%= t('search_sources.parliamentary') %>
           <span class="font-normal text-gray-500 dark:text-gray-400">(<%= number_with_delimiter(@parliamentary_total_count) %>)</span>
         </h2>
         <svg class="search-section-chevron w-4 h-4 shrink-0 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>

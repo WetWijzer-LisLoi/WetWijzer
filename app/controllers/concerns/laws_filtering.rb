@@ -71,19 +71,17 @@ module LawsFiltering
 
     return unless should_query
 
-    # Determine which sources to search. Large external databases are queried
-    # only when the user supplied a source-specific filter or search term; an
-    # empty Turbo-frame or crawler request must not scan them merely because
-    # their source checkbox defaults to enabled.
-    # The nested legislation frame renders only laws. Its parent already
-    # looked up the case-law, opinion and parliamentary sections.
+    # Submitting the modern form with an empty query browses the selected sources.
+    # On a passive page load, only a keyword or source-specific filter starts a lookup.
+    # The nested legislation frame and the RSS feed have their own result paths.
     search_other_sources = !legislation_list_request? && !request.format.rss?
+    browse_selected = request.format.html? && !classic_host? && params[:commit].present?
+    search_cases = search_other_sources && (browse_selected || jurisprudence_query_present?)
     search_legislation = params[:source_legislation] != '0' && !@validation_failed
-    search_jurisprudence =
-      search_other_sources && params[:source_jurisprudence] != '0' && jurisprudence_query_present?
-    search_opinions = search_other_sources && !classic_host? && opinions_source_enabled? && jurisprudence_query_present?
+    search_jurisprudence = search_cases && params[:source_jurisprudence] != '0'
+    search_opinions = search_cases && !classic_host? && opinions_source_enabled?
     search_parliamentary =
-      search_other_sources && params[:source_parliamentary] != '0' && parliamentary_query_present?
+      search_other_sources && params[:source_parliamentary] != '0' && (browse_selected || parliamentary_query_present?)
 
     all_results = nil
     @jurisprudence_results = []

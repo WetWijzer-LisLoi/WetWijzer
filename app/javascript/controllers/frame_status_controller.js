@@ -163,7 +163,7 @@ export default class extends Controller {
 
     const text = document.createElement("span");
     text.className = "flex-1";
-    let msg = uiText('loadFailed');
+    let msg = this.statusWithOtherSources(target, target.dataset?.frameErrorMessage || uiText('loadFailed'));
     if (elapsedSec) msg += ` (${elapsedSec}s)`;
     text.textContent = msg;
 
@@ -238,20 +238,15 @@ export default class extends Controller {
     });
   }
 
-  buildMessageText() {
-    const completed = this.hasCompletedValue ? this.completedValue : "";
-    let results = "";
-    if (this.hasResultsValue && this.resultsValue) {
-      results = this.resultsValue;
-    } else {
-      // Fallback: look for hidden marker inside the frame content
-      const marker = this.element.querySelector('[data-frame-status-results]');
-      if (marker) results = marker.textContent.trim();
-    }
-    // If we have a results string, prefer showing only that (e.g., "1 resultaat gevonden.")
-    if (results) return results;
-    // Otherwise fall back to the completed label
-    return completed;
+  statusWithOtherSources(target, message) {
+    return [message, target.dataset?.additionalResults].filter(Boolean).join(' · ');
+  }
+
+  buildMessageText(target) {
+    // Turbo replaces a frame's children on navigation, but retains its original attributes.
+    const marker = this.element.querySelector('[data-frame-status-results]');
+    const results = marker?.textContent.trim() || this.resultsValue;
+    return this.statusWithOtherSources(target, results) || this.completedValue;
   }
 
   // Show an inline loading pill with live stopwatch
@@ -328,7 +323,7 @@ export default class extends Controller {
 
     const text = document.createElement("span");
     text.className = "flex-1";
-    let msg = this.buildMessageText();
+    let msg = this.buildMessageText(target);
     if (elapsedSec) msg += ` (${elapsedSec}s)`;
     text.textContent = msg;
 

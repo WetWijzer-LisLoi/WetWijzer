@@ -41,25 +41,27 @@ class JurisprudenceSearchService
       return SearchResult.new(results: [], total_count: 0) if query.present? && fields.empty?
 
       db = connection
-      conditions, bind_params = build_conditions(db, query, court, year, locale, subject: subject,
-                                                                                 fields: fields, exact: search_mode.to_s == 'exact',
-                                                                                 date_from: date_from, date_to: date_to)
+      conditions, bind_params = build_conditions(
+        db, query, court, year,
+        subject: subject, fields: fields, exact: search_mode.to_s == 'exact',
+        date_from: date_from, date_to: date_to
+      )
+      languages, language_binds = language_conditions(locale)
+      bind_params.concat(language_binds)
+      opinion = Search::OpinionClassification.sql('cases.case_number')
+      order = sort.to_s == 'date_asc' ? 'decision_date ASC, id ASC' : 'decision_date DESC, id ASC'
 
-      case source
-      when :opinions      then conditions << Search::OpinionClassification.sql('cases.case_number')
-      when :jurisprudence then conditions << "NOT (#{Search::OpinionClassification.sql('cases.case_number')})"
+      if conditions.empty? && %i[jurisprudence opinions].include?(source)
+        count_from, page_scope = browse_scopes(db, languages, source, opinion, order)
+      else
+        conditions << "(#{languages.join(' OR ')})" if languages.any?
+        conditions << opinion if source == :opinions
+        conditions << "NOT (#{opinion})" if source == :jurisprudence
+        where_clause = "WHERE #{conditions.join(' AND ')}" if conditions.any?
+        count_from = "cases #{where_clause}"
+        page_scope = "#{where_clause} ORDER BY #{order} LIMIT ? OFFSET ?"
       end
-      where_clause = "WHERE #{conditions.join(' AND ')}" if conditions.any?
-
-      # Get total count
-      count_sql = "SELECT COUNT(*) FROM cases #{where_clause}"
-      total = db.get_first_value(count_sql, bind_params).to_i
-
-      # Sorting
-      order = case sort.to_s
-              when 'date_asc' then 'decision_date ASC'
-              else 'decision_date DESC'
-              end
+      total = db.get_first_value("SELECT COUNT(*) FROM #{count_from}", bind_params).to_i
 
       # Pagination
       safe_page = [page.to_i, 1].max
@@ -70,12 +72,10 @@ class JurisprudenceSearchService
 
       sql = <<~SQL
         SELECT id, case_number, court, decision_date, summary, language_id
-        FROM cases #{where_clause}
-        ORDER BY #{order}, id ASC
-        LIMIT #{safe_per_page} OFFSET #{offset}
+        FROM cases #{page_scope}
       SQL
 
-      rows = db.execute(sql, bind_params).map do |row|
+      rows = db.execute(sql, [*bind_params, safe_per_page, offset]).map do |row|
         { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4],
           language_id: row[5], source: source == :opinions ? :opinions : :jurisprudence }
       end
@@ -135,7 +135,7 @@ class JurisprudenceSearchService
       [[condition], binds]
     end
 
-    def build_conditions(db, query, court, year, locale, subject: nil, fields: SEARCH_FIELDS, exact: false, date_from: nil, date_to: nil)
+    def build_conditions(db, query, court, year, subject: nil, fields: SEARCH_FIELDS, exact: false, date_from: nil, date_to: nil)
       conditions, bind_params = term_conditions(db, query, fields, exact: exact)
 
       if court.present?
@@ -168,22 +168,52 @@ class JurisprudenceSearchService
         bind_params.concat(values)
       end
 
-      conditions << language_condition(locale) unless locale.to_sym == :all
-
       [conditions, bind_params]
     end
 
-    def language_condition(locale)
+    def language_conditions(locale)
       case locale.to_sym
+      when :all
+        [[], []]
       when :de
-        'language_id = 3'
+        [['language_id = ?'], [3]]
       when :de_fr # the German site's default: German and French, as its dedicated page lists them
-        "(language_id IN (3, 2) OR case_number LIKE '%-FR')"
+        [['language_id IN (?, ?)', 'case_number LIKE ?'], [3, 2, '%-FR']]
       when :fr
-        "(language_id = 2 OR case_number LIKE '%-FR')"
+        [['language_id = ?', 'case_number LIKE ?'], [2, '%-FR']]
       else
-        "(language_id = 1 OR case_number LIKE '%-NL')"
+        [['language_id = ?', 'case_number LIKE ?'], [1, '%-NL']]
       end
+    end
+
+    # Each arm reads only IDs from the language or case-number index. Combining
+    # the predicates on a single row would scan cases with their full decisions.
+    def browse_matching_ids(languages, source, opinion)
+      opinion_ids = "SELECT id FROM cases WHERE #{opinion}"
+      if languages.empty?
+        return source == :opinions ? opinion_ids : "SELECT id FROM cases WHERE NOT #{opinion}"
+      end
+
+      language, suffix = languages
+      language_ids = "SELECT id FROM cases WHERE #{language}"
+      if suffix
+        # Materialize suffix matches separately so SQLite can read the case-number
+        # index without walking full decision rows in id order for the UNION.
+        language_ids += " UNION SELECT id FROM (WITH suffix_ids AS MATERIALIZED (SELECT id FROM cases WHERE #{suffix}) " \
+                        'SELECT id FROM suffix_ids)'
+      end
+      membership = source == :opinions ? 'INTERSECT' : 'EXCEPT'
+      "#{language_ids} #{membership} #{opinion_ids}"
+    end
+
+    def browse_scopes(db, languages, source, opinion, order)
+      # Some older copies lack the date index. Where available, walk it in page
+      # order and fetch the wide records only for the IDs on the requested page.
+      matching_ids = browse_matching_ids(languages, source, opinion)
+      date_index = db.get_first_value("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_date' AND tbl_name = 'cases'")
+      cases_by_date = date_index ? 'cases INDEXED BY idx_date' : 'cases'
+      page_ids = "SELECT id FROM #{cases_by_date} WHERE id IN (#{matching_ids}) ORDER BY #{order} LIMIT ? OFFSET ?"
+      ["(#{matching_ids})", "WHERE id IN (#{page_ids}) ORDER BY #{order}"]
     end
   end
 end

@@ -59,6 +59,11 @@
       </dd>
     </div>
     
+    <%# 1.1.136: a Gazette notice of an annulment by the Council of State and the act it concerns link each other
+        (LawAnnulment::Notices, laws/_annulment_notice); the status above stays the act's own. %>
+    <% notice_pair = law_annulment_notice(law) unless law.respond_to?(:fisconet?) && law.fisconet? %>
+    <%= render 'laws/annulment_notice', law: law, pair: notice_pair if notice_pair %>
+
     <!-- Language -->
     <div class="flex flex-col">
       <dt class="font-medium text-gray-500 dark:text-gray-400 tracking-wide">

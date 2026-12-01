@@ -53,13 +53,25 @@ module LegalChatbot
     # 140/2018 answer did not name "Parl. St., Kamer, 2013-2014, DOC 53-3144/001, p. 39", which closes its B.1.8 quotation)
     PREPARATORY_REFERENCE = /\(([^()]{0,40}?#{PREPARATORY_CITATION.source}[^()]{0,200})\)/
     MAX_PREPARATORY_REFERENCES = 3
+    # The document a reader asks about from its own page (ViewedDocument) is read whole up to this room. Sol
+    # 2026-12-01 06:43:18Z: asked how the committee voted, the answer said only article 1's vote was visible. Measured
+    # on production the same day, the excerpt of that report (6,886 characters, four votes) kept one vote at the 2,500
+    # of a parliamentary row, and still one at 7,000: a Dutch question matches few passages of the French text.
+    VIEWED_ROOM = 20_000
+    # The room the summary block of an excerpt takes at most (excerpt: [400, budget / 5].min)
+    SUMMARY_ROOM = 400
+    # Beyond VIEWED_ROOM, a viewed document keeps its opening and its closing, each up to this share of the room: a
+    # report's votes and a judgment's operative part and costs stand at its end.
+    ENDS_SHARE = 4
 
     module_function
 
     # court: the deciding court of a judgment, whose own name in the question selects the judgment, not a passage.
     # labels: the consideration labels that are this judgment's own when the question names several judgments
     # (JurisprudenceSearch.named_references); nil reads them from the question.
-    def excerpt(text, question, max_chars:, summary: nil, court: nil, labels: nil)
+    # ends: the document is the one viewed (ViewedDocument): when it is longer than the room, its opening and its closing
+    # stay beside the passages the question matches.
+    def excerpt(text, question, max_chars:, summary: nil, court: nil, labels: nil, ends: false)
       budget = max_chars.to_i
       return '' unless budget.positive?
 
@@ -79,10 +91,19 @@ module LegalChatbot
       literal_budget = budget - LITERAL_LABEL.length - summary_block.length
       if literal_budget < 160
         room = [budget - LITERAL_LABEL.length, 0].max
-        return (LITERAL_LABEL + literal_passages(body, question, room, court: court, labels: labels))[0, budget]
+        return (LITERAL_LABEL + literal_passages(body, question, room, court: court, labels: labels, ends: ends))[0, budget]
       end
 
-      LITERAL_LABEL + literal_passages(body, question, literal_budget, court: court, labels: labels) + summary_block
+      LITERAL_LABEL + literal_passages(body, question, literal_budget, court: court, labels: labels, ends: ends) + summary_block
+    end
+
+    # The room for the document viewed (ViewedDocument): what it needs to stand whole beside its labels and its summary,
+    # up to VIEWED_ROOM, and never less than the room it was given.
+    def viewed_room(text, room)
+      room = room.to_i
+      return room if room >= VIEWED_ROOM
+
+      (text.to_s.length + LITERAL_LABEL.length + SUMMARY_ROOM).clamp(room, VIEWED_ROOM)
     end
 
     # The room for a judgment's excerpt: chars, or more when the considerations the question names need it to stand
@@ -184,7 +205,7 @@ module LegalChatbot
       "\n#{SUMMARY_LABEL}#{text}\n"
     end
 
-    def literal_passages(text, question, budget, court: nil, labels: nil)
+    def literal_passages(text, question, budget, court: nil, labels: nil, ends: false)
       return '' unless budget.positive?
       return text if text.length <= budget
       return text[0, budget] if budget <= ELISION.length * 2
@@ -232,6 +253,17 @@ module LegalChatbot
         outcome = [units[operative][:start], units[last][:finish]]
         with_outcome = merge_ranges(selected + [outcome])
         selected = with_outcome if range_cost(text, [outcome]) <= budget / 3 && range_cost(text, with_outcome) <= budget
+      end
+      # The document viewed keeps its closing, and its opening when the question matches a passage elsewhere (with no
+      # match the opening already takes the room the passages leave).
+      if ends
+        share = budget / ENDS_SHARE
+        spans = [trailing_span(text, units, share)]
+        spans.unshift(leading_span(text, units, 0, text.length, share)) unless no_match
+        spans.compact.each do |span|
+          with_span = merge_ranges(selected + [span])
+          selected = with_span if range_cost(text, with_span) <= budget
+        end
       end
 
       ranked.each do |index|
@@ -332,6 +364,21 @@ module LegalChatbot
       cut = start + budget
       cut -= 1 while cut > start + 1 && !text[cut].match?(/[[:space:]]/)
       [start, cut]
+    end
+
+    # The end of the text: its last lines while they fit, else the end of its last line from a word; nil when the
+    # budget is too small for a passage.
+    def trailing_span(text, units, budget)
+      return nil if units.empty? || budget < 80
+
+      finish = units.last[:finish]
+      first = units.length - 1
+      first -= 1 while first.positive? && finish - units[first - 1][:start] <= budget
+      return [units[first][:start], finish] if finish - units[first][:start] <= budget
+
+      cut = finish - budget
+      cut += 1 while cut < finish - 1 && !text[cut - 1].match?(/[[:space:]]/)
+      [cut, finish]
     end
 
     # The question's terms without the words of the deciding court's own name. "Wat zegt het Grondwettelijk Hof over

@@ -1,0 +1,28 @@
+<%
+  sources = [
+    [@jurisprudence_searched, 'global_search.jurisprudence', @jurisprudence_total_count, @jurisprudence_error],
+    [@opinions_searched, 'search_sources.opinions', @opinions_total_count, @opinions_error],
+    [@parliamentary_searched, 'search_sources.parliamentary', @parliamentary_total_count, @parliamentary_error]
+  ]
+  statuses = sources.filter_map do |searched, name, count, error|
+    next unless searched
+
+    result = if error == :timeout
+               t('search_sources.timed_out')
+             elsif error || count.nil?
+               t('search_sources.unavailable')
+             else
+               t(:results_found, count: count)
+             end
+    t('loading_status.source_results', source: t(name), results: result)
+  end
+  # The legislation frame supplies its own status when its rows arrive. Without that frame,
+  # the selected sources are ready on the initial page; paging a section stays quiet.
+  data = { additional_results: statuses.join(' · ') }
+  if params[:source_legislation] != '0' && !@validation_failed
+    data[:frame_error_message] = t('loading_status.source_results', source: t('global_search.legislation'), results: t('search_sources.unavailable'))
+  elsif statuses.any? && request.headers['Turbo-Frame'] != 'search_results'
+    data.merge!(controller: 'frame-status', frame_status_announce_value: true, frame_status_duration_value: 0)
+  end
+%>
+<%= tag.div id: 'search-status-mount', class: 'w-full', data: data %>

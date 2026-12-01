@@ -420,7 +420,7 @@ nl:
 
   # Footer
   footer:
-    tagline: "Open-source zoekmachine voor Belgische wetgeving, rechtspraak en parlementaire documenten"
+    tagline: "Open-source zoekmachine voor Belgische wetgeving, rechtspraak, adviezen en parlementaire stukken"
     contact_us: "Contacteer ons:"
     github_tooltip: "Bekijk broncode op GitHub"
     version_tooltip: "Versie van de toepassing"

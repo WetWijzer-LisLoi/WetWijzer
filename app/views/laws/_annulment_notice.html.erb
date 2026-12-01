@@ -1,0 +1,29 @@
+<%# The Gazette's notice of an annulment by the Council of State and the act it concerns link each other
+    (LawAnnulment::Notices, 1.1.136; Sol 2026-12-01 07:37:41Z), with the publication dates of their Justel headers.
+    Neither page says that the act is annulled, or how far: the status above stays the act's own. %>
+<% notice_page = pair.notice == law.numac %>
+<% language_id = law_annulment_notice_language(law) %>
+<% other = law_annulment_notice_other(pair, notice_page: notice_page, language_id: language_id) %>
+<% lang = language_id == 1 ? 'nl' : 'fr' %>
+<div class="flex flex-col" data-law-annulment-notice="<%= notice_page ? 'notice' : 'act' %>">
+  <dt class="font-medium text-gray-500 dark:text-gray-400 tracking-wide"><%= law_annulment_text(:notice_label) %></dt>
+  <dd class="mt-1 space-y-1 text-xs text-gray-700 dark:text-gray-300 break-words">
+    <p data-law-annulment-notice-link="<%= other[:numac] %>">
+      <% if notice_page %>
+        <%= law_annulment_text(:notice_is, date: law_annulment_notice_date(pair.notice_published)) %>
+        <%# The heading stays as stored; a full stop ends the sentence only where the heading has none (Sol 11:17:16Z). %>
+        <a href="<%= law_path(other[:numac], language_id: language_id) %>" lang="<%= lang %>" class="text-(--accent-600) dark:text-(--accent-400) hover:underline" data-turbo-frame="_top"><%= other[:heading] %></a><%= '.' unless other[:heading].match?(/[.!?]\z/) %>
+      <% else %>
+        <%= law_annulment_text(:notice_for_act, date: law_annulment_notice_date(pair.notice_published)) %>
+        <a href="<%= law_path(other[:numac], language_id: language_id) %>" lang="<%= lang %>" class="text-(--accent-600) dark:text-(--accent-400) hover:underline" data-turbo-frame="_top"><%= other[:heading] %></a>
+      <% end %>
+    </p>
+    <% if notice_page %>
+      <p data-law-annulment-notice-act-date><%= law_annulment_text(:notice_act_published, date: law_annulment_notice_date(pair.act_published)) %></p>
+    <% end %>
+    <% if (article = pair.article_in(language_id)) %>
+      <p data-law-annulment-notice-article><%= law_annulment_text(:notice_article) %>: <span lang="<%= lang %>" class="italic"><%= article %></span></p>
+    <% end %>
+    <p data-law-annulment-notice-extent><%= law_annulment_text(:notice_extent) %></p>
+  </dd>
+</div>

@@ -1,16 +1,28 @@
 nl:
   search_sources:
     opinions: Adviezen
+    parliamentary: Parlementaire stukken
+    unavailable: tijdelijk niet beschikbaar
+    timed_out: zoekopdracht onderbroken wegens tijdslimiet
     decision: Beslissing
 fr:
   search_sources:
     opinions: Avis
+    parliamentary: Travaux parlementaires
+    unavailable: temporairement indisponible
+    timed_out: délai de recherche dépassé
     decision: Décision
 de:
   search_sources:
     opinions: Gutachten
+    parliamentary: Parlamentarische Dokumente
+    unavailable: vorübergehend nicht verfügbar
+    timed_out: Zeitlimit für die Suche überschritten
     decision: Entscheidung
 en:
   search_sources:
     opinions: Advisory opinions
+    parliamentary: Parliamentary documents
+    unavailable: temporarily unavailable
+    timed_out: search timed out
     decision: Decision

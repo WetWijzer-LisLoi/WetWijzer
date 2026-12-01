@@ -163,22 +163,22 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "02a8d85a582813a8917679312abe7b1b3cd1731066b18b3a6f8e6be05946e288",
+      "fingerprint": "d3cd7a29514fdeb2c47f44c37ce13cd2b70026920df71f2f8b6adf8d9b5e6728",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/services/jurisprudence_search_service.rb",
       "line": 78,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.execute(\"SELECT id, case_number, court, decision_date, summary, language_id\\nFROM cases #{\"WHERE #{((conditions << Search::OpinionClassification.sql(\"cases.case_number\")) or (conditions << \"NOT (#{Search::OpinionClassification.sql(\"cases.case_number\")})\")).join(\" AND \")}\"}\\nORDER BY #{(\"decision_date ASC\" or \"decision_date DESC\")}, id ASC\\nLIMIT #{per_page.to_i.clamp(1, 500)} OFFSET #{(([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 500))}\\n\", bind_params)",
+      "code": "connection.execute(\"SELECT id, case_number, court, decision_date, summary, language_id\\nFROM cases #{\"#{\"WHERE #{(((conditions << \"(#{languages.join(\" OR \")})\") << Search::OpinionClassification.sql(\"cases.case_number\")) << \"NOT (#{Search::OpinionClassification.sql(\"cases.case_number\")})\").join(\" AND \")}\"} ORDER BY #{(\"decision_date ASC, id ASC\" or \"decision_date DESC, id ASC\")} LIMIT ? OFFSET ?\"}\\n\", [*bind_params, per_page.to_i.clamp(1, 500), (([page.to_i, 1].max - 1) * per_page.to_i.clamp(1, 500))])",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "JurisprudenceSearchService",
         "method": "self.search"
       },
-      "user_input": "((conditions << Search::OpinionClassification.sql(\"cases.case_number\")) or (conditions << \"NOT (#{Search::OpinionClassification.sql(\"cases.case_number\")})\")).join(\" AND \")",
+      "user_input": "(((conditions << \"(#{languages.join(\" OR \")})\") << Search::OpinionClassification.sql(\"cases.case_number\")) << \"NOT (#{Search::OpinionClassification.sql(\"cases.case_number\")})\").join(\" AND \")",
       "confidence": "Medium",
-      "note": "False positive, re-verified against the code on 2026-11-28 after Sol's search commits (cd1290cbb, 4ee4fb44f) rewrote the query; it replaces entry 19593525e594 of the same method. The interpolated where_clause is conditions.join(' AND '). Every element comes from build_conditions and its helpers as a literal SQL fragment with ? placeholders, and every request value goes into bind_params, bound by db.execute: term_conditions binds the FTS expression to MATCH ? (its field names are SEARCH_FIELDS & fields, a whitelist) or uses Search::QueryTerms.like_condition, which raises unless every column name is a plain identifier and binds the escaped LIKE values; Search::JurisprudenceFilters.court and .subject return literal clauses or column LIKE ? with escaped, bound names; the year and the ISO dates are bound; language_condition returns one of three literal strings. The only fragment the source adds is Search::OpinionClassification.sql('cases.case_number'), built from that literal column name and fixed GLOB patterns. ORDER BY is 'decision_date ASC' or 'decision_date DESC' from a case statement, and LIMIT and OFFSET are clamped integers. If an edit ever interpolates a request value into a conditions element instead of binding it, this entry no longer applies and must be removed."
+      "note": "False positive reviewed on 57cc148df (2026-12-01), replacing 02a8d85a. Both filtered search and blank browsing bind values on db.execute. build_conditions binds search terms, court and subject labels, year and normalized dates. Search fields are intersected with SEARCH_FIELDS. Court label lists generate only placeholders. Language predicates, opinion GLOB patterns and the column passed to OpinionClassification.sql are fixed. browse_matching_ids combines these fragments with UNION and the fixed INTERSECT or EXCEPT operator. browse_scopes chooses a literal idx_date hint or plain cases, and the sort is one of two literal date/id orders. Both paths use LIMIT ? OFFSET ? with bounded page size and a nonnegative offset. The binding regression in jurisprudence_blank_browse_test.rb covers both page paths. Recheck this exception on changes to any SQL-producing helper as well as this call."
     },
     {
       "warning_type": "SQL Injection",
@@ -380,6 +380,6 @@
       "note": "The parameter never reaches the output. params[:numac] only selects the legislation row (served_legislation.find_by! raises otherwise); fisconet_page_code(@law, @fisconet_info) returns that row's stored base code or document type ('WIB 92', 'KB/WIB 92', 'BTW'), and TaxCrossLinking#linkify_tax_article_refs only compares it with the code a reference names (tax_other_act_reference: named_code != code) to keep another code's article as text. The output is the sanitized row HTML plus in-page anchors built from the page's own article numbers, as before the code: argument. [1.1.84, #663 follow-up, verified against code 2026-11-21. Review: 2027-02.]"
     }
   ],
-  "updated": "2026-11-29",
+  "updated": "2026-12-01",
   "brakeman_version": "8.0.5"
 }

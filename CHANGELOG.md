@@ -8,6 +8,25 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.136] - 2026-12-01
+
+### Added
+
+- The page of a Belgian Official Gazette notice of an annulment by the Council of State and the page of the act it concerns now link each other, each with its publication date, for the 32 notices whose act their records identify. Neither page says that the act is annulled or how far: WetWijzer holds no text of these notices beyond their heading, and the act's own legal status stays as its records give it.
+
+### Fixed
+
+- A search submitted with no keywords lists every selected source, with its filters, date order and pages, and the status line gives each source's count or says why it could not be read. Opening the search page with no keyword or source filter still lists legislation only.
+- The footer names advisory opinions among the sources it lists, in Dutch, French, German and English.
+- On phones, the Praxis banner on the homepage fits within the search controls: the logo and its link take the first row and the feature list the second, above the filters as before.
+
+## [1.1.135] - 2026-12-01
+
+### Fixed
+
+- A question asked from a judgment or a parliamentary document page about that document alone, such as what it says or decided, searches only the document's own source and reads the document whole, or for a very long one its opening and its end beside the passages the question matches, so that a report's votes and a judgment's operative part, such as who bears the costs, reach the answer. A question about the reader's own situation, a comparison, or another law or decision still searches the other selected sources and reads the document beside them, also whole.
+- The header no longer shows a vertical divider before the profile menu.
+
 ## [1.1.134] - 2026-12-01
 
 ### Fixed

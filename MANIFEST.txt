@@ -337,6 +337,7 @@ app/services/history_inline_comparison.rb
 app/services/invoice_service.rb
 app/services/jurisprudence_search_service.rb
 app/services/law_annulment.rb
+app/services/law_annulment/notices.rb
 app/services/law_common_names.rb
 app/services/law_search_constants.rb
 app/services/law_search_service.rb
@@ -554,6 +555,7 @@ app/views/jurisprudence/_reference.html.erb
 app/views/jurisprudence/_results.html.erb
 app/views/jurisprudence/index.html.erb
 app/views/jurisprudence/show.html.erb
+app/views/laws/_annulment_notice.html.erb
 app/views/laws/_annulment_status.html.erb
 app/views/laws/_article_exdec_section.html.erb
 app/views/laws/_articles.html.erb
@@ -589,6 +591,7 @@ app/views/laws/_related_sources_content.html.erb
 app/views/laws/_search_field_choices.html.erb
 app/views/laws/_search_hints.html.erb
 app/views/laws/_search_results.html.erb
+app/views/laws/_search_status.html.erb
 app/views/laws/_sort_dropdown.html.erb
 app/views/laws/_source_empty_state.html.erb
 app/views/laws/_title.html.erb
@@ -968,6 +971,7 @@ public/vite/assets/application-C2rFzRkE.js
 public/vite/assets/application-C5-T8Xsv.js
 public/vite/assets/application-C5z1BICl.css
 public/vite/assets/application-C6k_wDJG.css
+public/vite/assets/application-C6sWxFIF.css
 public/vite/assets/application-CBormHI8.js
 public/vite/assets/application-CDdQnrxc.js
 public/vite/assets/application-CFcQDgA2.js
@@ -998,6 +1002,7 @@ public/vite/assets/application-CnTvLShx.css
 public/vite/assets/application-Co5339E1.js
 public/vite/assets/application-Co6lhnkz.js
 public/vite/assets/application-CqcCHVTp.js
+public/vite/assets/application-CrzOvLdi.js
 public/vite/assets/application-CsUHHBNJ.js
 public/vite/assets/application-CzAPG3zX.js
 public/vite/assets/application-CzS3DFdH.css
@@ -1005,6 +1010,7 @@ public/vite/assets/application-CzxfxDkz.js
 public/vite/assets/application-D2TFwy0P.js
 public/vite/assets/application-D2Zf7JcF.js
 public/vite/assets/application-D39EdJKS.css
+public/vite/assets/application-D3d4vRlA.js
 public/vite/assets/application-D5IORe4o.css
 public/vite/assets/application-D5oEptVa.js
 public/vite/assets/application-D6iDaEmU.js
@@ -1065,6 +1071,7 @@ public/vite/assets/application-btLrvqaC.js
 public/vite/assets/application-gMP1fhAG.css
 public/vite/assets/application-iYUwRfOq.css
 public/vite/assets/application-m9Pjw725.css
+public/vite/assets/application-pH9k0UKM.css
 public/vite/assets/application-vKyM2vBR.js
 public/vite/assets/application-vQ4NhOm-.js
 public/vite/assets/application-vw_yRi4x.js
