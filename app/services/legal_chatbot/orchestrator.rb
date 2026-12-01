@@ -53,7 +53,9 @@ module LegalChatbot
     # sources only when their subject is asked, noise counts as a regional
     # subject, and the stale general row of the 1973 Act Art. 10 is never
     # current law for a present-day question.
-    RETRIEVAL_VERSION = 'retrieval_2026_11_30_r50'
+    # r51 (1.1.132): the flexi-job scope reads LawAnnulment's status; the off-premises chapter of book VI leaves an
+    # online purchase; Art. VI.49 joins a distance-withdrawal question.
+    RETRIEVAL_VERSION = 'retrieval_2026_11_30_r51'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -587,7 +589,6 @@ module LegalChatbot
       ChatbotAnswerSafety.validate_visible_answer!(answer)
       t_llm = ((Time.current - phase_start) * 1000).round
 
-      suggestions = generate_follow_up_suggestions(retrieval_question)
       total_ms = ((Time.current - start_time) * 1000).round
 
       # Performance instrumentation - grep for [Perf] to diagnose latency
@@ -878,7 +879,8 @@ module LegalChatbot
         ) + fisconet_search_svc.format_sources(tax_articles) +
                  regional_search_svc.format_sources(regional_docs) +
                  source_formatter_svc.format_authoritative(authoritative_docs),
-        suggestions: suggestions,
+        # The visible answer is final here: a suggestion it explains gives way (Sol 2026-11-30 22:05:16Z)
+        suggestions: generate_follow_up_suggestions(retrieval_question, answer: clean_answer),
         language: @language,
         # Server-side QuoteGuard has checked every blockquote that remains in
         # `answer`. The benchmark can trust this compact attestation without

@@ -8,6 +8,19 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.132] - 2026-12-01
+
+### Added
+
+- The law page and the legislation results mark an act that a court annulled as a whole: "Vernietigd" ("Annulé", "Für nichtig erklärt", "Annulled"), one compact badge by the title in the results. The law page names the court and quotes the Justel notes of both titles in their own language. For an act checked in the judgment itself it links that judgment and gives the effects the judgment maintained, as for the laws of 18 July and 30 October 2018 (Constitutional Court judgment 53/2020, effects maintained for services performed until 31 December 2020). A repeal that Justel also records stays visible on the law page, attributed to Justel. The status comes from both full titles of the act and the judgments read in full. An annulment by another act, a republication notice, or a note that limits the annulment to articles, words, another act or a suspension gives none. Where a note gives a judgment date before the act itself, that date is not shown.
+
+### Fixed
+
+- Flexi-job questions on the reference quarter leave out the acts with that status, and keep them when the question names the act, asks about the annulment or the effects maintained, or about work before 2021, 31 December 2020 included.
+- Answers on an online purchase no longer show the articles on contracts concluded outside the trader's premises (Art. VI.63/1 and VI.64 to VI.74 of the Code of Economic Law), unless the question raises that channel.
+- A question on withdrawing from an online purchase also gets Art. VI.49 of the Code of Economic Law (the notice of withdrawal, sent in time, and its proof), except a question about custom goods.
+- The suggested questions on flexi-jobs and on online purchases leave out what the reader already asked in their own words or what the answer explained, and offer the next ones: a flexi-job with one's own employer or during a notice period, the refund, and the cost of sending goods back.
+
 ## [1.1.131] - 2026-11-30
 
 ### Fixed

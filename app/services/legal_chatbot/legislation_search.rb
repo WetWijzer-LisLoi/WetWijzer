@@ -1903,6 +1903,11 @@ module LegalChatbot
     WITHDRAWAL_RIGHT_QUERY_PATTERN = /\b(?:herroep\p{L}*|bedenktijd|r[ée]tractation|r[ée]tracter|withdraw\p{L}*|cooling[-\s]off|Widerruf\p{L}*)\b/iu
     DISTANCE_WITHDRAWAL_PATTERN = /\A(?=.*#{FocusedTopicSourceScope::DISTANCE_SALE})(?=.*#{WITHDRAWAL_RIGHT_QUERY_PATTERN})/imu
     CUSTOM_GOODS_WITHDRAWAL_PATTERN = /\A(?=.*#{FocusedTopicSourceScope::CUSTOM_GOODS})#{DISTANCE_WITHDRAWAL_PATTERN}/imu
+    # Sol 2026-11-30 21:32:40Z (production 1.1.131, turn 4): "wat is de wettelijke bedenktijd voor een online aankoop?"
+    # lost Art. VI.49 while the answer explained the timely dispatch and the burden of proof. VI.49 (read in full NL and
+    # FR, 2026-11-30): the notice before the period ends (§ 1), the period kept by sending it in time (§ 2), the burden
+    # of proof on the consumer (§ 4). It comes with VI.47 unless the question is about the exception for custom goods.
+    DISTANCE_WITHDRAWAL_EXERCISE_PATTERN = /\A(?!.*#{FocusedTopicSourceScope::CUSTOM_GOODS})#{DISTANCE_WITHDRAWAL_PATTERN}/imu
     # The timeshare and long-term holiday products act (2011011331) has its
     # own withdrawal period, so the same sample also showed its Art. 15 unused
     # beside the general consumer answer (Sol 2026-11-18 13:42:47Z).
@@ -2559,7 +2564,22 @@ module LegalChatbot
                           rechte\s+(?:des|der|eines|hat\s+der|hat\s+ein)\s+(?:verbraucher|k[äa]ufer)\p{L}*|cancel\p{L}*|
                           withdraw\p{L}*|refund\p{L}*|(?:my|our|your)\s+rights|(?:consumer|buyer)(?:s|['’]s|s['’])?\s+rights|
                           rights\s+(?:of|does|do)\s+(?:the\s+|a\s+)?(?:consumer|buyer)\p{L}*)(?![[:alnum:]])/iux
-    OFF_PREMISES_PATTERN = /\A(?!(?=.*#{OFF_PREMISES_PERMIT})(?!.*#{OFF_PREMISES_BUYER}))(?:(?=.*#{OFF_PREMISES_STRONG.source})|(?=.*?#{OFF_PREMISES_DOOR.source})(?=.*#{OFF_PREMISES_SALE.source})|(?!.*#{OFF_PREMISES_PHONE.source})(?=.*#{OFF_PREMISES_CANVASS.source})(?=.*#{OFF_PREMISES_SALE.source})|(?=.*?#{OFF_PREMISES_HOME_VISIT.source})(?=.*#{OFF_PREMISES_VISITOR})(?=.*#{OFF_PREMISES_SALE.source}))/imu
+    # Sol 2026-11-30 22:54:28Z and 22:59:53Z: a comparison of the two channels can name the second one as "außerhalb der
+    # Geschäftsräume", "en dehors des locaux (commerciaux)" or "outside the business premises", words that can also say
+    # where an online order was delivered ("livré en dehors des locaux de mon employeur"). Such a place names the channel
+    # when the conclusion of a contract stands beside it in its sentence, no delivery word between them, and no delivery
+    # word follows the place first ("einem außerhalb der Geschäftsräume geschlossenen Vertrag", "un contrat conclu en
+    # dehors des locaux commerciaux"; not "die Ware außerhalb der Geschäftsräume meines Arbeitgebers geliefert").
+    OFF_PREMISES_PLACE = /(?:au(?:ß|ss)erhalb\s+der\s+gesch(?:ä|ae)ftsr(?:ä|ae)ume|(?:en\s+)?dehors\s+des\s+locaux|hors\s+des\s+locaux|
+                          en\s+dehors\s+de\s+l['’]\s*[ée]tablissement|outside\s+(?:the\s+|a\s+)?(?:trader['’]s\s+|business\s+)?premises)/iux
+    OFF_PREMISES_CONCLUDED = /(?<![[:alnum:]])(?:(?:ab)?geschlossen\p{L}*|vertr(?:a|ä)g(?:e|en|es|s)?|gesloten|afgesloten|aangegaan|
+                              overeenkomst(?:en)?|conclu(?:e|s|es)?|souscrit\p{L}*|sign[ée](?:e|s|es)?|contrats?|ondertekend|
+                              unterschrieben|concluded|signed|contracts?)(?![[:alnum:]])/iux
+    # The parts are embedded whole (#{...}), each with its own flags.
+    OFF_PREMISES_CONTRACTED_PLACE = /#{OFF_PREMISES_PLACE}(?:(?!#{OFF_PREMISES_DELIVERY})[^.;?!\n]){0,40}?#{OFF_PREMISES_CONCLUDED}|
+                                     #{OFF_PREMISES_CONCLUDED}(?:(?!#{OFF_PREMISES_DELIVERY})[^.;?!\n]){0,40}?#{OFF_PREMISES_PLACE}
+                                     (?!(?:(?!#{OFF_PREMISES_CONCLUDED})[^.;?!\n]){0,40}?#{OFF_PREMISES_DELIVERY})/iux
+    OFF_PREMISES_PATTERN = /\A(?!(?=.*#{OFF_PREMISES_PERMIT})(?!.*#{OFF_PREMISES_BUYER}))(?:(?=.*#{OFF_PREMISES_STRONG.source})|(?=.*#{OFF_PREMISES_CONTRACTED_PLACE})|(?=.*?#{OFF_PREMISES_DOOR.source})(?=.*#{OFF_PREMISES_SALE.source})|(?!.*#{OFF_PREMISES_PHONE.source})(?=.*#{OFF_PREMISES_CANVASS.source})(?=.*#{OFF_PREMISES_SALE.source})|(?=.*?#{OFF_PREMISES_HOME_VISIT.source})(?=.*#{OFF_PREMISES_VISITOR})(?=.*#{OFF_PREMISES_SALE.source}))/imu
     # Sol 2026-11-23 15:08:27Z (live 1.1.95): "Een handelaar komt op 3 maart 2026 bij mij thuis, buiten zijn
     # verkoopruimte. [...] Ik ontvang de verplichte informatie over het herroepingsrecht pas op 10 maart 2027. [...] Op welke
     # datum verstrijkt mijn herroepingstermijn?" got the distance contract's VI.47 and VI.48 and neither VI.67 nor VI.68.
@@ -3054,6 +3074,7 @@ module LegalChatbot
       [FocusedTopicSourceScope::FLEXI_QUARTER, '2015205102', '4'],
       [FocusedTopicSourceScope::FLEXI_PENSIONER, '2015205102', '3'],
       [DISTANCE_WITHDRAWAL_PATTERN, '2013A11134', 'VI.47'],
+      [DISTANCE_WITHDRAWAL_EXERCISE_PATTERN, '2013A11134', 'VI.49'],
       [CUSTOM_GOODS_WITHDRAWAL_PATTERN, '2013A11134', 'VI.53'],
       # How the consumer tells the trader of the withdrawal (Sol 2026-11-16 16:49:59Z: the follow-up "Welk artikel
       # regelt die kennisgeving?" missed Art. VI.49 § 1).
@@ -3742,6 +3763,7 @@ module LegalChatbot
     # Filter articles by title relevance to the question
     def filter_by_title_relevance(articles, question)
       telemarketing_scope_resolver.preload(articles) if TelemarketingPrivacyIntent.topic?(question)
+      preload_annulments(articles, question)
       question_lower = question.downcase
       # scan (not split) strips punctuation so 'verkoop?' matches title word
       # 'verkoop'; keep important short legal tokens ('btw', 'cao', ...) that
@@ -5068,6 +5090,7 @@ module LegalChatbot
 
     def scope_articles_to_question(articles, question)
       telemarketing_scope_resolver.preload(articles) if TelemarketingPrivacyIntent.topic?(question)
+      preload_annulments(articles, question)
       safe_articles = articles.reject do |article|
         numac = (article[:numac] || article['numac']).to_s
         explicitly_selected = article[:pinned] || article['pinned'] || @context_numacs.map(&:to_s).include?(numac)
@@ -5154,17 +5177,29 @@ module LegalChatbot
 
       self.class.contextual_source_relevant?(article, question, telemarketing_scope_resolver: telemarketing_scope_resolver,
                                                                 selected_law: @selected_law_numac,
-                                                                viewing: @context_numacs.present?)
+                                                                viewing: @context_numacs.present?,
+                                                                annulment_resolver: annulment_resolver)
     end
 
     def telemarketing_scope_resolver
       @telemarketing_scope_resolver ||= TelemarketingLawEnforcementScope::Resolver.new
     end
 
+    # The annulment status of the acts of a candidate set (FocusedTopicSourceScope, flexi-job questions): their titles
+    # are read once per search, in one query at the list boundaries (Sol 2026-11-30 19:29:12Z, decision 4).
+    def annulment_resolver
+      @annulment_resolver ||= LawAnnulment::Resolver.new
+    end
+
+    def preload_annulments(articles, question)
+      annulment_resolver.preload(articles) if question.to_s.match?(FocusedTopicSourceScope::FLEXI_QUARTER)
+    end
+
     # Shared by the federal candidate routes and the regional-result boundary.
     # RegionalSearch emits :title rather than :law_title; neither lane should
     # acquire a specialist exception just because its adapter uses another key.
-    def self.contextual_source_relevant?(article, question, telemarketing_scope_resolver: nil, selected_law: nil, viewing: false)
+    def self.contextual_source_relevant?(article, question, telemarketing_scope_resolver: nil, selected_law: nil, viewing: false,
+                                         annulment_resolver: nil)
       question = question.to_s
       numac = article[:numac] || article['numac']
       # Before the selection shortcuts: a named law does not make its
@@ -5176,7 +5211,7 @@ module LegalChatbot
       return false unless TelemarketingLawEnforcementScope.source_relevant?(article, question, resolver: telemarketing_scope_resolver)
 
       return false unless MunicipalSanctionsSourceScope.source_relevant?(article, question: question)
-      return false unless FocusedTopicSourceScope.source_relevant?(article, question)
+      return false unless FocusedTopicSourceScope.source_relevant?(article, question, annulment_resolver: annulment_resolver)
       return false unless VehicleHeadlightGlareSourceScope.source_relevant?(article, question)
       return false unless CommercialWebsiteIntent.source_relevant?(article, question)
       return false unless AirPassengerSourceScope.source_relevant?(article, question)

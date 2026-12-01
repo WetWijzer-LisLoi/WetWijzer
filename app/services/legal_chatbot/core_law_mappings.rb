@@ -1777,27 +1777,43 @@ module LegalChatbot
       'verjaringstermijn' => %w[verjaring termijn vervaltermijn prescription]
     }.freeze
 
-    # Follow-up suggestions by topic and answer language.
+    # Follow-up suggestions by topic and answer language. Three are shown; a topic with more lists them in order, and
+    # FOLLOW_UP_SUGGESTION_SUBJECTS says which one a conversation has already asked about.
     FOLLOW_UP_SUGGESTIONS = {
+      # The fourth and fifth: Art. 4 § 1, a) and c) of the law of 16 November 2015 (2015205102, read in full 2026-11-30):
+      # no flexi-job with the employer of another contract of the same worker, none during a notice period.
       'flexi-job' => {
         nl: ['Hoe bepaal ik het referentiekwartaal voor een flexi-job?', 'Welke flexi-jobvoorwaarden gelden voor gepensioneerden?',
-             'Welke arbeid telt mee voor de vier vijfde bij een flexi-job?'],
+             'Welke arbeid telt mee voor de vier vijfde bij een flexi-job?', 'Mag ik een flexi-job doen bij mijn eigen werkgever?',
+             'Mag ik een flexi-job doen tijdens mijn opzegtermijn?'],
         fr: ['Comment déterminer le trimestre de référence pour un flexi-job ?', 'Quelles conditions du flexi-job s’appliquent aux pensionnés ?',
-             'Quelles prestations comptent pour les quatre cinquièmes dans le cadre d’un flexi-job ?'],
+             'Quelles prestations comptent pour les quatre cinquièmes dans le cadre d’un flexi-job ?',
+             'Puis-je exercer un flexi-job chez mon propre employeur ?', 'Puis-je exercer un flexi-job pendant mon préavis ?'],
         de: ['Wie bestimme ich das Referenzquartal für einen Flexi-Job?', 'Welche Flexi-Job-Regeln gelten im Ruhestand?',
-             'Welche Beschäftigungszeiten zählen für die Vierfünftelregel beim Flexi-Job?'],
+             'Welche Beschäftigungszeiten zählen für die Vierfünftelregel beim Flexi-Job?',
+             'Darf ich einen Flexi-Job bei meinem eigenen Arbeitgeber ausüben?', 'Darf ich während meiner Kündigungsfrist einen Flexi-Job ausüben?'],
         en: ['How do I work out the reference quarter for a flexi-job?', 'Which flexi-job conditions apply to pensioners?',
-             'Which work counts towards the four-fifths requirement for a flexi-job?']
+             'Which work counts towards the four-fifths requirement for a flexi-job?', 'Can I do a flexi-job for my own employer?',
+             'Can I do a flexi-job during my notice period?']
       },
+      # The fourth and fifth: Art. VI.50 § 1 (the refund within 14 days) and Art. VI.51 § 1 (the consumer bears only the
+      # direct cost of sending the goods back) of the Code of Economic Law, read in full 2026-11-30.
       'distance_sale' => {
         nl: ['Wanneer begint de bedenktijd bij een online aankoop?', 'Welke uitzonderingen gelden voor het herroepingsrecht bij een online aankoop?',
-             'Hoe meld ik de herroeping van een online aankoop aan de verkoper?'],
+             'Hoe meld ik de herroeping van een online aankoop aan de verkoper?',
+             'Binnen welke termijn moet de verkoper mij terugbetalen na een herroeping?',
+             'Wie betaalt de kosten om een online aankoop terug te sturen?'],
         fr: ['Quand le délai de rétractation commence-t-il pour un achat en ligne ?', 'Quelles exceptions au droit de rétractation existent pour un achat en ligne ?',
-             'Comment notifier au vendeur ma rétractation pour un achat en ligne ?'],
+             'Comment notifier au vendeur ma rétractation pour un achat en ligne ?',
+             'Dans quel délai le vendeur doit-il me rembourser après une rétractation ?',
+             'Qui paie les frais de renvoi d’un achat en ligne ?'],
         de: ['Wann beginnt die Widerrufsfrist bei einem Fernabsatzvertrag?', 'Welche Ausnahmen vom Widerrufsrecht gelten im Fernabsatz?',
-             'Wie erkläre ich dem Verkäufer den Widerruf eines Fernabsatzvertrags?'],
+             'Wie erkläre ich dem Verkäufer den Widerruf eines Fernabsatzvertrags?',
+             'Innerhalb welcher Frist muss der Verkäufer nach einem Widerruf erstatten?',
+             'Wer zahlt die Kosten der Rücksendung bei einem Fernabsatzvertrag?'],
         en: ['When does the cooling-off period start for an online purchase?', 'Which online purchases are exempt from the right of withdrawal?',
-             'How do I tell the seller I am withdrawing from an online purchase?']
+             'How do I tell the seller I am withdrawing from an online purchase?', 'How soon must the seller refund me after I withdraw?',
+             'Who pays to send back an online purchase?']
       },
       # Employment - NL
       'opzeg' => {
@@ -2001,6 +2017,103 @@ module LegalChatbot
         en: ['Where can I get legal advice?', 'How do I start legal proceedings?', 'What is pro deo legal aid?'],
         de: ['Wo kann ich Rechtsberatung bekommen?', 'Wie leite ich ein Gerichtsverfahren ein?', 'Was ist Prozesskostenhilfe?']
       }
+    }.freeze
+
+    # Sol 2026-11-30 21:32:40Z (production 1.1.131): within a topic the same three suggestions came back, including the
+    # one the conversation had just asked (pensioners after turn 3, the exceptions after turns 5 and 6). Per suggestion,
+    # in the order of the topic's lists, what the reader's questions say when they have asked it already in their own
+    # words; such a suggestion gives way to the topic's next one.
+    FOLLOW_UP_SUGGESTION_SUBJECTS = {
+      'flexi-job' => [
+        /(?<![[:alnum:]])(?:wat|hoe|que|quel\p{L}*|quoi|comment|was|wie|what|how)(?![[:alnum:]])[^?\n]{0,25}(?:kwartaal|trimestre|quartal|quarter)|
+         referentiekwartaal|trimestre\s+de\s+r[ée]f[ée]rence|referenzquartal|reference\s+quarter/ixu,
+        /(?<![[:alnum:]])(?:gepensioneerd\p{L}*|pensioen\p{L}*|pensionn[ée]\p{L}*|retrait[ée]\p{L}*|ruhestand|rentner\p{L}*|
+         pensioner\p{L}*|retire[ds]?|retirees?)(?![[:alnum:]])/ixu,
+        %r{vier\s*vijfde|4\s*/\s*5|quatre\s+cinqui[èe]mes|vierf[üu]nftel\p{L}*|four[-\s]fifths}iu,
+        /(?:eigen|zelfde|dezelfde)\s+werkgever|(?:propre|m[êe]me)\s+employeur|(?:eigenen|selben|gleichen)\s+arbeitgeber|
+         (?:own|same)\s+employer/ixu,
+        /(?<![[:alnum:]])(?:opzeg\p{L}*|pr[ée]avis|k[üu]ndigungsfrist\p{L}*|notice\s+period)(?![[:alnum:]])/ixu
+      ],
+      'distance_sale' => [
+        /(?<![[:alnum:]])(?:wanneer|quand|wann|when)(?![[:alnum:]])[^?\n]{0,40}(?:begin\p{L}*|start\p{L}*|commence\p{L}*)|
+         vanaf\s+wanneer|[àa]\s+partir\s+de\s+quand|ab\s+wann/ixu,
+        /(?<![[:alnum:]])(?:uitzondering\p{L}*|maatwerk|op\s+maat|eigen\s+maten|specificaties|exceptions?|sur\s+mesure|
+         personnalis[ée]\p{L}*|ausnahme\p{L}*|ma[ßs]anfertigung\p{L}*|exempt\p{L}*|custom[-\s]made|made\s+to\s+order|
+         personali[sz]ed)(?![[:alnum:]])/ixu,
+        /(?<![[:alnum:]])(?:meld\p{L}*|kennisgev\p{L}*|kennis\s+geven|op\s+de\s+hoogte|verwittig\p{L}*|notifi\p{L}*|
+         informer|pr[ée]venir|mitteil\p{L}*|erkl[äa]r\p{L}*|notify\p{L}*|tell\s+the\s+seller)(?![[:alnum:]])/ixu,
+        /(?<![[:alnum:]])(?:terugbeta\p{L}*|terug\s+te\s+betalen|rembours\p{L}*|erstatt\p{L}*|refund\p{L}*)(?![[:alnum:]])/ixu,
+        /(?<![[:alnum:]])(?:terug\s*(?:te\s+)?(?:sturen|zenden)|terugzend\p{L}*|terugstur\p{L}*|retourkosten|renvoi\p{L}*|
+         frais\s+de\s+retour|r[üu]cksend\p{L}*|send\p{L}*\s+(?:it\s+)?back|return\s+(?:costs?|shipping))(?![[:alnum:]])/ixu
+      ]
+    }.freeze
+    FOLLOW_UP_SUGGESTIONS_SHOWN = 3
+
+    # Sol 2026-11-30 22:05:16Z: the visible answer of the turn can have explained a suggestion as well. It has when the
+    # subject stands within one line, close to what explains it (when the period starts, which goods are excepted, the
+    # form to use, the refund's days, the cost of sending back; what the quarter is, the rule for pensioners, what counts
+    # for four fifths, the own employer, the notice period). A bare mention, or a source card's title, is no explanation.
+    def self.explained(subject, explanation, within: 100)
+      /(?:#{subject})[^\n]{0,#{within}}?(?:#{explanation})|(?:#{explanation})[^\n]{0,#{within}}?(?:#{subject})/iu
+    end
+
+    FOLLOW_UP_SUGGESTION_EXPLAINED = {
+      'flexi-job' => [
+        explained('kwartaal\s+T\b|trimestre\s+T\b|quartal\s+T\b|quarter\s+T\b|referentiekwartaal|trimestre\s+de\s+r[ée]f[ée]rence|' \
+                  'referenzquartal|reference\s+quarter',
+                  '\b(?:betekent|verwijst\s+naar|is\s+het\s+kwartaal|drie\s+kwartalen|d[ée]signe|correspond|est\s+le\s+trimestre|' \
+                  'trois\s+trimestres|bezeichnet|bedeutet|ist\s+das\s+Quartal|drei\s+Quartale|means|refers\s+to|is\s+the\s+quarter|' \
+                  'three\s+quarters)\b', within: 80),
+        explained('gepensioneerd\p{L}*|pensionn\p{L}*|retrait[ée]\p{L}*|Ruhestand|Rentner\p{L}*|pensioner\p{L}*|retire[ds]?\b',
+                  'niet\s+van\s+toepassing|geldt\s+niet|vrijgesteld|hoeft\s+niet|art(?:ikel|\.)\s*3,\s*7°|overgangsuitkering|' \
+                  'ne\s+s[\'’]applique\s+pas|dispens\p{L}*|n[\'’]est\s+pas\s+requis|allocation\s+de\s+transition|gilt\s+nicht|' \
+                  'ausgenommen|nicht\s+erforderlich|does\s+not\s+apply|exempt\p{L}*|not\s+required|transition\s+benefit', within: 120),
+        explained('4\s*/\s*5|vier\s*vijfde|quatre\s+cinqui[èe]mes|vier\s+f[üu]nftel|vierf[üu]nftel\p{L}*|four[-\s]fifths',
+                  '\b(?:meegeteld|meegerekend|gelijkgesteld|telt\s+niet|tellen\s+niet|schorsing\p{L}*|pris\s+en\s+compte|' \
+                  'ne\s+compte\s+pas|assimil\p{L}*|ber[üu]cksichtigt|gleichgestellt|z[äa]hlt\s+nicht|taken\s+into\s+account|' \
+                  'does\s+not\s+count|treated\s+as)\b', within: 120),
+        explained('(?:dezelfde|eigen|zelfde)\s+werkgever|(?:m[êe]me|propre)\s+employeur|(?:demselben|gleichen|eigenen)\s+Arbeitgeber|' \
+                  '(?:same|own)\s+employer',
+                  '\b(?:niet|geen|uitgesloten|pas|exclu\p{L}*|interdit\p{L}*|nicht|ausgeschlossen|not|cannot|excluded)\b', within: 60),
+        explained('opzeg(?:gings)?termijn|pr[ée]avis|k[üu]ndigungsfrist|notice\s+period',
+                  '\b(?:niet|geen|uitgesloten|pas|exclu\p{L}*|nicht|ausgeschlossen|not|cannot|excluded)\b', within: 80)
+      ],
+      'distance_sale' => [
+        explained('bedenktijd|herroepingstermijn|termijn|d[ée]lai|Widerrufsfrist|Frist|cooling-off|period',
+                  '\b(?:(?:begint|loopt|gaat\s+in|commence|court|d[ée]bute|beginnt|l[äa]uft|starts?|begins?|runs)\s+' \
+                  '(?:op\s+|vanaf\s+|na\s+|le\s+|au\s+|[àa]\s+|am\s+|ab\s+|mit\s+|on\s+|from\s+|with\s+)?' \
+                  '(?:de|het|la|le|l[\'’]|dem|der|the)?\s*(?:dag|jour|Tag|day|lendemain|ontvangst|levering|r[ée]ception|' \
+                  'livraison|Erhalt|Lieferung|receipt|delivery)|vanaf\s+de\s+dag|de\s+dag\s+na|[àa]\s+compter\s+du|ab\s+dem\s+Tag|' \
+                  'from\s+the\s+day|the\s+day\s+after)', within: 80),
+        explained('uitzondering\p{L}*|geldt\s+(?:het\s+herroepingsrecht\s+)?niet|niet\s+van\s+toepassing|exception\p{L}*|' \
+                  'ne\s+s[\'’]applique\s+pas|Ausnahme\p{L}*|gilt\s+nicht|does\s+not\s+apply|exempt\p{L}*',
+                  'maatwerk|specificaties|op\s+maat|gepersonaliseerd\p{L}*|bederf\p{L}*|verzegel\p{L}*|digitale\s+inhoud|' \
+                  'sur\s+mesure|personnalis\p{L}*|p[ée]rissable\p{L}*|scell[ée]\p{L}*|contenu\s+num[ée]rique|' \
+                  'Ma[ßs]anfertigung\p{L}*|personalisiert\p{L}*|verderblich\p{L}*|versiegelt\p{L}*|digitale\s+Inhalte|' \
+                  'custom|made\s+to\s+(?:order|measure)|personali[sz]ed|perishable|sealed|digital\s+content|VI\.53', within: 120),
+        # The form or statement to use; the withdrawal function of an online interface (Art. VI.61/2; Sol 22:09:36Z: "u
+        # kunt de overeenkomst ook herroepen via de daar voorziene herroepingsfunctie"); the notice sent before the period
+        # ends (Art. VI.49 § 2). A bare "Art. VI.61/2" explains nothing.
+        Regexp.union(
+          explained('modelformulier|ondubbelzinnige\s+verklaring|formulaire\s+(?:type\s+)?de\s+r[ée]tractation|' \
+                    'd[ée]claration\s+d[ée]nu[ée]e\s+d[\'’]ambigu[ïi]t[ée]|Muster-?Widerrufsformular|eindeutige\s+Erkl[äa]rung|' \
+                    'model\s+(?:withdrawal\s+)?form|unequivocal\s+statement',
+                    '\b(?:gebruik\p{L}*|stuur\p{L}*|verstuur\p{L}*|verzend\p{L}*|meld\p{L}*|meedel\p{L}*|op\s+de\s+hoogte|invul\p{L}*|' \
+                    'utilis\p{L}*|envoy\p{L}*|adress\p{L}*|inform\p{L}*|rempli\p{L}*|verwend\p{L}*|schick\p{L}*|send\p{L}*|' \
+                    'use[sd]?|using|fill\p{L}*)\b', within: 100),
+          explained('herroepingsfunctie|fonction\s+de\s+r[ée]tractation|Widerrufsfunktion|withdrawal\s+function',
+                    '\b(?:herroepen|herroept|gebruik\p{L}*|klik\p{L}*|druk\p{L}*|r[ée]tracter|utilis\p{L}*|cliqu\p{L}*|widerrufen|' \
+                    'nutz\p{L}*|klick\p{L}*|withdraw|use[sd]?|using|click\p{L}*)\b', within: 80),
+          explained('\b(?:verklaring|mededeling|kennisgeving|d[ée]claration|communication|Erkl[äa]rung|Mitteilung|statement|notice)\b',
+                    '\b(?:v[óo]{1,2}r|avant|vor|before)\s+(?:het\s+|l[\'’]\s*|dem\s+|the\s+)?(?:verstrijken|einde|afloop|expiration|' \
+                    'Ablauf|expiry|end)\b', within: 100)
+        ),
+        explained('terugbeta\p{L}*|rembours\p{L}*|erstatt\p{L}*|refund\p{L}*', '\b\d+\s*(?:dagen|jours|Tagen?|days)\b', within: 80),
+        explained('\b(?:kosten|frais|costs?)\b[^\n]{0,40}?(?:terugzend\p{L}*|terug\s+te\s+(?:sturen|zenden)|terugstur\p{L}*|' \
+                  'renvoi\p{L}*|retour|R[üu]cksend\p{L}*|returning|sending\s+back|send(?:ing)?\s+back)',
+                  '\b(?:draagt|dragen|voor\s+rekening\s+van|ten\s+laste\s+van|[àa]\s+la\s+charge|support\p{L}*|tr[äa]gt|tragen|' \
+                  'bears?|borne)\b', within: 60)
+      ]
     }.freeze
   end
 end

@@ -60,6 +60,20 @@ module LegalChatbot
     FOLLOW_UP_EMPLOYMENT_CONTRACT = /\b(?:contract\p{L}*|arbeidscontract\p{L}*|arbeidsovereenkomst\p{L}*|contrats?\s+de\s+travail|arbeitsvertr\p{L}*)\b/
 
     # Share topic selection with the German delivery path. Explicit rental
+    # A topic's suggestions without those the conversation has asked: word for word, or, for a topic with
+    # FOLLOW_UP_SUGGESTION_SUBJECTS, in the reader's own words (Sol 2026-11-30 21:32:40Z), and without those the
+    # turn's visible answer explains (FOLLOW_UP_SUGGESTION_EXPLAINED, Sol 22:05:16Z); the first
+    # FOLLOW_UP_SUGGESTIONS_SHOWN of the rest. question: the reader's questions of the topic, one per line.
+    def self.unasked_suggestions(list, question, subjects: nil, explained: nil, answer: nil)
+      text = question.to_s.downcase
+      asked = text.lines.map { |line| line.squish.delete_suffix('?').rstrip }
+      shown = answer.to_s
+      list.each_with_index.reject do |suggestion, index|
+        subjects&.at(index)&.match?(text) || (shown.present? && explained&.at(index)&.match?(shown)) ||
+          asked.include?(suggestion.downcase.squish.delete_suffix('?').rstrip)
+      end.map(&:first).first(CoreLawMappings::FOLLOW_UP_SUGGESTIONS_SHOWN)
+    end
+
     # context must win over ambiguous notice/contract keywords, and "parent"
     # must not match the English rental keyword. Keep the established topic
     # lists; rent supplies their existing EN/DE equivalent when needed.
@@ -366,7 +380,8 @@ module LegalChatbot
     end
 
     # Generate follow-up suggestions based on detected keywords in question
-    def generate_follow_up_suggestions(question)
+    # answer: the turn's visible answer, once known (Orchestrator); what it explains is not suggested again.
+    def generate_follow_up_suggestions(question, answer: nil)
       question_lower = question.downcase
 
       # The German site can run retrieval and generation in French. Select
@@ -382,10 +397,11 @@ module LegalChatbot
       topic = LanguageDetection.follow_up_suggestion_topic(question_lower, suggestions_map, language: lang_key)
       return [] if topic == '_default' && @contextual_followup
 
-      asked = question_lower.lines.map { |line| line.squish.delete_suffix('?').rstrip }
       localized = suggestions_map.fetch(topic)[lang_key]
+      subjects = self.class::FOLLOW_UP_SUGGESTION_SUBJECTS[topic] if localized
+      explained = self.class::FOLLOW_UP_SUGGESTION_EXPLAINED[topic] if localized
       localized ||= suggestions_map.fetch('_default')[:de] if german_translation && !@contextual_followup
-      Array(localized).reject { |suggestion| asked.include?(suggestion.downcase.squish.delete_suffix('?').rstrip) }
+      LanguageDetection.unasked_suggestions(Array(localized), question_lower, subjects: subjects, explained: explained, answer: answer)
     end
   end
 end

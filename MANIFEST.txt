@@ -82,6 +82,7 @@ app/helpers/history_pilot_helper.rb
 app/helpers/invoices_helper.rb
 app/helpers/jurisprudence_helper.rb
 app/helpers/jurisprudence_reference_helper.rb
+app/helpers/law_annulment_helper.rb
 app/helpers/laws_helper.rb
 app/helpers/legal_pages_helper.rb
 app/helpers/parliamentary_helper.rb
@@ -334,6 +335,7 @@ app/services/fisconet_search_service.rb
 app/services/history_inline_comparison.rb
 app/services/invoice_service.rb
 app/services/jurisprudence_search_service.rb
+app/services/law_annulment.rb
 app/services/law_common_names.rb
 app/services/law_search_constants.rb
 app/services/law_search_service.rb
@@ -549,6 +551,7 @@ app/views/jurisprudence/_reference.html.erb
 app/views/jurisprudence/_results.html.erb
 app/views/jurisprudence/index.html.erb
 app/views/jurisprudence/show.html.erb
+app/views/laws/_annulment_status.html.erb
 app/views/laws/_article_exdec_section.html.erb
 app/views/laws/_articles.html.erb
 app/views/laws/_case_results.html.erb

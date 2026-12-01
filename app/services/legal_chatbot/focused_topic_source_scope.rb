@@ -238,6 +238,14 @@ module LegalChatbot
                                   cr[ée]dit\p{L}*|prêts?|services?\s+financiers?|assurances?|kredit\p{L}*|darlehen\p{L}*|
                                   finanzdienstleistung\p{L}*|versicherung\p{L}*|credit|loans?|financial\s+services?|
                                   insurance)(?![[:alnum:]])/ixu
+    # Sol 2026-11-30 21:32:40Z (production 1.1.131, turns 4 to 6) and 21:41:58Z: an online purchase showed Art. VI.64,
+    # VI.67 and VI.70, the rules of the contract concluded outside the trader's premises. Book VI, title 3, chapter 3 of
+    # the Code of Economic Law, "Buiten verkoopruimten gesloten overeenkomsten", holds Art. VI.63/1 and VI.64 to VI.74
+    # (the stored table of contents of 2013A11134, read 2026-11-30; VI.74 is itinerant trade, VI.75 opens chapter 4).
+    # They leave a distance purchase; a question that raises that channel keeps them through the off-premises
+    # withdrawal topic.
+    CODE_OF_ECONOMIC_LAW = '2013A11134'
+    OFF_PREMISES_CHAPTER_ARTICLE = %r{\AArt\.?VI\.(?:63/\d+|6[4-9]|7[0-4])(?:/\d+)?\z}i
 
     TOPICS = {
       gas_fine_challenge: GAS_FAMILY_PATTERN,
@@ -254,32 +262,59 @@ module LegalChatbot
     # Sol 2026-11-30 15:42:38Z: on all three flexi-job turns the cards held Art. 4 (association work) and Art. 21
     # (occasional services between citizens) of the law of 18 July 2018 on economic recovery and the strengthening of
     # social cohesion (2018040291). Both state the T-3 condition and name the flexi-job, but only as work their own
-    # regimes leave out, and the act's Justel title says "(NOTA : vernietigd door het arrest nr. 53/2020 van het
-    # Grondwettelijk Hof ...)".
-    # A flexi-job question is about the law in force, so the articles of an act whose title says it was annulled as a
-    # whole leave its cards. The note must open with the annulment itself and limit nothing: "artikelen 153 tot 170
-    # vernietigd", "in zoverre", "en ce qui concerne" or "en tant seulement qu'il" make it partial. The full titles of
-    # the act's own rows decide: the search shows a Dutch short title, which lacks the note.
-    ANNULMENT_NOTE_OPENING = /(?:\(|<|&lt;)\s*(?:nota|note)?\s*:?\s*
-                              (?:vernietigd\s+(?:door|bij)\s+(?:het\s+)?arrest|annul[ée]e?s?\s+par\s+l\s*['’]\s*arr[êe]t)/ixu
-    ANNULMENT_LIMITS = /gedeeltelijk|in\s*zoverre|in\s+de\s+mate|voor\s+zover|behalve|met\s+uitzondering|wat\s+betreft|
-                        en\s+ce\s+qu|en\s+tant\s+(?:seulement\s+)?qu|dans\s+la\s+mesure|partiel|\bsauf\b|
-                        [àa]\s+l['’]\s*exception|pour\s+autant/ixu
-    NEXT_TITLE_NOTE = /\((?:nota|note)\b|<|&lt;/iu
+    # regimes leave out, and the Constitutional Court annulled the act (judgment 53/2020 of 23 April 2020, read in full
+    # 2026-11-30). A flexi-job question is about the law in force, so the articles of an act annulled as a whole by a
+    # court leave its cards. Since 1.1.132 (Sol 19:29:12Z, decision 4) that is LawAnnulment's status, the one the law
+    # page and the result rows show: the act's full NL and FR titles and the judgments read in full decide, not the
+    # Dutch short title the search shows, which lacks the note. A question that names the act (by its title or its own
+    # date), asks about the annulment or the effects the Court maintained, or about work done before 2021 keeps those
+    # articles (work_before_2021?).
+    HISTORY_OR_ANNULMENT_QUESTION = /(?<![[:alnum:]])(?:vernietig\p{L}*|nietigverklaring\p{L}*|nietig\s+verklaard|annul\p{L}*|
+                                     nichtig\p{L}*|gehandhaafd|handhaving|maintenu\p{L}*|maintien|maintient|
+                                     aufrechterhalten|maintained|destijds|vroeger|toentertijd|historisch\p{L}*|
+                                     historique\p{L}*|autrefois|[àa]\s+l['’]\s*[ée]poque|damals|früher|historical\p{L}*|
+                                     at\s+the\s+time|back\s+then)(?![[:alnum:]])/ixu
+    # The time of the work: a year with the preposition of a period ("in 2019", "en 2019") or a full date (Dutch, French
+    # and German day first, English month first, numeric). It counts when the work stands within 60 characters on either
+    # side of it, or when the question asks in the past tense and not about today ("Wat gold op 31 december 2020 voor
+    # mijn prestaties", "Au 31 décembre 2020, quelles étaient les conditions de travail", "applied to work on December
+    # 31, 2020"; Sol 21:59:44Z and 22:50:40Z). A date that cites an instrument ("de wet van 16 november 2015", 21:55:34Z)
+    # or follows another event ("opgericht in 2019", "fondé en 2019") does not count, nor 1 January 2021 or later:
+    # judgment 53/2020 maintains the effects for the services performed until 31 December 2020 inclusive.
+    PERIOD_YEAR = /(?<![[:alnum:]])(?:in|en|im|tijdens|gedurende|pendant|w[äa]hrend|during|au\s+cours\s+de)\s+
+                   (?:(?:het\s+jaar|l['’]\s*ann[ée]e|dem\s+jahr|the\s+year)\s+)?(\d{4})(?![[:alnum:]])/ixu
+    QUESTION_MONTHS = LawAnnulment::MONTHS.merge(
+      'january' => 1, 'januar' => 1, 'february' => 2, 'februar' => 2, 'march' => 3, 'märz' => 3, 'maerz' => 3,
+      'may' => 5, 'june' => 6, 'july' => 7, 'august' => 8, 'october' => 10, 'dezember' => 12
+    ).freeze
+    QUESTION_DATE = /(?<![[:alnum:]])(\d{1,2})(?:er|\.)?\s+(#{QUESTION_MONTHS.keys.join('|')})\s+(\d{4})(?![[:alnum:]])/iu
+    ENGLISH_DATE = /(?<![[:alnum:]])(january|february|march|april|may|june|july|august|september|october|november|december)\s+
+                    (\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?![[:alnum:]])/ixu
+    WORK_WORD = /(?<![[:alnum:]])(?:prestatie\p{L}*|gewerkt|gepresteerd|tewerkstelling\p{L}*|prestations?|travail\p{L}*|
+                 travaill[ée]\p{L}*|leistung\p{L}*|gearbeitet|arbeit\p{L}*|work\p{L}*|services?)(?![[:alnum:]])/ixu
+    PAST_TENSE = /(?<![[:alnum:]])(?:gold|golden|was|waren|galt|galten|war|[ée]tait|[ée]taient|s['’]appliquai(?:t|ent)|
+                  appliquai(?:t|ent)|applied|were)(?![[:alnum:]])/ixu
+    PRESENT_TIME = /(?<![[:alnum:]])(?:vandaag|nu|momenteel|thans|heden|aujourd['’]hui|actuellement|today|now|currently|
+                    heute|derzeit|jetzt)(?![[:alnum:]])/ixu
+    INSTRUMENT_BEFORE_DATE = /(?<![[:alnum:]])(?:wet|besluit|decreet|ordonnantie|verordening|loi|arr[êe]t[ée]|d[ée]cret|
+                              ordonnance|gesetz\p{L}*|erlass|act|law|decree)\s+(?:van|du|vom|of)\s*\z/ixu
+    OTHER_EVENT_BEFORE_DATE = /(?<![[:alnum:]])(?:opgericht|gesticht|geboren|ingeschreven|fond[ée]e?s?|cr[ée][ée]e?s?|née?|
+                               founded|established|incorporated|born|gegr[üu]ndet|errichtet)\s+(?:\p{L}+\s+){0,2}\z/ixu
+    FIRST_DAY_AFTER_THE_MAINTAINED_EFFECTS = Date.new(2021, 1, 1)
 
     def self.annulled_title?(title)
-      title = title.to_s
-      title.to_enum(:scan, ANNULMENT_NOTE_OPENING).any? do
-        rest = title[Regexp.last_match.end(0), 320].to_s
-        note = rest[0, rest.index(NEXT_TITLE_NOTE) || rest.length]
-        !note.match?(ANNULMENT_LIMITS)
-      end
+      LawAnnulment.judicial?(LawAnnulment.classify(1 => title.to_s))
     end
 
-    def self.annulled_act?(numac)
+    def self.annulled_act?(numac, resolver: nil)
       return false if numac.blank?
 
-      ::Legislation.where(numac: numac).pluck(:title).any? { |title| annulled_title?(title) }
+      (resolver || LawAnnulment::Resolver.new).annulled?(numac)
+    end
+
+    def self.off_premises_chapter_article?(article)
+      field(article, :numac, :content_numac) == CODE_OF_ECONOMIC_LAW &&
+        field(article, :article_title).delete(' ').match?(OFF_PREMISES_CHAPTER_ARTICLE)
     end
 
     def self.road_speed_question?(question)
@@ -323,7 +358,9 @@ module LegalChatbot
       found
     end
 
-    def self.source_relevant?(article, question)
+    # annulment_resolver: the LawAnnulment::Resolver of the candidate set, preloaded once for its NUMACs (Sol 19:29:12Z:
+    # batch-loaded per candidate set); without one, each act is read on its own.
+    def self.source_relevant?(article, question, annulment_resolver: nil)
       found = topics(question)
       return true if found.empty?
 
@@ -335,10 +372,11 @@ module LegalChatbot
         next false if topic == :workplace_camera && title.match?(CAMERA_SPECIALIST_TITLE_PATTERN)
         next false if topic == :road_speed && title.match?(SHIPPING_TITLE_PATTERN)
         next privacy_notice_source?(title, question) if topic == :privacy_notice
-        next source.match?(FLEXI_QUARTER) && !annulled_act?(field(article, :numac, :content_numac)) if topic == :flexi_quarter
+        next flexi_quarter_source?(article, source, question, annulment_resolver) if topic == :flexi_quarter
 
         if topic == :distance_withdrawal
           next false if source.match?(CREDIT_OR_FINANCIAL_SERVICE) && !question.to_s.match?(CREDIT_OR_FINANCE_QUESTION)
+          next false if off_premises_chapter_article?(article)
 
           next source.match?(WITHDRAWAL_FAMILY_PATTERN) ||
             (source.match?(DISTANCE_SALE) && source.match?(/\b(?:consument\p{L}*|consommateur\p{L}*|consumer\p{L}*|Verbraucher\p{L}*)\b/iu))
@@ -349,6 +387,67 @@ module LegalChatbot
         source.match?(TOPICS.fetch(topic))
       end
     end
+
+    def self.flexi_quarter_source?(article, source, question, resolver)
+      return false unless source.match?(FLEXI_QUARTER)
+      return true if question.to_s.match?(HISTORY_OR_ANNULMENT_QUESTION) || work_before_2021?(question)
+      return true if names_act_date?(question, field(article, :law_title, :title))
+
+      !annulled_act?(field(article, :numac, :content_numac), resolver: resolver)
+    end
+    private_class_method :flexi_quarter_source?
+
+    # Work done before 2021: a time of the question before 1 January 2021 that cites no instrument, follows no other
+    # event, and has the work beside it or a question in the past tense about it (see PERIOD_YEAR).
+    def self.work_before_2021?(question)
+      text = question.to_s
+      past = text.match?(PAST_TENSE) && !text.match?(PRESENT_TIME)
+      question_times(text).any? do |date, start, finish|
+        next false unless date < FIRST_DAY_AFTER_THE_MAINTAINED_EFFECTS
+
+        before = text[[start - 40, 0].max...start]
+        next false if before.match?(INSTRUMENT_BEFORE_DATE) || before.match?(OTHER_EVENT_BEFORE_DATE)
+
+        past || "#{text[[start - 60, 0].max...start]} #{text[finish, 60]}".match?(WORK_WORD)
+      end
+    end
+    private_class_method :work_before_2021?
+
+    # The question gives the act's own date, the one its title opens with ("de wet van 18 juli 2018", "18.07.2018").
+    def self.names_act_date?(question, law_title)
+      own = LawAnnulment.own_date(law_title.to_s)
+      own && question_dates(question.to_s).any? { |date, _start, _finish| date == own }
+    end
+    private_class_method :names_act_date?
+
+    # [Date, where it starts, where it ends] for each period year and full date of the question.
+    def self.question_times(text)
+      years = text.to_enum(:scan, PERIOD_YEAR).map { Regexp.last_match }.map do |found|
+        [[1, 1, found[1].to_i], found.begin(0), found.end(0)]
+      end
+      (years + question_dates(text)).filter_map do |(day, month, year), start, finish|
+        [Date.new(year, month, day), start, finish]
+      rescue Date::Error
+        nil
+      end
+    end
+    private_class_method :question_times
+
+    # [[day, month, year], where it starts, where it ends] for each full date of the question: spelled day first,
+    # English month first, or numeric.
+    def self.question_dates(text)
+      spelled = text.to_enum(:scan, QUESTION_DATE).map { Regexp.last_match }.map do |found|
+        [[found[1].to_i, QUESTION_MONTHS.fetch(found[2].downcase), found[3].to_i], found.begin(0), found.end(0)]
+      end
+      english = text.to_enum(:scan, ENGLISH_DATE).map { Regexp.last_match }.map do |found|
+        [[found[2].to_i, QUESTION_MONTHS.fetch(found[1].downcase), found[3].to_i], found.begin(0), found.end(0)]
+      end
+      numeric = text.to_enum(:scan, LawAnnulment::NUMERIC_DATE).map { Regexp.last_match }.map do |found|
+        [[found[1].to_i, found[2].to_i, found[3].to_i], found.begin(0), found.end(0)]
+      end
+      spelled + english + numeric
+    end
+    private_class_method :question_dates
 
     # What the question asks: its sentences that end in a question mark or open with a request verb ("Pas het besluit ...
     # toe en leg ... uit", Sol 2026-11-24 15:43:06Z). Under a doorstep question a source named by a word of its title

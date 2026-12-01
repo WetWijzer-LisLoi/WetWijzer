@@ -391,7 +391,11 @@ module LegalChatbot
 
         default = map.fetch('_default').fetch(:de)
         topic = LegalChatbot::LanguageDetection.follow_up_suggestion_topic(question, map, language: :de)
-        map.fetch(topic)[:de] || default
+        return default unless map.fetch(topic)[:de]
+
+        # The same three of a longer topic list as the French lane picks (LanguageDetection.unasked_suggestions)
+        LegalChatbot::LanguageDetection.unasked_suggestions(map.fetch(topic)[:de], question,
+                                                            subjects: LegalChatbot::CoreLawMappings::FOLLOW_UP_SUGGESTION_SUBJECTS[topic])
       end
 
       # French text -> German text for every message the code writes as a

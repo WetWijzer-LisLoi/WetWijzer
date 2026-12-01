@@ -40,7 +40,8 @@
           </tr>
         </thead>
         <tbody role="rowgroup" class="divide-y divide-gray-100 dark:divide-(--border-divider) dark:bg-gray-800">
-          <%= render partial: 'laws/law', collection: @laws %>
+          <%# One query reads the annulment status of the whole page (LawAnnulment, 1.1.132) %>
+          <%= render partial: 'laws/law', collection: @laws, locals: { annulments: law_annulment_resolver(@laws) } %>
         </tbody>
       </table>
     </div>

@@ -33,7 +33,12 @@
     <div class="flex flex-col">
       <dt class="font-medium text-gray-500 dark:text-gray-400 tracking-wide"><%= I18n.locale == :fr ? 'Statut' : 'Status' %></dt>
       <dd class="mt-1">
-        <% if law.respond_to?(:is_abolished) && law.is_abolished == 1 %>
+        <%# A judicial annulment of the whole act leads (LawAnnulment, 1.1.132); the stored repeal flag keeps its meaning
+            and shows beside it, attributed. %>
+        <% annulment = law_annulment_status(law) unless law.respond_to?(:fisconet?) && law.fisconet? %>
+        <% if annulment&.annulled? %>
+          <%= render 'laws/annulment_status', status: annulment, repealed: law.respond_to?(:is_abolished) && law.is_abolished == 1 %>
+        <% elsif law.respond_to?(:is_abolished) && law.is_abolished == 1 %>
           <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 metadata-status-badge" data-law-status="repealed"><%= case I18n.locale when :fr then 'Abrogé' when :de then 'Aufgehoben' when :en then 'Repealed' else 'Opgeheven' end %></span>
         <% elsif (entry_status = entry_into_force_status(content&.effective_date)) && entry_status != :in_force %>
           <%# What the stored dates of entry into force say (LawsHelper#entry_into_force_status); a line it cannot read
