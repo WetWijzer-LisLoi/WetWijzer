@@ -456,6 +456,7 @@ app/services/legal_chatbot/unemployment_amount_applicability.rb
 app/services/legal_chatbot/vehicle_headlight_glare_guidance.rb
 app/services/legal_chatbot/vehicle_headlight_glare_source_scope.rb
 app/services/legal_chatbot/viewed_document.rb
+app/services/legal_chatbot/withdrawal_channel_scope.rb
 app/services/legal_chatbot/worker_contribution_note.rb
 app/services/legal_chatbot_service.rb
 app/services/mollie_api_client.rb

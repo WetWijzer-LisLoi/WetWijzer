@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.134] - 2026-12-01
+
+### Fixed
+
+- An answer on withdrawing from a purchase no longer says that the withdrawal right, or an exception to it, applies however or wherever the goods were bought. After the exception for goods made to the consumer's specifications (Art. VI.53, 3°, of the Code of Economic Law, an exception to the withdrawal right of Art. VI.47 in the section on distance contracts), such a sentence widened the rule to every purchase. That sentence goes and the rest of the answer stays. A sentence that offers a shop beside buying online ("online or in a physical shop") goes too. A sentence that keeps to buying at a distance, also when the goods are collected in a shop or a purchase in a shop is excluded, a quotation, and a sentence on the legal guarantee or another subject that does not depend on how the goods were bought are kept.
+
 ## [1.1.133] - 2026-12-01
 
 ### Added

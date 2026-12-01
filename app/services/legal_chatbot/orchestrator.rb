@@ -57,7 +57,9 @@ module LegalChatbot
     # online purchase; Art. VI.49 joins a distance-withdrawal question.
     # r52 (1.1.133): a question about the judgment or parliamentary document of the page it is asked from reads that
     # document by its reference (ViewedDocument), and a request for its gist reads it alone.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r52'
+    # r53 (1.1.134): a sentence of the answer saying that the withdrawal right does not depend on how or where the goods
+    # were bought goes (WithdrawalChannelScope); retrieval itself is unchanged.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r53'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -1292,7 +1294,9 @@ module LegalChatbot
         guard_sources.fetch(:jur_cases), guard_sources.fetch(:parl_docs),
         guard_sources.fetch(:regional_docs), guard_sources.fetch(:authoritative_docs)
       ]
-      clean_answer = sanitize_answer(answer)
+      # A sentence saying that the withdrawal right does not depend on how or where the goods were bought goes, the rest
+      # stays (Sol 2026-12-01 01:57:13Z; WithdrawalChannelScope).
+      clean_answer = WithdrawalChannelScope.strip(sanitize_answer(answer))
       clean_answer = validate_answer_quotes(
         clean_answer,
         statutory_sources + guard_sources.fetch(:jur_cases) + guard_sources.fetch(:parl_docs)
