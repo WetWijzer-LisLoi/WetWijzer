@@ -66,9 +66,13 @@ end
 class SlowRequestLogger
   include Singleton
 
+  # log/performance.log, or a parallel test worker's own file (WetWijzer.log_file_name, config/application.rb).
+  def self.log_path
+    Rails.root.join('log', WetWijzer.log_file_name('performance'))
+  end
+
   def initialize
-    log_path = Rails.root.join('log', 'performance.log')
-    @logger = ActiveSupport::Logger.new(log_path, 5, 10.megabytes)
+    @logger = ActiveSupport::Logger.new(self.class.log_path, 5, 10.megabytes)
     @logger.formatter = proc do |severity, datetime, _progname, msg|
       "[#{datetime.strftime('%Y-%m-%d %H:%M:%S')}] #{severity} #{msg}\n"
     end

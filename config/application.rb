@@ -23,6 +23,14 @@ Bundler.require(*Rails.groups)
 require_relative '../lib/encryption_key_contract'
 
 module WetWijzer
+  # A log file's name: a worker of scripts/ops/parallel_tests.rb (the test environment with PARALLEL_TEST_WORKER set)
+  # writes its own, every other process the usual one. Six workers on one log/test.log broke when one of them rotated
+  # it at 100 MB, the others writing "log shifting failed. closed stream" to stderr (Sol 2026-12-01 17:05:45Z); the
+  # performance and admin audit logs rotate at 10 MB. Defined here, before any environment's configuration reads it.
+  def self.log_file_name(base, env: Rails.env, worker: ENV.fetch('PARALLEL_TEST_WORKER', ''))
+    env.to_s == 'test' && worker.to_s.match?(/\A\d+\z/) ? "#{base}-worker-#{worker}.log" : "#{base}.log"
+  end
+
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.0

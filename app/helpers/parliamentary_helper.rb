@@ -1307,14 +1307,26 @@ module ParliamentaryHelper
   # stored title where DOCUMENT_TITLE_CORRECTIONS gives the document's own: the bookmarks recognise a label generated
   # before a rule changed that type, a type was given its names (NAMED_SINCE_1_1_128) or a title was corrected.
   def parliamentary_bookmark_title(doc, type_key: nil, former_label: false, stored_title: false)
-    override = type_key
+    reference = parliamentary_reference(doc)
+    type_key, subject = parliamentary_title_parts(doc, type_key: type_key, stored_title: stored_title)
+    language = doc[:language].presence || ParliamentaryRelations.document_language
+    type = former_label ? former_parliamentary_type_label(type_key, language) : parliamentary_type_label(type_key, language)
+    title = parliamentary_title_names_type?(subject, type) ? subject : [type, subject].compact_blank.join(' ')
+    label = [reference, title].compact_blank.join(' · ').presence || "Document #{doc[:id]}"
+    label.truncate(500, separator: /\s/, omission: '…')
+  end
+
+  # A document's type and subject, as its bookmarks, its page and its chatbot card show them (1.1.137: the card of
+  # 41347's French report ended "réglant l'install", Sol 2026-12-01 16:38:05Z and 16:52:52Z). Where the import cut the
+  # stored title at LEGACY_TITLE_CUT characters, the subject continues from the document's cover (doc[:cover], the first
+  # 4,000 characters of its text) when the cover carries it whole, with the type the cover gives; otherwise it ends at
+  # its last whole word with an ellipsis, so it never reads as complete. Any other title is the cleaned stored one.
+  def parliamentary_title_parts(doc, type_key: nil, stored_title: false)
     dossier = doc[:dossier_number].to_s.strip
     number = doc[:document_number].to_s.strip
-    reference = parliamentary_reference(doc)
-
     raw = (stored_title ? doc[:title] : ParliamentaryHelper.document_title(doc)).to_s
     subject = clean_parliamentary_title_display(raw).squish unless [dossier, number].include?(raw.strip)
-    type_key = override || parliamentary_document_type(doc)
+    type_key ||= parliamentary_document_type(doc)
     if subject.present? && ParliamentaryHelper.legacy_cut_title?(raw)
       cover_title = parliamentary_cover_title(doc, subject.delete_suffix('…'))
       if cover_title
@@ -1326,11 +1338,18 @@ module ParliamentaryHelper
         subject += '…' if subject.present?
       end
     end
-    language = doc[:language].presence || ParliamentaryRelations.document_language
-    type = former_label ? former_parliamentary_type_label(type_key, language) : parliamentary_type_label(type_key, language)
-    title = parliamentary_title_names_type?(subject, type) ? subject : [type, subject].compact_blank.join(' ')
-    label = [reference, title].compact_blank.join(' · ').presence || "Document #{doc[:id]}"
-    label.truncate(500, separator: /\s/, omission: '…')
+    [type_key, subject]
+  end
+
+  # The heading of a document whose stored title the import cut: its type in the document's own language before its
+  # subject, unless the subject already opens with it, as its page heads it. The chatbot card shows it, so that the
+  # French report 41347 reads "Rapport modifiant ..." and not "modifiant ..." (Sol 2026-12-01 17:36:15Z).
+  def parliamentary_recovered_heading(doc)
+    type_key, subject = parliamentary_title_parts(doc)
+    return subject if subject.blank?
+
+    type = parliamentary_type_label(type_key, doc[:language].presence || ParliamentaryRelations.document_language)
+    parliamentary_title_names_type?(subject, type) ? subject : [type, subject].compact_blank.join(' ')
   end
 
   # In these Chamber covers the subject is a block of text ending at a stand-alone bill heading.

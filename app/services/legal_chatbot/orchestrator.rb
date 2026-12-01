@@ -61,7 +61,9 @@ module LegalChatbot
     # were bought goes (WithdrawalChannelScope); retrieval itself is unchanged.
     # r54 (1.1.135): a question about the viewed document alone searches only its source, and the viewed document is
     # read whole up to SourcePassageExcerpt::VIEWED_ROOM, beyond it with its opening and its closing.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r54'
+    # r55 (1.1.137): a parliamentary document whose stored title the import cut at 200 characters reaches the model and
+    # its card with its whole title and its own type, recovered from its cover (ParliamentaryHelper#parliamentary_title_parts).
+    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r55'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.

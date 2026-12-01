@@ -3,6 +3,13 @@
 <% parl_label = t("public_navigation.parliaments.#{@document[:parliament]}", default: @document[:parliament]&.capitalize) %>
 <%# The type the document reads as: document 001's own title corrects a stored default (parliamentary_document_type). %>
 <% display_type = parliamentary_document_type(@document).presence %>
+<%# A title the import cut at 200 characters continues from the document's cover, with the type the cover gives, or ends
+    at its last whole word (parliamentary_title_parts, as its bookmarks and its chatbot card read it; 1.1.137). %>
+<% if ParliamentaryHelper.legacy_cut_title?(ParliamentaryHelper.document_title(@document)) %>
+  <% cover_type, cover_subject = parliamentary_title_parts(@document.merge(cover: @document[:content].to_s[0, 4000])) %>
+  <% cleaned_title = cover_subject if cover_subject.present? %>
+  <% display_type = cover_type.presence || display_type %>
+<% end %>
 <%# The prefix is part of the title, so in the document's language; the badge below is the interface's. %>
 <% type_prefix = display_type ? parliamentary_type_label(display_type, @document[:language].presence || ParliamentaryRelations.document_language) : nil %>
 <% full_title = type_prefix && !parliamentary_title_names_type?(cleaned_title, type_prefix) ? "#{type_prefix} #{cleaned_title}" : cleaned_title %>

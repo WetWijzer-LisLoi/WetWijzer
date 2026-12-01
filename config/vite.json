@@ -1,7 +1,11 @@
 {
   "all": {
     "sourceCodeDir": "app/javascript",
-    "watchAdditionalPaths": []
+    "watchAdditionalPaths": [
+      "app/views/**/*.erb",
+      "app/helpers/**/*.rb",
+      "app/components/**/*.{rb,erb}"
+    ]
   },
   "development": {
     "autoBuild": true,

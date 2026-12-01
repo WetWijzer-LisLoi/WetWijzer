@@ -55,4 +55,7 @@ Rails.application.configure do
 
   # Include pending migrations only for tests so development isn't blocked
   config.paths['db/migrate'] << Rails.root.join('db', 'migrate_pending').to_s
+
+  # Each worker of scripts/ops/parallel_tests.rb writes a log of its own (WetWijzer.log_file_name, config/application.rb).
+  config.paths['log'] = "log/#{WetWijzer.log_file_name('test')}"
 end

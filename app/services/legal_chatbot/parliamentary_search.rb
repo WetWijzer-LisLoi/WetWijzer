@@ -171,10 +171,16 @@ module LegalChatbot
     # heading, the firewall's "Request Rejected") or empty: then the dossier
     # reference, so neither the prompt nor the source card carries a page
     # title as the document's. Same list as the parliamentary pages.
-    def display_title(title, dossier, document_number)
-      return title unless ParliamentaryHelper.generic_parl_title?(title)
+    # A card's title. A placeholder names the dossier instead. A title the import cut at 200 characters becomes the
+    # heading its page shows: the document's own type and its subject, continued from its cover (given in doc) or
+    # ending at its last whole word (ParliamentaryHelper#parliamentary_recovered_heading; Sol 2026-12-01 16:52:52Z and
+    # 17:36:15Z): the French card of the report 41347 ended "réglant l'install".
+    def display_title(title, dossier, document_number, doc = nil)
+      placeholder = ParliamentaryHelper.generic_parl_title?(title)
+      return ['Dossier', [dossier, document_number].compact_blank.join('/')].compact_blank.join(' ') if placeholder
+      return title unless doc && ParliamentaryHelper.legacy_cut_title?(title)
 
-      ['Dossier', [dossier, document_number].compact_blank.join('/')].compact_blank.join(' ')
+      ApplicationController.helpers.parliamentary_recovered_heading(doc).presence || title
     end
 
     private
@@ -264,16 +270,27 @@ module LegalChatbot
       )
       return nil unless row
 
+      metadata = METADATA_COLUMNS.zip(row[6, METADATA_COLUMNS.length]).to_h.symbolize_keys
+      # The identity DOCUMENT_TITLE_CORRECTIONS is keyed by, and the cover a cut title continues from.
+      titled = { id: doc_id, parliament: row[0], legislature: metadata[:legislature], dossier_number: row[1],
+                 document_number: row[2], language: metadata[:language], document_type: metadata[:document_type],
+                 title: row[3], cover: row[4].to_s[0, 4000] }
+      # A heading recovered from the cover names the document's own type, so the card and the model's context state
+      # that type too, not a stale stored one (Sol 2026-12-01 17:50:41Z: the /002 report under a stored "wetsvoorstel").
+      if ParliamentaryHelper.legacy_cut_title?(row[3])
+        recovered_type = ApplicationController.helpers.parliamentary_title_parts(titled).first
+        metadata[:document_type] = recovered_type if recovered_type.present?
+      end
       doc = {
         document_id: doc_id,
         parliament: row[0],
         dossier: row[1],
         document_number: row[2],
-        title: display_title(row[3], row[1], row[2]),
+        title: display_title(row[3], row[1], row[2], titled),
         content: row[4],
         url: row[5],
         similarity: similarity
-      }.merge(METADATA_COLUMNS.zip(row[6, METADATA_COLUMNS.length]).to_h.symbolize_keys)
+      }.merge(metadata)
       doc.merge!(source_metadata(doc))
       doc[:url] = source_url(doc)
       doc

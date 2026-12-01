@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.137] - 2026-12-01
+
+### Fixed
+
+- A parliamentary document whose title was cut short when it was imported shows its whole title on its page and on the chatbot's source card, after the type its own cover gives, such as a report or an adopted text. Where the cover does not give the title, it ends after a whole word with an ellipsis instead of in the middle of a word. The chatbot's answer also reads the whole title and that type.
+
 ## [1.1.136] - 2026-12-01
 
 ### Added
