@@ -621,7 +621,10 @@ class LegalChatbotService
       metadata = source_context_metadata(doc, kind: 'parliamentary_preparation')
       link = parliamentary_search_svc.source_url(doc)
       resolution_note = parliamentary_search_svc.resolution_context_note(doc)
-      parts << "[Bron #{articles.size + cases.size + index + 1} - #{parl_label}]\nParlement: #{parliament_name}\nDossier: #{doc[:dossier]}/#{doc[:document_number]}\n#{metadata}#{"\n#{resolution_note}" if resolution_note}#{"\nLINK: #{link}" if link}\n#{text}"
+      # The page's own document, asked about its votes: every result it records, and no more (vote_context_note).
+      vote_note = parliamentary_search_svc.vote_context_note(doc, question)
+      notes = [resolution_note, vote_note].compact.map { |note| "\n#{note}" }.join
+      parts << "[Bron #{articles.size + cases.size + index + 1} - #{parl_label}]\nParlement: #{parliament_name}\nDossier: #{doc[:dossier]}/#{doc[:document_number]}\n#{metadata}#{notes}#{"\nLINK: #{link}" if link}\n#{text}"
     end
 
     tax_articles.each_with_index do |art, index|

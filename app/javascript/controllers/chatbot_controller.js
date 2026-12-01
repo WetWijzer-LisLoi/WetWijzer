@@ -990,9 +990,8 @@ class ChatbotController extends Controller {
             // Animate credit deduction + update pool counters
             this._applyCreditsInfo?.(data.credits_info)
 
-            if (data.suggestions && data.suggestions.length > 0) {
-              this.showSuggestions(data.suggestions)
-            }
+            // Always: an answer without suggestions clears the last answer's (showSuggestions).
+            this.showSuggestions(data.suggestions || [])
 
             // Privacy footer - appears once per conversation, after first answer
             if (!this._privacyFooterShown) {
@@ -1487,9 +1486,11 @@ class ChatbotController extends Controller {
 
   // Show follow-up suggestions as clickable buttons
   showSuggestions(suggestions) {
-    // Remove any existing suggestions
+    // Remove any existing suggestions: a new answer's suggestions replace the last answer's, and an answer with none
+    // leaves none to click (Sol 2026-12-01 19:53:38Z: a document answer returning [] left the previous chips active).
     const existing = this.messagesTarget.querySelector(".suggestions-container")
     if (existing) existing.remove()
+    if (!Array.isArray(suggestions) || suggestions.length === 0) return
 
     const container = document.createElement("div")
     container.className = "suggestions-container flex flex-wrap gap-2 mt-3 mb-2 px-2"
@@ -2109,9 +2110,8 @@ class ChatbotController extends Controller {
                 // Animate credit deduction + update pool counters
                 this._applyCreditsInfo?.(data.credits_info)
 
-                if (data.suggestions && data.suggestions.length > 0) {
-                  this.showSuggestions(data.suggestions)
-                }
+                // Always: an answer without suggestions clears the last answer's (showSuggestions).
+                this.showSuggestions(data.suggestions || [])
 
                 // Privacy footer - once per conversation, after the first
                 // answer. Every request has been stream:true since SSE became

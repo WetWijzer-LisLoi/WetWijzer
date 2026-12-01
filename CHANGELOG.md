@@ -8,6 +8,14 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.138] - 2026-12-01
+
+### Fixed
+
+- A question asked from a parliamentary document's page about that document's own proceedings, such as how the committee voted, reads that document even when it does not say "this report". A committee or other body the question names or qualifies, such as a named committee or the European Commission, is a body of its own, and a question about the reader's own situation still searches the other selected sources. A question that compares the document's vote with another law reads the document beside the other sources. With parliamentary documents not selected as a source, such a question gets the message that asks to select them, without a search.
+- An answer about the document of the page no longer offers general follow-up suggestions, such as legal advice, proceedings or pro deo assistance. An answer without suggestions removes the buttons of the previous answer, in the chat window and on the chat page, instead of leaving them clickable.
+- Asked about the votes of a parliamentary document from its page, the chatbot is instructed to give every result the document records, per article and on the whole text, each with what the document says of that vote: numbers only where the document states them, and no vote from another stage or another document.
+
 ## [1.1.137] - 2026-12-01
 
 ### Fixed

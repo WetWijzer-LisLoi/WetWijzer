@@ -1048,6 +1048,7 @@ public/vite/assets/application-Do5GkheR.css
 public/vite/assets/application-Do6PUB-W.js
 public/vite/assets/application-DoKubQxh.css
 public/vite/assets/application-DsGAQtTY.js
+public/vite/assets/application-Dv1GjJ03.js
 public/vite/assets/application-DvTs8NQq.js
 public/vite/assets/application-Dvbu9Z8Q.js
 public/vite/assets/application-DxOjIIOU.js

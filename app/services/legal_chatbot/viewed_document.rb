@@ -129,6 +129,32 @@ module LegalChatbot
     # How the document relates to something else ("Hoe verhoudt het zich tot de Camerawet?") goes beyond it, as a
     # comparison does.
     RELATION = /(?<![[:alnum:]])(?:verhoud\p{L}*|verh[äa]lt|Verh[äa]ltnis\p{L}*|relat(?:e|es|ed|ion|ions|ionship))(?![[:alnum:]])/i
+    # The document's own committee or plenary, bare: with the definite article and no name or qualifier after it, in
+    # each language's own way (Sol 2026-12-01 19:58:11Z: "de commissie Landbouw", "la Commission européenne" and "the
+    # Committee on Agriculture" are bodies of their own). Dutch "de commissie de tekst" is an object, so "de" qualifies
+    # only the French body.
+    OWN_BODY = /(?<![[:alnum:]])(?:
+      [Dd]e\s+(?:[Cc]ommissie|[Pp]lenaire(?:\s+[Vv]ergadering)?)(?![[:alnum:]])(?!\s+(?:voor|van|\p{Lu}))|
+      [Ll]a\s+(?:[Cc]ommission|[Ss][ée]ance\s+[Pp]l[ée]ni[èe]re|[Pp]l[ée]ni[èe]re)(?![[:alnum:]])
+        (?!\s+(?:des?|du|d['’]|europ\p{L}*|sp[ée]ciale|parlementaire|\p{Lu}))|
+      (?:[Dd]er|[Dd]en|[Dd]em)\s+Ausschuss(?![[:alnum:]])(?!\s+(?:f[üu]r|des|der|\p{Lu}))|[Dd]ie\s+Plenarsitzung|[Dd]as\s+Plenum|
+      [Tt]he\s+(?:[Cc]ommittee|[Pp]lenary)(?![[:alnum:]])(?!\s+(?:on|of|for|\p{Lu}))
+    )/x
+    # A vote of it, by a verb (the bare body's vote, Sol 19:58:11Z: tie the bare reference to the vote verb).
+    VOTE_VERB = /(?<![[:alnum:]])(?:gestemd|stemde|stemden|aangenomen|goedgekeurd|verworpen|vot[ée]|vota|votèrent|adopt[ée]|
+                adopta|rejet[ée]|rejeta|approuv[ée]|abgestimmt|stimmte|stimmten|angenommen|abgelehnt|voted|adopted|rejected|
+                approved|passed)(?![[:alnum:]])/ix
+    # English asks the past with "did" and the bare verb: "How did the committee vote?"
+    ENGLISH_PROCEEDINGS_QUESTION = /(?<![[:alnum:]])did\s+the\s+(?:committee|plenary)\s+(?:vote|adopt|approve|pass|reject|amend)(?![[:alnum:]])/i
+    # The vote of the bare committee or plenary as a noun, which names its own event without a verb: "de stemming in de
+    # commissie", "le vote en commission", "die Abstimmung im Ausschuss", "the committee vote". A vote without it ("Hoe
+    # verloopt een stemming in de Kamer?") is not.
+    COMMITTEE_VOTE = /(?<![[:alnum:]])(?:
+      (?:[Ss]temming|[Vv]ote|Abstimmung)\s+(?:in|en|im|of|in\s+the)\s+(?:(?:de|la|der|des|the)\s+)?
+        (?:[Cc]ommissie|[Cc]ommission|Ausschuss|[Cc]ommittee|[Pp]lenaire(?:\s+vergadering)?|[Pp]l[ée]ni[èe]re|Plenum|[Pp]lenary)
+        (?![[:alnum:]])(?!\s+(?:voor|van|des?|du|d['’]|europ\p{L}*|f[üu]r|on|of|for|\p{Lu}))|
+      [Tt]he\s+(?:[Cc]ommittee|[Pp]lenary)(?:['’]s)?\s+vote(?![[:alnum:]])
+    )/x
     COMPARISON = /(?<![[:alnum:]])(?:vergelijk\p{L}*|vergeleken|verschil\p{L}*|tegenover|compar\p{L}*|diff[ée]ren\p{L}*|
                   par\s+rapport\s+[àa]|vergleich\p{L}*|Unterschied\p{L}*|versus)(?![[:alnum:]])/ix
 
@@ -238,7 +264,27 @@ module LegalChatbot
     # continues), in the reader's own words: a pointer only inside a quotation, pasted text or a link does not count
     # (Sol 2026-12-01 02:22:23Z: "Mijn e-mail zegt: «Vat dit document samen.» Is die zin een geldige opzegging?").
     def asked_in?(question)
-      LanguageDetection.detection_prose(question).match?(POINTERS.fetch(kind))
+      prose = LanguageDetection.detection_prose(question)
+      prose.match?(POINTERS.fetch(kind)) || proceedings_asked?(prose)
+    end
+
+    # On a parliamentary document's page, a question about its own proceedings refers to that document although it does
+    # not point at it: the committee, the plenary or the vote, with the definite article, and a past tense of the
+    # procedure (PAST_EVENT), as "Hoe heeft de commissie gestemd?" (Sol 2026-12-01 19:49:15Z: asked first in a fresh
+    # widget with parliamentary sources off, it got unrelated law cards instead of the cue to select them). Not when it
+    # names another act or decision, nor the reader's own situation; an institution alone stays a question of its own.
+    def proceedings_asked?(prose)
+      return false unless kind == 'parliamentary'
+      return false if prose.match?(READER_SITUATION)
+
+      own_vote = prose.match?(COMMITTEE_VOTE) || prose.match?(ENGLISH_PROCEEDINGS_QUESTION) ||
+                 (prose.match?(OWN_BODY) && prose.match?(VOTE_VERB))
+      return false unless own_vote
+
+      # Another act or decision the question names keeps the page in it only in a comparison or relation, which
+      # document_only? then answers from the page beside the other sources (Sol 19:57:48Z: "Hoe verhoudt de stemming in
+      # de commissie zich tot de Camerawet?").
+      !names_other_target?(prose) || prose.match?(RELATION) || prose.match?(COMPARISON)
     end
 
     # Whether the question continues a conversation about the document (follow_up?), and so does every question of the

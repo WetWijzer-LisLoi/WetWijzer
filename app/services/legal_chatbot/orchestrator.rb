@@ -63,7 +63,10 @@ module LegalChatbot
     # read whole up to SourcePassageExcerpt::VIEWED_ROOM, beyond it with its opening and its closing.
     # r55 (1.1.137): a parliamentary document whose stored title the import cut at 200 characters reaches the model and
     # its card with its whole title and its own type, recovered from its cover (ParliamentaryHelper#parliamentary_title_parts).
-    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r55'
+    # r56 (1.1.138): a question about its own proceedings on a parliamentary document's page reads that document
+    # (ViewedDocument#proceedings_asked?), and a question about the votes of the page's document asks for every result
+    # it records and no more (ParliamentarySearch#vote_context_note).
+    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r56'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -344,6 +347,9 @@ module LegalChatbot
       # its gist or what it says or decided, is answered from the document's own source alone (Sol 2026-12-01
       # 06:43:18Z); a comparison, another law or decision, or the reader's own situation keeps the other sources.
       viewed = viewed_document_asked(retrieval_question, typed_question)
+      # A turn the page's document answers gets no general suggestions (generate_follow_up_suggestions; Sol 2026-12-01
+      # 16:38:05Z and 19:49:15Z: legal advice, proceedings and pro deo under a report and a judgment).
+      @viewed_document_turn = viewed.present?
       if viewed
         reason = viewed.unavailable_reason(sources)
         row = viewed_document_row(viewed) unless reason

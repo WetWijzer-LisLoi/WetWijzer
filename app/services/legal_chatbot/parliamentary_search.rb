@@ -105,9 +105,9 @@ module LegalChatbot
 
         text = SourcePassageExcerpt.excerpt(doc[:content], question, max_chars: max_chars, summary: doc[:summary])
         link = source_url(doc)
-        resolution_note = resolution_context_note(doc)
+        notes = [resolution_context_note(doc), vote_context_note(doc, question)].compact.map { |note| "\n#{note}" }.join
         metadata = source_metadata(doc).except(:language).map { |key, value| "#{key}: #{value}" }.join("\n")
-        parts << "[Bron #{index + 1} - #{parl_label}]\nParlement: #{parliament_name}\nDossier: #{doc[:dossier]}/#{doc[:document_number]}\nTitel: #{doc[:title]}\nSOURCE METADATA (not literal text):\n#{metadata}\nSTATUS RULE: parliamentary preparation, not enacted legislation.#{"\n#{resolution_note}" if resolution_note}#{"\nLINK: #{link}" if link}\n\n#{text}"
+        parts << "[Bron #{index + 1} - #{parl_label}]\nParlement: #{parliament_name}\nDossier: #{doc[:dossier]}/#{doc[:document_number]}\nTitel: #{doc[:title]}\nSOURCE METADATA (not literal text):\n#{metadata}\nSTATUS RULE: parliamentary preparation, not enacted legislation.#{notes}#{"\nLINK: #{link}" if link}\n\n#{text}"
       end
 
       parts.join("\n\n---\n\n")
@@ -435,6 +435,39 @@ module LegalChatbot
       end
     end
     public :resolution_context_note
+
+    # Dutch "stemmen ... overeen" and German "stimmen ... überein" mean correspond, with the particle anywhere later in the
+    # clause (Sol 2026-12-01 20:08:32Z: "Welke bepalingen uit dit verslag stemmen overeen met het ontwerp?").
+    CORRESPOND = /(?<![[:alnum:]])(?:stem(?:men|t|de|den)|stimm(?:en|t|te|ten))(?![[:alnum:]])
+                  (?=[^.?!;]*?(?<![[:alnum:]])(?:overeen|überein)(?![[:alnum:]]))/ix
+    # A question about votes, once a verb that means correspond is set aside (CORRESPOND).
+    VOTE_QUESTION = /(?<![[:alnum:]])(?:gestemd|stemde|stemden|stemming\p{L}*|stemmen|aangenomen|verworpen|
+                     vot[ée]e?s?|vote[rsz]?|votèrent|scrutins?|adopt[ée]e?s?|rejet[ée]e?s?|
+                     abgestimmt|stimmte|stimmten|Abstimmung\p{L}*|angenommen|abgelehnt|
+                     voted|voting|adopted|rejected|unanim\p{L}*|eenparig\p{L}*|einstimmig\p{L}*)(?![[:alnum:]])/ix
+
+    # The page's own document, asked about its votes (Sol 2026-12-01 16:38:05Z and 19:49:15Z: for "Hoe heeft de
+    # commissie gestemd?" the request held the report's four votes, yet the answer gave the vote on the whole text and
+    # left out the unanimous vote on each of articles 1 to 3). Every result the document records, in its own terms, and
+    # no more (Sol 19:52:54Z): numbers only where it states them, no vote carried over from another stage or document
+    # (not the plenary's into the committee's), votes against and abstentions as it records them, also when there are
+    # none. Conditional, so a document without votes is not made to have any.
+    def vote_context_note(doc, question)
+      return nil unless doc[:viewed_document] && question.to_s.gsub(CORRESPOND, ' ').match?(VOTE_QUESTION)
+
+      # Sol 20:08:32Z: a result recorded without a tally is not a tally of zero; "nihil" belongs to the vote that records it.
+      case @language
+      when 'fr'
+        "Votes: si ce document mentionne des votes, donnez chaque résultat qu'il mentionne, article par article et sur l'ensemble, dans ses propres termes, chacun avec ce que le document indique pour ce vote. Ne donnez de nombres que là où il les mentionne: un résultat mentionné sans nombres reste sans nombres, et ne dites qu'il n'y a eu ni votes contre ni abstentions que là où le document l'indique pour ce vote. Ne reprenez aucun vote d'une autre étape ou d'un autre document."
+      when 'de'
+        'Abstimmungen: Wenn dieses Dokument Abstimmungen verzeichnet, nennen Sie jedes Ergebnis, das es verzeichnet, je Artikel und über den gesamten Text, in seinen eigenen Worten, jedes mit dem, was das Dokument zu dieser Abstimmung angibt. Nennen Sie Zahlen nur, wo es sie angibt: Ein ohne Zahlen verzeichnetes Ergebnis bleibt ohne Zahlen, und sagen Sie nur dort, dass es keine Gegenstimmen oder Enthaltungen gab, wo das Dokument das für diese Abstimmung angibt. Übernehmen Sie keine Abstimmung aus einem anderen Stadium oder Dokument.'
+      when 'en'
+        'Votes: if this document records votes, give every result it records, per article and on the whole text, in its own terms, each with what the document says of that vote. Give numbers only where it states them: a result recorded without numbers stays without numbers, and say that there were no votes against or abstentions only where the document records that for that vote. Carry over no vote from another stage or document.'
+      else
+        'Stemmingen: als dit stuk stemmingen vermeldt, geef dan elk resultaat dat het vermeldt, per artikel en over het geheel, in zijn eigen bewoordingen, elk met wat het stuk bij die stemming vermeldt. Geef aantallen alleen waar het stuk ze vermeldt: een resultaat dat zonder aantallen vermeld staat, blijft zonder aantallen, en zeg alleen dat er geen tegenstemmen of onthoudingen waren waar het stuk dat bij die stemming vermeldt. Neem geen stemming over uit een andere fase of een ander stuk.'
+      end
+    end
+    public :vote_context_note
 
     def explicit_reference?(doc, question)
       normalized_question = question.to_s.downcase

@@ -396,12 +396,16 @@ module LegalChatbot
       suggestions_map = self.class::FOLLOW_UP_SUGGESTIONS
 
       topic = LanguageDetection.follow_up_suggestion_topic(question_lower, suggestions_map, language: lang_key)
-      return [] if topic == '_default' && @contextual_followup
+      # The general suggestions (legal advice, proceedings, pro deo) fit neither a contextual follow-up nor a turn about
+      # the page's own document (@viewed_document_turn, set by the orchestrator); a topic the question names still has
+      # its own.
+      general_unfit = @contextual_followup || @viewed_document_turn
+      return [] if topic == '_default' && general_unfit
 
       localized = suggestions_map.fetch(topic)[lang_key]
       subjects = self.class::FOLLOW_UP_SUGGESTION_SUBJECTS[topic] if localized
       explained = self.class::FOLLOW_UP_SUGGESTION_EXPLAINED[topic] if localized
-      localized ||= suggestions_map.fetch('_default')[:de] if german_translation && !@contextual_followup
+      localized ||= suggestions_map.fetch('_default')[:de] if german_translation && !general_unfit
       answers = explained ? [*subject_answers(topic, lang_key), answer].compact_blank.join("\n\n") : answer
       LanguageDetection.unasked_suggestions(Array(localized), question_lower, subjects: subjects, explained: explained, answer: answers)
     end
