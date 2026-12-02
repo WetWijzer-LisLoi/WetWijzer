@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.141] - 2026-12-02
+
+### Fixed
+
+- A general question about a tenant's rights or duties under a lease, such as "Wat zijn mijn rechten bij een huurcontract?", now reads the private-lease rules of all three regions: the delivery and state of the dwelling and the quiet enjoyment in the Flemish tenancy decree, with the dwelling-quality requirements of the Vlaamse Codex Wonen; the state of the rented dwelling in the Brussels Housing Code; and the landlord's duties and the dwelling requirements in the Walloon decree. Before, such a question could reach only a Flemish social-housing rule. Without a region named, the answer asks where the dwelling is and, where it matters, the kind of lease and when it began, and it no longer uses a social-housing rule for an ordinary private lease.
+
 ## [1.1.140] - 2026-12-02
 
 ### Fixed

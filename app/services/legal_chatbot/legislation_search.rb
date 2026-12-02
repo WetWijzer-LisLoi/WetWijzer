@@ -627,11 +627,29 @@ module LegalChatbot
       %w[2018015087 26].freeze, %w[2013A31614 223].freeze, %w[2018201408 8].freeze,
       %w[2018015087 28].freeze
     ].freeze
+    # A tenant's rights or duties in general. Sol 2026-12-02 06:42:16Z, on the owner's own reading of the live replay of
+    # "Wat zijn mijn rechten bij een huurcontract?" (1.1.140): the only Flemish card was a social-housing annex
+    # (2017010811), and the answer said the general rules of a Flemish private lease were missing. No topic above
+    # matched, so the regional-housing scope left no private-lease statute of any region. Read in laws.prod on
+    # 2026-12-02, Dutch and French rows, the laws in force: Flanders art. 12 (delivery in a good state and the
+    # conformity requirement) of the Woninghuurdecreet, Brussels art. 219 (the state of the rented dwelling and its
+    # elementary requirements) of the Housing Code, Wallonia art. 7 (the landlord delivers, maintains and secures quiet
+    # enjoyment) of the decree on the residential lease; then Flanders art. 14 (quiet enjoyment), art. 3.1 of the
+    # Vlaamse Codex Wonen van 2021 (the dwelling-quality requirements, Sol: "any dwelling-quality point in the Codex")
+    # and Wallonia art. 9 (the elementary requirements of safety, health and habitability).
+    REGIONAL_RENTAL_RIGHTS_TARGETS = [
+      %w[2018015087 12].freeze, %w[2013A31614 219].freeze, %w[2018201408 7].freeze,
+      %w[2018015087 14].freeze, %w[2020A43545 3.1].freeze, %w[2018201408 9].freeze
+    ].freeze
     REGIONAL_HOUSING_LABELS = {
-      'nl' => { '2018015087' => 'Vlaanderen', '2013A31614' => 'Brussel', '2018201408' => 'Wallonië', '2022033702' => 'Vlaanderen' },
-      'fr' => { '2018015087' => 'Flandre', '2013A31614' => 'Bruxelles', '2018201408' => 'Wallonie', '2022033702' => 'Flandre' },
-      'de' => { '2018015087' => 'Flandern', '2013A31614' => 'Brüssel', '2018201408' => 'Wallonien', '2022033702' => 'Flandern' },
-      'en' => { '2018015087' => 'Flanders', '2013A31614' => 'Brussels', '2018201408' => 'Wallonia', '2022033702' => 'Flanders' }
+      'nl' => { '2018015087' => 'Vlaanderen', '2013A31614' => 'Brussel', '2018201408' => 'Wallonië', '2022033702' => 'Vlaanderen',
+                '2020A43545' => 'Vlaanderen' },
+      'fr' => { '2018015087' => 'Flandre', '2013A31614' => 'Bruxelles', '2018201408' => 'Wallonie', '2022033702' => 'Flandre',
+                '2020A43545' => 'Flandre' },
+      'de' => { '2018015087' => 'Flandern', '2013A31614' => 'Brüssel', '2018201408' => 'Wallonien', '2022033702' => 'Flandern',
+                '2020A43545' => 'Flandern' },
+      'en' => { '2018015087' => 'Flanders', '2013A31614' => 'Brussels', '2018201408' => 'Wallonia', '2022033702' => 'Flanders',
+                '2020A43545' => 'Flanders' }
     }.freeze
     # A rent increase, indexation or revision, in the four site languages.
     RENT_INCREASE_PATTERN = %r{
@@ -660,6 +678,9 @@ module LegalChatbot
     RENTAL_DEPOSIT_TERM_PATTERN = /\b(?:huurwaarborg\w*|huurborg\w*|waarborg\w*|borgsom\w*|garanties?\s+locatives?|garantie|cautions?|deposits?|mietkaution\w*|kaution)\b/i
     # "zeg ... op" is the split form of opzeggen; "congé" is the French notice.
     RENTAL_TERMINATION_TERM_PATTERN = /\b(?:opzeg\w*|opgezegd\w*|vooropzeg\w*|zeg(?:t|de|den)?\s+(?:\S+\s+){0,6}?op(?=\s*(?:[.?!,;]|\z))|beëindig\w*|stopzetten|résili\w*|préavis|cong[ée]s?|mettre\s+fin|termin\w*|notice|kündig\w*)\b/i
+    # A tenant's rights or duties in general, beside a lease word (REGIONAL_RENTAL_RIGHTS_TARGETS). Plural nouns only:
+    # "Heb ik recht op een huurpremie?" asks for an allowance, not for the rights of the lease.
+    RENTAL_RIGHTS_TERM_PATTERN = /\b(?:rechten|plichten|verplichtingen|droits|devoirs|obligations|rights|duties|rechte|pflichten)\b/i
     EMPLOYMENT_SUBJECT_PATTERN = /\b(?:werkgever\w*|werknemer\w*|arbeidsovereenkomst\w*|arbeidscontract\w*|ontslag\w*|ontslagen|tewerkstelling|employer\w*|employee\w*|employment|dismiss\w*|contrat\s+de\s+travail|employeur\w*|travailleur\w*|licenci\w*|arbeitgeber\w*|arbeitnehmer\w*|arbeitsvertrag\w*)\b/i
     # The employment contract or its ending, not the employer as a person: an
     # employer can be the actor or landlord of a named lease ("Kan mijn
@@ -702,7 +723,8 @@ module LegalChatbot
       [:indexation, REGIONAL_RENT_INDEXATION_TARGETS].freeze,
       [:deposit, REGIONAL_RENTAL_DEPOSIT_TARGETS].freeze,
       [:termination, REGIONAL_RENTAL_TERMINATION_TARGETS].freeze,
-      [:repairs, REGIONAL_RENTAL_REPAIR_TARGETS].freeze
+      [:repairs, REGIONAL_RENTAL_REPAIR_TARGETS].freeze,
+      [:rights, REGIONAL_RENTAL_RIGHTS_TARGETS].freeze
     ].freeze
 
     # :residential, :social, :student, :commercial, :agricultural or
@@ -762,6 +784,10 @@ module LegalChatbot
       rental_topic?(question, RENTAL_REPAIR_TERM_PATTERN)
     end
 
+    def self.rental_rights_question?(question)
+      rental_topic?(question, RENTAL_RIGHTS_TERM_PATTERN)
+    end
+
     # The topic word beside a lease word in one clause; across clauses only
     # when no employment subject could own the word instead.
     def self.rental_topic?(question, term_pattern)
@@ -794,6 +820,7 @@ module LegalChatbot
       when :deposit then rental_deposit_question?(question)
       when :termination then rental_termination_question?(question)
       when :repairs then rental_repair_question?(question)
+      when :rights then rental_rights_question?(question)
       end
     end
 
@@ -3306,7 +3333,7 @@ module LegalChatbot
                           REGIONAL_SHORT_COMMERCIAL_TARGETS + REGIONAL_RENT_INCREASE_TARGETS +
                           REGIONAL_RENT_INDEXATION_TARGETS +
                           REGIONAL_RENTAL_DEPOSIT_TARGETS + REGIONAL_RENTAL_TERMINATION_TARGETS +
-                          REGIONAL_RENTAL_REPAIR_TARGETS + RENTAL_FILING_TARGETS +
+                          REGIONAL_RENTAL_REPAIR_TARGETS + REGIONAL_RENTAL_RIGHTS_TARGETS + RENTAL_FILING_TARGETS +
                           CommercialWebsiteIntent::ALL_ARTICLE_TARGETS +
                           MarketplaceCivilClaimIntent::ALL_ARTICLE_TARGETS)
                           .uniq
@@ -5693,7 +5720,7 @@ module LegalChatbot
       return [] unless self.class.rental_regime(question) == :residential
 
       named = Set.new
-      named.merge(%w[2018015087 2022033702]) if question.match?(FLANDERS_REGION_PATTERN)
+      named.merge(%w[2018015087 2022033702 2020A43545]) if question.match?(FLANDERS_REGION_PATTERN)
       named << '2013A31614' if question.match?(BRUSSELS_REGION_PATTERN)
       named << '2018201408' if question.match?(WALLONIA_REGION_PATTERN)
       ordered = topics.each_with_index.flat_map do |(_pattern, targets), topic|

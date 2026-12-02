@@ -20,7 +20,10 @@ module LegalChatbot
     #
     # It is a version label, never a hash of the prompt: a prompt hash would
     # be a content fingerprint, which the privacy contract forbids.
-    PROMPT_VERSION = 'prompt_2026_11_30_r34'
+    # r35 (1.1.141, Sol 2026-12-02 06:42:16Z): the housing coverage task of a question without a named region also asks
+    # where the dwelling is and, where it changes the rules, the kind of lease and its start, grounds each region's
+    # private-lease rights in that region's tenancy law and keeps a social-housing rule out of an ordinary private lease.
+    PROMPT_VERSION = 'prompt_2026_12_02_r35'
 
     SOURCE_PROVENANCE = <<~PROMPT.strip.freeze
       WetWijzer retrieves the source block automatically. Never tell the reader they added, uploaded or selected these results.
@@ -467,13 +470,17 @@ module LegalChatbot
       lang = (detected_lang.presence || @language).to_s.downcase
       case lang
       when 'fr'
-        'COUVERTURE DES SOURCES POUR LE LOGEMENT: Pour une question sans région, donnez séparément les règles des régions effectivement représentées par les sources et nommez explicitement toute région absente. N’appliquez jamais la règle d’une seule région comme règle belge; ne complétez pas une lacune par une supposition.'
+        'COUVERTURE DES SOURCES POUR LE LOGEMENT: Pour une question sans région, donnez séparément les règles des régions effectivement représentées par les sources et nommez explicitement toute région absente. N’appliquez jamais la règle d’une seule région comme règle belge; ne complétez pas une lacune par une supposition. ' \
+        'Demandez où se trouve le logement et, si cela change les règles, de quel type de bail il s’agit et quand il a commencé. Fondez les droits d’un bail privé ordinaire de chaque région sur le droit du bail d’habitation de cette région; une règle du logement social n’est pas une règle du bail privé ordinaire.'
       when 'de'
-        'QUELLENABDECKUNG FÜR WOHNRAUM: Bei einer Frage ohne Regionsangabe geben Sie die Regeln der in den Quellen tatsächlich vertretenen Regionen getrennt an und nennen Sie ausdrücklich jede fehlende Region. Wenden Sie niemals die Regel einer einzelnen Region als belgische Regel an; ergänzen Sie Lücken nicht durch Vermutungen.'
+        'QUELLENABDECKUNG FÜR WOHNRAUM: Bei einer Frage ohne Regionsangabe geben Sie die Regeln der in den Quellen tatsächlich vertretenen Regionen getrennt an und nennen Sie ausdrücklich jede fehlende Region. Wenden Sie niemals die Regel einer einzelnen Region als belgische Regel an; ergänzen Sie Lücken nicht durch Vermutungen. ' \
+        'Fragen Sie, wo die Wohnung liegt und, wenn es die Regeln ändert, um welche Art von Mietvertrag es sich handelt und wann er begann. Stützen Sie die Rechte eines gewöhnlichen privaten Mietvertrags jeder Region auf das Wohnungsmietrecht dieser Region; eine Regel des sozialen Wohnungsbaus ist keine Regel für einen gewöhnlichen privaten Mietvertrag.'
       when 'en'
-        'HOUSING SOURCE COVERAGE: For a question without a named region, give separate rules for each region actually represented by the sources and explicitly name every region absent from the sources. Never apply one region as Belgian-wide law; do not fill missing coverage by guesswork.'
+        'HOUSING SOURCE COVERAGE: For a question without a named region, give separate rules for each region actually represented by the sources and explicitly name every region absent from the sources. Never apply one region as Belgian-wide law; do not fill missing coverage by guesswork. ' \
+        'Ask where the dwelling is and, where it changes the rules, what kind of lease it is and when it began. Ground each region’s rights under an ordinary private lease in that region’s residential tenancy law; a social-housing rule is no rule for an ordinary private lease.'
       else
-        'BRONNENDEKKING VOOR HUISVESTING: Geef bij een vraag zonder genoemd gewest de regels van elk gewest dat daadwerkelijk in de bronnen vertegenwoordigd is afzonderlijk en vermeld uitdrukkelijk elk gewest dat in de bronnen ontbreekt. Pas nooit één gewest toe als Belgische hoofdregel en vul ontbrekende dekking niet met aannames aan.'
+        'BRONNENDEKKING VOOR HUISVESTING: Geef bij een vraag zonder genoemd gewest de regels van elk gewest dat daadwerkelijk in de bronnen vertegenwoordigd is afzonderlijk en vermeld uitdrukkelijk elk gewest dat in de bronnen ontbreekt. Pas nooit één gewest toe als Belgische hoofdregel en vul ontbrekende dekking niet met aannames aan. ' \
+        'Vraag waar de woning ligt en, als dat de regels verandert, welk soort huurovereenkomst het is en wanneer ze begon. Steun de rechten bij een gewone private huur van elk gewest op het woninghuurrecht van dat gewest; een regel voor sociale huur is geen regel voor een gewone private huur.'
       end
     end
 

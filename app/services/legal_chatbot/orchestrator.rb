@@ -68,7 +68,10 @@ module LegalChatbot
     # it records and no more (ParliamentarySearch#vote_context_note).
     # r57 (1.1.140): a law on the facilities for the elderly reaches the context and the cards only of a question that
     # raises the elderly, such a facility or another facility its title names (SpecialistSubjectScope :elderly_care).
-    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r57'
+    # r58 (1.1.141): a question about a tenant's rights or duties in general receives one verified private-lease
+    # provision per region, Flanders' with the dwelling-quality article of the Codex Wonen
+    # (LegislationSearch::REGIONAL_RENTAL_RIGHTS_TARGETS).
+    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r58'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
