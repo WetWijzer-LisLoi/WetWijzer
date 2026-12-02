@@ -173,6 +173,49 @@ module LegalChatbot
            m[ée]dical\p{L}*|medizinisch\p{L}*|medical|soins\s+de\s+sant[ée]|gezondheidszorg\p{L}*|gesundheitsversorgung|
            health\s*care|zorgverlener\p{L}*|prestataires?\s+de\s+soins)#{E}/iux
       ],
+      # The facilities for the elderly and their recognition. Sol 2026-12-02 00:07:24Z (live 1.1.139, "Wat zijn mijn rechten bij
+      # een huurcontract?"): cards 1 and 7 were arts. 105 and 52 of the Brussels order of 18 January 2024 on the recognition
+      # norms of the facilities for the elderly (2024000623, both read in full on 2026-12-02: a resident who rents, and the
+      # resident's contract with the manager), brought in by their rent words alone; the answer cited neither. Titles read in the
+      # corpus on 2026-12-02, Dutch and French: voorzieningen voor ouderen or bejaarden (also voor opvang of huisvesting van
+      # bejaarden), the housing and reception of the elderly, ouderenzorg, woonzorg, rusthuizen, rustoorden, rust- en
+      # verzorgingstehuizen, serviceflats, assistentiewoningen, centra voor kortverblijf and dagverzorging; établissements pour
+      # aînés or d'accueil ou d'hébergement pour personnes âgées, maisons de repos, résidences-services, centres de soins de jour,
+      # d'accueil de jour and de court séjour, structures destinées aux personnes âgées, soins résidentiels (the French name of
+      # the Flemish woonzorg) and structures or centres de (services de) soins et (de) logement. A law on the elderly that is no facility stays outside: the income guarantee, the care budget, the advisory
+      # councils, the family-help services and the rent allowance of elderly people who move to an adapted dwelling. A question
+      # that names the elderly, a care home or one of those facilities keeps them. "Ouders" (parents) names no elderly person.
+      # Sol 03:30:06Z and 03:30:34Z: the lay names and abbreviations of the care homes count (WZC, ROB, RVT, verpleeghuis,
+      # maison de retraite), and "aînés" counts as the elderly only after a preposition or a determiner ("pour aînés", "nos
+      # aînés"), never as an older brother or sister ("mon frère aîné"). Seniority at work ("What counts towards seniority?",
+      # a catalogue question), a senior developer and the seniors' holiday of a worker are no elderly person: "senioren",
+      # "seniorie", "seniors" and the senior citizen are; an old-age pension ("pension de vieillesse") names no facility and no
+      # elderly person of its own. A title that names another group or facility beside the elderly is kept for that one too,
+      # and the Flemish woonzorg acts, which also govern care at home, for a question about that care (COMPANIONS).
+      elderly_care: [
+        /#{B}(?:voorzieningen\s+voor\s+(?:\S+\s+){0,5}?\[?(?:ouderen|bejaarden)|ouderenvoorziening\p{L}*|ouderenzorg\p{L}*|
+           \p{L}*(?:huisvesting|onthaal|opvang)\s+(?:\S+\s+){0,4}?van\s+(?:bejaarden|ouderen)|woonzorg\p{L}*|rusthui\p{L}*|
+           rustoord\p{L}*|rust-\s+en\s+verzorgingstehui\p{L}*|serviceflat\p{L}*|woningcomplex\p{L}*\s+met\s+dienstverlening|
+           woningen\s+voor\s+bejaarden|assistentiewoning\p{L}*|centr\p{L}*\s+voor\s+(?:kortverblijf|dagverzorging)|
+           dagverzorgingscentr\p{L}*|\p{L}*structuren\s+voor\s+(?:bejaarden|ouderen)|maisons?\s+de\s+repos|
+           r[ée]sidences?-services?|complexes?\s+r[ée]sidentiels?\s+proposant\s+des\s+services|soins\s+r[ée]sidentiels|
+           (?:structures?|centres?)\s+de\s+(?:services\s+de\s+)?soins\s+et\s+(?:de\s+)?logement|
+           centres?\s+(?:de\s+soins\s+de\s+jour|d.accueil\s+de\s+jour|de\s+court\s+s[ée]jour)|
+           (?:[ée]tablissements?|structures?|h[ée]bergement|accueil)\s+(?:\S+\s+){0,8}?
+           (?:pour|aux|des|destin[ée]es\s+aux|envers\s+les)\s+(?:personnes\s+[âa]g[ée]es|a[îi]n[ée]s))#{E}/iux,
+        /#{B}(?:ouderen\p{L}*|bejaard\p{L}*|ouden\s+van\s+dagen|senioren\p{L}*|seniorie\p{L}*|seniors|
+           senior\s+(?:citizens?|living|housing|residences?|homes?|flats?|apartments?)|rusthui\p{L}*|rustoord\p{L}*|woonzorg\p{L}*|
+           \p{L}*verzorgingstehui\p{L}*|serviceflat\p{L}*|assistentiewoning\p{L}*|kortverblijf\p{L}*|dagverzorging\p{L}*|
+           \p{L}*zorgcentr\p{L}*|wzc|rvt|(?-i:ROB)|verpleeg(?:te)?hui\p{L}*|(?:pour|des|aux|les|nos|vos|leurs)\s+a[îi]n[ée]e?s|
+           personnes?\s+[âa]g[ée]es?|maisons?\s+de\s+(?:repos|retraite)|ehpad\p{L}*|(?-i:MRS|MRPA)|soins\s+r[ée]sidentiels|
+           centres?\s+de\s+(?:services\s+de\s+)?soins\s+et\s+de\s+logement|
+           r[ée]sidences?[-\s]services?|centres?\s+(?:de\s+soins\s+de\s+jour|d.accueil\s+de\s+jour|de\s+court\s+s[ée]jour)|
+           court[-\s]s[ée]jour|troisi[èe]me\s+[âa]ge|vieillard\p{L}*|altenheim\p{L}*|altersheim\p{L}*|
+           altenpflege\p{L}*|\p{L}*pflegeheim\p{L}*|\p{L}*pflegezentr\p{L}*|wpzs|betreute\p{L}*\s+wohn\p{L}*|
+           [äa]ltere\p{L}*\s+(?:menschen|personen|leute|mitb[üu]rger\p{L}*)|alte\s+(?:menschen|leute)|elderly|
+           older\s+(?:people|persons|adults)|old\s+people|aged\s+care|care\s+homes?|nursing\s+homes?|
+           retirement\s+homes?|residential\s+care|assisted\s+living|sheltered\s+housing|service\s+flats?)#{E}/iux
+      ],
       # Education and its staff
       education: [
         /#{B}(?:onderwijs\p{L}*|enseignement\p{L}*|unterricht\p{L}*|schulwesen|leerplicht\p{L}*|obligation\s+scolaire|
@@ -415,6 +458,46 @@ module LegalChatbot
            pensions?\s+compl[ée]mentaires?|fonds\s+de\s+pension|supplementary\s+pensions?|group\s+insurance)#{E}/iux
       ]
     }.freeze
+    # Sol 2026-12-02 03:35:55Z: a title of a narrow subject that names another group or facility of its own beside it is
+    # kept for a question about that other one too, never for a question that raises neither. subject => [[the other one as
+    # the title names it, the question that raises it]]. Titles read in the corpus on 2026-12-02: the daily maintenance prices
+    # of the homes for the elderly and the homes for children (1950 to 1968: "tehuizen voor kinderen", "inrichtingen voor
+    # kinderen"), the programming of the facilities for the elderly and the centres for convalescent stays ("centra voor
+    # herstelverblijf", "centres de séjour de revalidation"), and that of the care homes and the centres for acquired brain
+    # injury ("niet aangeboren hersenletsels", "lésions cérébrales acquises"). A home for children, not children alone, and a
+    # convalescent stay, not a repair ("herstellingen"), raise them. Sol 03:42:07Z: the Flemish woonzorg ("Woonzorgdecreet",
+    # "woonzorgvoorzieningen", in French "soins résidentiels", the "Décret sur les soins résidentiels" of 2019, and "structures
+    # de (services de) soins et (de) logement", titles read in the corpus on 2026-12-02) also
+    # governs care at home, family care, local service centres and informal carers; a question about that care keeps those
+    # acts and no facility order such as the Brussels one ("Welke gezinszorg kan ik krijgen na mijn bevalling?"). Sol
+    # 03:55:04Z: so does a title that names care at home beside the facilities ("voorzieningen in de thuiszorg", "structures de
+    # soins à domicile", 1999036085 and 2007036487), and one that names the centres for convalescence ("centres de
+    # convalescence", 2012035247) or the special youth assistance ("bijzondere jeugdbijstand", "assistance spéciale à la
+    # jeunesse", 2004036492) is kept for a question about those; titles read in full on 2026-12-02.
+    COMPANIONS = {
+      elderly_care: [
+        [/#{B}(?:woonzorg\p{L}*|soins\s+r[ée]sidentiels|soins\s+et\s+(?:au\s+|de\s+)?logement|thuiszorg\p{L}*|soins\s+[àa]\s+domicile|
+           \p{L}*dienstencentr\p{L}*|centres?\s+de\s+services\s+locaux|gezinszorg\p{L}*|mantelzorg\p{L}*|aidants?\s+proches?)#{E}/iux,
+         /#{B}(?:thuiszorg\p{L}*|gezinszorg\p{L}*|gezinshulp\p{L}*|oppashulp\p{L}*|mantelzorg\p{L}*|\p{L}*dienstencentr\p{L}*|
+           aide\s+familiale|aides?\s+aux\s+familles|soins\s+[àa]\s+domicile|aidants?\s+proches?|familienhilfe|
+           h[äa]usliche\p{L}*\s+pflege|pflegende\p{L}*\s+angeh[öo]rige\p{L}*|home\s+care|informal\s+carers?)#{E}/iux],
+        [/#{B}(?:tehui\p{L}*|inrichting\p{L}*|instelling\p{L}*)\s+voor\s+(?:de\s+)?kinderen#{E}|
+          #{B}(?:homes?|maisons?|[ée]tablissements?|institutions?)\s+(?:pour\s+(?:les\s+)?enfants|d.enfants)#{E}/iux,
+         /#{B}(?:kindertehui\p{L}*|kinderhui\p{L}*|(?:tehui\p{L}*|inrichting\p{L}*|instelling\p{L}*)\s+voor\s+(?:de\s+)?kinderen|
+           weeshui\p{L}*|homes?\s+(?:pour\s+(?:les\s+)?enfants|d.enfants)|maisons?\s+d.enfants|orphelinat\p{L}*|kinderheim\p{L}*|
+           children.s\s+homes?|orphanage\p{L}*)#{E}/iux],
+        [/#{B}(?:herstelverblijf\p{L}*|s[ée]jour\s+de\s+revalidation|revalidatie\p{L}*|revalidation|r[ée]adaptation|
+           centres?\s+de\s+convalescence)#{E}/iux,
+         /#{B}(?:herstelverblijf\p{L}*|herstellingsoord\p{L}*|revalid\p{L}*|r[ée]adapt\p{L}*|convalescen\p{L}*|
+           reha-?(?:klinik|zentrum)\p{L}*|rehabilitation\s+(?:cent(?:er|re)s?|clinics?))#{E}/iux],
+        [/#{B}(?:niet[-\s]aangeboren\s+hersenletsel\p{L}*|l[ée]sions?\s+c[ée]r[ée]brales?\s+acquises?)#{E}/iux,
+         /#{B}(?:hersenletsel\p{L}*|l[ée]sions?\s+c[ée]r[ée]brales?|brain\s+injur\p{L}*)#{E}/iux],
+        [/#{B}(?:bijzondere\s+jeugdbijstand|jeugdhulp\p{L}*|assistance\s+sp[ée]ciale\s+[àa]\s+la\s+jeunesse|
+           aide\s+[àa]\s+la\s+jeunesse)#{E}/iux,
+         /#{B}(?:jeugd\p{L}*|jongere\p{L}*|minderjarig\p{L}*|jeunesse|jeunes?|mineurs?|youth|juvenile\p{L}*|minors?|
+           jugend\p{L}*)#{E}/iux]
+      ]
+    }.freeze
     # A question about a source the reader is shown ("Explain this specialist source.", "Wat zegt deze wet?") keeps
     # every source, as the gates of 2026-10-11 do (fe8545cc9): it asks about that source, whatever its subject.
     ABOUT_SHOWN_SOURCE = /(?<![[:alpha:]])(?:this|these|that|deze|dit|dat|ce|cet|cette|ces|diese[srnm]?)[[:space:]]+
@@ -459,7 +542,14 @@ module LegalChatbot
       text = question.to_s
       return true if !viewing && text.match?(ABOUT_SHOWN_SOURCE)
 
-      found.any? { |subject| text.match?(SUBJECTS.fetch(subject).last) && destination_fits?(subject, title, text) }
+      found.any? { |subject| raised?(subject, title, text) && destination_fits?(subject, title, text) }
+    end
+
+    # Whether the question raises the subject, or another group or facility the title names beside it (COMPANIONS)
+    def raised?(subject, title, question)
+      return true if question.match?(SUBJECTS.fetch(subject).last)
+
+      COMPANIONS.fetch(subject, []).any? { |in_title, asked| title.match?(in_title) && question.match?(asked) }
     end
 
     # Whether a transfer treaty fits the destination the question names: a question that names one or more of

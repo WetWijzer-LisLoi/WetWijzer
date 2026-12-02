@@ -66,7 +66,9 @@ module LegalChatbot
     # r56 (1.1.138): a question about its own proceedings on a parliamentary document's page reads that document
     # (ViewedDocument#proceedings_asked?), and a question about the votes of the page's document asks for every result
     # it records and no more (ParliamentarySearch#vote_context_note).
-    RETRIEVAL_VERSION = 'retrieval_2026_12_01_r56'
+    # r57 (1.1.140): a law on the facilities for the elderly reaches the context and the cards only of a question that
+    # raises the elderly, such a facility or another facility its title names (SpecialistSubjectScope :elderly_care).
+    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r57'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.

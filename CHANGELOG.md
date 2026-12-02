@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.140] - 2026-12-02
+
+### Fixed
+
+- A question that raises no facility for the elderly, such as a general question about a lease, no longer reads or shows the rules on the recognition of care homes and other facilities for the elderly, such as two articles of a Brussels order on the resident's lease and contract. A question about the elderly or about one of those facilities keeps them, also when it uses a common name or an abbreviation of the facility, such as WZC, RVT, verpleeghuis or maison de retraite, and the Flemish acts on residential and home care (woonzorg) also stay for a question about care at home. An act that also governs another facility, such as homes for children or centres for convalescent stays, stays for a question about that facility. An older brother or sister, a senior developer and seniority at work are no elderly person.
+
 ## [1.1.139] - 2026-12-02
 
 ### Fixed
