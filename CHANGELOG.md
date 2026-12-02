@@ -8,6 +8,19 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.144] - 2026-12-02
+
+### Added
+
+- A title search that names an act by its type and its own date, such as "kb 22 februari 2001", "koninklijk besluit van 22/02/2001", "arrêté royal du 22 février 2001" or "wet van 4 augustus 1996", lists the royal decrees or laws of that date first, whatever other words its title holds, with the search's other words ordering them; acts that only quote such a date follow. A search typed on the homepage, whose sort still shows newest first, puts those acts first as their own group; an order chosen in the results menu or the filters stays exactly as chosen.
+
+### Fixed
+
+- In an answer about a tenant's rights, a statement about the Flemish dwelling-quality requirements cites article 3.1 of the Vlaamse Codex Wonen van 2021 beside it when that article is among the answer's sources.
+- A search such as "KB 22/02/2001 artikel 12" is no longer read as a NUMAC. A NUMAC typed alone, with spaces or with eJustice's language letter (as in 2014061605n), still finds its law.
+- New Senate documents are stored with their own type, such as a committee report, amendments or a text adopted in plenary, instead of the type of their dossier.
+- The legislation import keeps the number of an article whose official text splits it after its first dot, as article 4.242 of Book 4 of the Civil Code, in its heading and in the table of contents, when the article right beside it proves the number. The article already stored is corrected when the law is next imported.
+
 ## [1.1.143] - 2026-12-02
 
 ### Added

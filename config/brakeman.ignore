@@ -263,26 +263,6 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "ae363d9d48e7f4d23a2c4e1e0b1a138ba4e8e87c26825ff1a1a9a8a2df28e434",
-      "check_name": "SQL",
-      "message": "Possible SQL injection",
-      "file": "app/services/law_search_service.rb",
-      "line": 910,
-      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "Arel.sql(\"#{\"CASE WHEN is_core = 1 THEN 0 ELSE 1 END\"} ASC, #{build_tag_rank_clause(extract_tokens(normalize_query(params[:title])))} ASC, #{\"(#{extract_tokens(normalize_query(params[:title])).map do\n escaped = t.gsub(\"'\", \"''\")\n\"(CASE WHEN LOWER(title) LIKE '%#{t.gsub(\"'\", \"''\")}%' THEN 1 ELSE 0 END)\"\n end.join(\" + \")})\"} DESC, date DESC\")",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "LawSearchService",
-        "method": "self.apply_relevance_sort"
-      },
-      "user_input": "build_tag_rank_clause(extract_tokens(normalize_query(params[:title])))",
-      "confidence": "Medium",
-      "note": "Every dynamic value in this Arel.sql ORDER BY clause is a token produced by extract_tokens, whose scan regex allowlists characters to alphanumerics, dot, and hyphen — quotes, whitespace, LIKE wildcards, and backslashes cannot appear, so nothing can break out of the single-quoted LIKE literals. Single quotes are additionally doubled (gsub at lines 900/921) as defense in depth, which is a sufficient escape in SQLite string literals (no backslash escapes). ORDER BY cannot take bound parameters usefully here, hence the deliberate allowlist-then-interpolate design. [FBL-022 triage, verified against code 2026-08-17. Owner: Fable hardening branch. Review: 2027-02.]"
-    },
-    {
-      "warning_type": "SQL Injection",
-      "warning_code": 0,
       "fingerprint": "d6024277cc5b792aac2b7fdd9c1a72e337ba47efa1ff399c177e0f27f4039596",
       "check_name": "SQL",
       "message": "Possible SQL injection",

@@ -127,9 +127,61 @@ class LawSearchService
     ensure_sqlite_timeout if sqlite_adapter?
 
     scope = filtered_scope(params, german_site: german_site)
-    scope = by_text_or_title(scope, params)
-    apply_sort(scope, params)
+    cited_ids = cited_act_ids(scope, params)
+    scope = by_text_or_title(scope, params, cited_ids)
+    apply_sort(scope, params, cited_ids)
   end
+
+  # 1.1.144 (Sol 2026-12-02 10:23:38Z, 10:25:44Z): the ids of the acts a type-and-date citation in the title query
+  # names (LawSearchCitation: "kb 22 februari 2001", "arrêté royal du 22 février 2001"), within the filtered scope, so
+  # the language, type, status and date filters still apply: every act of that own date (indexed) whose title opens,
+  # after that date, with the cited type. Empty without a citation, or when the title is not searched.
+  # @return [Array<Integer>]
+  def self.cited_act_ids(scope, params)
+    return [] if params[:title].blank? || !title_scope_enabled?(params)
+
+    citation = LawSearchCitation.parse(params[:title])
+    return [] unless citation
+
+    scope.where(date: citation.date).pluck(:id, :title)
+         .filter_map { |id, title| id if LawSearchCitation.own_kind?(title, citation.kind) }
+  end
+
+  # The requested order of a search's rows, the cited acts placed as apply_sort places them; for the controller's
+  # timeout fallback, which keeps the order asked for (Sol 2026-12-02 14:42:42Z).
+  def self.sorted(scope, params, cited_ids = [])
+    apply_sort(scope, params, cited_ids)
+  end
+
+  # The ORDER BY terms of a law search are Arel nodes whose values the adapter quotes, never interpolated SQL (Sol
+  # 2026-12-02 16:17:28Z: Brakeman flagged the interpolated ORDER BY strings of 1.1.144's first candidates).
+  def self.legislation_table = Legislation.arel_table
+
+  # 0 for the acts a type-and-date citation names (cited_act_ids), 1 for the rest.
+  def self.cited_rank(cited_ids)
+    Arel::Nodes::Case.new.when(legislation_table[:id].in(cited_ids.map(&:to_i))).then(0).else(1)
+  end
+
+  # How many of the tokens the title holds, as a sum of CASE terms; nil without tokens.
+  def self.token_score(tokens)
+    return if tokens.empty?
+
+    title = Arel::Nodes::NamedFunction.new('LOWER', [legislation_table[:title]])
+    parts = tokens.map { |token| Arel::Nodes::Case.new.when(title.matches("%#{token}%")).then(1).else(0) }
+    Arel::Nodes::Grouping.new(parts.reduce { |sum, part| Arel::Nodes::Addition.new(sum, part) })
+  end
+
+  # 0 when the tags hold any of the tokens as a word, a tag's first word or the start of an abbreviation ("Oud BW",
+  # "BW."), else 1.
+  def self.tag_rank(tokens)
+    tags = Arel::Nodes::NamedFunction.new('LOWER', [legislation_table[:tags]])
+    found = tokens.flat_map do |token|
+      ["%\"#{token} %", "% #{token} %", "% #{token}\"%", "%\"#{token}.%"].map { |pattern| tags.matches(pattern) }
+    end
+    Arel::Nodes::Case.new.when(Arel::Nodes::Grouping.new(found.reduce { |any, match| any.or(match) })).then(0).else(1)
+  end
+
+  def self.core_rank = Arel::Nodes::Case.new.when(legislation_table[:is_core].eq(1)).then(0).else(1)
 
   def self.filtered_scope(params, german_site: false)
     scope = base_scope(german_site: german_site)
@@ -383,7 +435,13 @@ class LawSearchService
   end
   private_class_method :by_title
 
-  def self.by_text_or_title(scope, params)
+  # A NUMAC typed as such: ten digits, whole or with single spaces, dots or dashes between them ("1980121550",
+  # "1980 121 550"), optionally after the word NUMAC, and as eJustice's view_numac pastes it, with a language letter
+  # n, f or x after the digits ("2014061605n"; docs/archive/wetwijzer-python/v081_revert_to_v077_approach.md,
+  # sanitize_numac; Sol 2026-12-02 14:54:23Z).
+  NUMAC_QUERY = /\A\s*(?:numac\s*:?\s*)?(?<digits>\d(?:[\s.-]?\d){9})[nfx]?\s*\z/i
+
+  def self.by_text_or_title(scope, params, cited_ids = [])
     title = params[:title]
     return scope if title.blank?
 
@@ -400,8 +458,12 @@ class LawSearchService
 
     # A NUMAC is an identifier on the record. Text-only and tags-only form
     # submissions can also look for references to that number in those fields.
-    cleaned_query = title.to_s.gsub(/[^0-9]/, '')
-    return scope.where('numac LIKE ?', "%#{sanitize_sql_like(cleaned_query)}%") if cleaned_query.length == 10 && (!explicit_scope || search_title)
+    # 1.1.144 (Sol 2026-12-02 14:42:42Z): only a query that IS a NUMAC takes this
+    # path; the digits of "KB 22/02/2001 artikel 12" read 2202200112, a NUMAC of
+    # nothing, and the decree was never searched.
+    numac_query = NUMAC_QUERY.match(title.to_s)
+    numac_digits = numac_query && numac_query[:digits].gsub(/\D/, '')
+    return scope.where('numac LIKE ?', "%#{sanitize_sql_like(numac_digits)}%") if numac_digits && (!explicit_scope || search_title)
 
     if search_text
       matches = perform_article_text_search(scope, title, params, mode)
@@ -417,6 +479,10 @@ class LawSearchService
     else
       return explicit_scope ? scope.none : scope
     end
+
+    # 1.1.144: the acts a type-and-date citation names, beside the token matches (cited_act_ids); a later act that
+    # only quotes the date stays among those.
+    matches = matches.or(scope.where(id: cited_ids).distinct(matches.distinct_value)) if cited_ids.any?
 
     common_numacs = LawCommonNames.numacs_for(title)
     return matches if common_numacs.empty?
@@ -937,7 +1003,7 @@ class LawSearchService
   # @param sort_param [String, nil] The sort parameter (e.g., 'title_asc')
   # @return [ActiveRecord::Relation] The sorted scope
   # @private
-  def self.apply_sort(scope, params)
+  def self.apply_sort(scope, params, cited_ids = [])
     has_search = params[:title].present?
 
     # Default to relevance when searching, date_desc otherwise
@@ -945,14 +1011,24 @@ class LawSearchService
     sort_param = params[:sort].presence || default
 
     # Handle relevance sorting specially - score by token matches
-    return apply_relevance_sort(scope, params) if sort_param == 'relevance'
+    return apply_relevance_sort(scope, params, cited_ids) if sort_param == 'relevance'
 
     order_clause = SORT_OPTIONS[sort_param] || SORT_OPTIONS['date_desc']
+    # 1.1.144 (Sol 2026-12-02 10:25:44Z): the Filters select starts at newest first on a page without a title, so a
+    # search typed there arrives with sort=date_desc though no order was chosen; the form marks that untouched start
+    # with sort_origin=default (laws/_filter_section). The acts a citation names then come first as their own group,
+    # each group newest first, the query's other words ordering the acts of the cited day. An order chosen in the
+    # select or the results menu stays exactly as chosen.
+    if cited_ids.any? && sort_param == DEFAULT_SORT && params[:sort_origin] == 'default'
+      grouped = scope.order(cited_rank(cited_ids).asc).order(Arel.sql(order_clause))
+      words = token_score(extract_tokens(normalize_query(params[:title])))
+      return words ? grouped.order(words.desc) : grouped
+    end
     scope.order(Arel.sql(order_clause))
   end
 
   # Sort by relevance: count matching tokens in title, prioritize tag matches, then by date
-  def self.apply_relevance_sort(scope, params)
+  def self.apply_relevance_sort(scope, params, cited_ids = [])
     title = params[:title]
 
     # If no search query, fall back to date desc
@@ -964,36 +1040,16 @@ class LawSearchService
     # If no valid tokens, fall back to date desc
     return scope.order(Arel.sql('date DESC')) if tokens.empty?
 
-    # Build relevance score: count how many tokens match in title
-    # Higher score = more matches = more relevant
-    relevance_parts = tokens.map do |t|
-      escaped = t.gsub("'", "''") # Escape single quotes for SQL
-      "(CASE WHEN LOWER(title) LIKE '%#{escaped}%' THEN 1 ELSE 0 END)"
-    end
-    relevance_score = "(#{relevance_parts.join(' + ')})"
-
-    # Tag matches get priority (score 0 = has tag match, 1 = no tag match)
-    tag_rank = build_tag_rank_clause(tokens)
-
-    # Core/popular laws appear first, then tag matches, then by relevance score (desc), then by date (desc)
-    core_rank = 'CASE WHEN is_core = 1 THEN 0 ELSE 1 END'
-    scope.order(Arel.sql("#{core_rank} ASC, #{tag_rank} ASC, #{relevance_score} DESC, date DESC"))
+    # Core/popular laws appear first, then tag matches (tag_rank 0), then by how many tokens the title holds (desc),
+    # then by date (desc). 1.1.144: the acts a type-and-date citation names come before all of them (cited_act_ids); a
+    # core law or a later act whose title only quotes the date follows. All terms are Arel nodes (legislation_table).
+    terms = []
+    terms << cited_rank(cited_ids).asc if cited_ids.any?
+    terms.push(core_rank.asc, tag_rank(tokens).asc, token_score(tokens).desc, legislation_table[:date].desc)
+    scope.order(*terms)
   end
-  private_class_method :apply_sort, :apply_relevance_sort
-
-  # Build a CASE expression that yields 0 when tags contain any of the tokens, else 1
-  # Example output:
-  #   CASE WHEN (LOWER(tags) LIKE '%"bw"%' OR LOWER(tags) LIKE '%"bw.%' OR ... ) THEN 0 ELSE 1 END
-  # Matches tokens anywhere within tag strings, handling multi-word tags like "Oud BW"
-  def self.build_tag_rank_clause(tokens)
-    # Safe tokens (alnum, dot, hyphen) ensured by the regex in extract_tokens
-    ors = tokens.map do |t|
-      escaped = t.gsub("'", "''")
-      "(LOWER(tags) LIKE '%\"#{escaped} %' OR LOWER(tags) LIKE '% #{escaped} %' OR LOWER(tags) LIKE '% #{escaped}\"%' OR LOWER(tags) LIKE '%\"#{escaped}.%')"
-    end.join(' OR ')
-    "CASE WHEN (#{ors}) THEN 0 ELSE 1 END"
-  end
-  private_class_method :build_tag_rank_clause
+  private_class_method :apply_sort, :apply_relevance_sort, :legislation_table, :cited_rank, :token_score, :tag_rank,
+                       :core_rank
 
   # Normalizes tokens shared across search helpers, returning unique lowercase
   # entries of at least two characters, excluding common stop words.

@@ -1132,7 +1132,7 @@ class LawsController < ApplicationController
   end
 
   def search_params
-    params.permit(:title, :sort, :per_page, :limit, :page, :frame,
+    params.permit(:title, :sort, :sort_origin, :per_page, :limit, :page, :frame,
                   :types_present, :languages_present, :scope_present, :commit,
                   :search_in_title, :search_in_tags, :search_in_text, :prioritize_tags, :search_mode,
                   :constitution, :law, :decree, :ordinance, :decision, :misc,

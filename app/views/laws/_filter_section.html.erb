@@ -228,8 +228,16 @@
               "bg-white/50 dark:bg-gray-800/60 dark:text-gray-200",
               "text-sm",
               "focus:border-(--accent-500) focus:ring-(--accent-500)"
-            ].join(" ") }
+            ].join(" "),
+              data: { controller: 'sort-sync', action: 'change->sort-sync#chosen' } }
           %>
+          <%# 1.1.144 (Sol 2026-12-02 10:25:44Z): on a page without a title the select starts at newest first, so a search
+              typed there arrives with sort=date_desc though no order was chosen. sort_origin=default marks that untouched
+              start while the select still shows it; the results menu leaves it out of its links, and a sort chosen there
+              or in this select takes it off the form (LawSearchService.apply_sort, sort_sync_controller.js). %>
+          <% if params[:sort].blank? || (params[:sort_origin] == 'default' && params[:sort] == 'date_desc') %>
+            <%= hidden_field_tag :sort_origin, 'default', id: nil %>
+          <% end %>
         </div>
         
         <!-- Section: Prioritize abbreviations first (legislation's) -->

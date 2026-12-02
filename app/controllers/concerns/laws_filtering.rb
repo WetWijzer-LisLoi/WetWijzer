@@ -120,13 +120,19 @@ module LawsFiltering
         # Fallback: simple LIKE search, fast but less feature-rich
         term = effective_params[:title].to_s.strip.downcase
         canonical_scope = LawSearchService.filtered_scope(effective_params, german_site: german_site?)
+        # 1.1.144 (Sol 2026-12-02 10:25:44Z, 14:42:42Z): the literal LIKE never finds "kb 22 februari 2001" in a title
+        # that reads "22 FEBRUARI 2001. - Koninklijk besluit ...", so the acts a type-and-date citation names (an
+        # indexed date lookup) are kept beside it, in the order the search asked for (LawSearchService.sorted).
+        cited_ids = LawSearchService.cited_act_ids(canonical_scope, effective_params)
         legislation_scope = if term.blank?
                               canonical_scope
                             elsif LawSearchService.title_scope_enabled?(effective_params)
-                              canonical_scope.where(
-                                "LOWER(title) LIKE ? ESCAPE '\\' OR numac IN (?)",
-                                "%#{ActiveRecord::Base.sanitize_sql_like(term)}%", LawCommonNames.numacs_for(term)
+                              literal = canonical_scope.where(
+                                "LOWER(title) LIKE ? ESCAPE '\\' OR numac IN (?) OR id IN (?)",
+                                "%#{ActiveRecord::Base.sanitize_sql_like(term)}%", LawCommonNames.numacs_for(term),
+                                cited_ids
                               )
+                              LawSearchService.sorted(literal, effective_params, cited_ids)
                             else
                               canonical_scope.none
                             end

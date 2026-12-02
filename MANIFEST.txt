@@ -340,6 +340,7 @@ app/services/jurisprudence_search_service.rb
 app/services/law_annulment.rb
 app/services/law_annulment/notices.rb
 app/services/law_common_names.rb
+app/services/law_search_citation.rb
 app/services/law_search_constants.rb
 app/services/law_search_service.rb
 app/services/law_toc_entries.rb
@@ -437,6 +438,7 @@ app/services/legal_chatbot/profiles.rb
 app/services/legal_chatbot/prompts.rb
 app/services/legal_chatbot/provider_rejection.rb
 app/services/legal_chatbot/provider_work_receipt.rb
+app/services/legal_chatbot/provision_attribution.rb
 app/services/legal_chatbot/reference_sheets.rb
 app/services/legal_chatbot/regional_search.rb
 app/services/legal_chatbot/rental_indexation_grounding.rb
@@ -959,6 +961,7 @@ public/vite/assets/application-BfJ3aVeg.js
 public/vite/assets/application-BftGVA_w.css
 public/vite/assets/application-Bg72xW3O.css
 public/vite/assets/application-BhuIuwNE.js
+public/vite/assets/application-Bie6nW7e.js
 public/vite/assets/application-BlYIKHvN.css
 public/vite/assets/application-BljTHQ0U.css
 public/vite/assets/application-BnqEfAFX.js

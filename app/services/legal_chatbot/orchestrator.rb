@@ -81,7 +81,9 @@ module LegalChatbot
     # a question naming a social landlord keeps the social sources; a provision's own opening is read too, so a social
     # annex of an act with a general title leaves an ordinary lease question (RegionalSearch#provision_opening); the
     # page's parliamentary record is read only in its own record language (ParliamentarySearch#viewed_document_for).
-    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r60'
+    # r61 (1.1.144): an answer's Flemish dwelling-quality claim gets art. 3.1 of the Vlaamse Codex Wonen beside it when
+    # the turn retrieved that provision (ProvisionAttribution); retrieval itself is unchanged.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r61'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -1320,6 +1322,16 @@ module LegalChatbot
     # deterministic citation appenders run on linkified text, and CitationGuard
     # judges the final payload. Auto-linkification is a response mutation too,
     # so LinkGuard runs again before the citation verdict.
+    # Each provision this turn retrieved as [numac, article number, href], read as the link guard reads them
+    # (ProvisionAttribution).
+    def attribution_sources(sources)
+      sources.filter_map do |source|
+        numac = retrieved_source_numac(source)
+        number = retrieved_source_article_number(source)
+        [numac, number, chatbot_article_href(numac, number)] if numac.present? && number.present?
+      end
+    end
+
     def apply_answer_guard_chain(answer, question, guard_sources)
       statutory_sources = guard_sources.fetch(:statutory_sources)
       link_guard_args = [
@@ -1344,6 +1356,10 @@ module LegalChatbot
       clean_answer = ensure_required_drug_regime_citations(clean_answer, question, statutory_sources)
       clean_answer = ensure_required_gdpr_processor_citations(clean_answer, question, statutory_sources)
       clean_answer = ensure_high_confidence_topic_citations(clean_answer, question, statutory_sources)
+      # 1.1.144: a Flemish dwelling-quality claim gets art. 3.1 of the Vlaamse Codex Wonen beside it when this turn
+      # retrieved that provision (ProvisionAttribution); the link guard below judges the added link like any other.
+      clean_answer = ProvisionAttribution.attribute(clean_answer, sources: attribution_sources(statutory_sources),
+                                                                  language: @language)
       clean_answer = validate_answer_links(clean_answer, *link_guard_args)
       cited_answer = validate_unlinked_article_citations(clean_answer, statutory_sources)
       grounded_answer = validate_childcare_expense_answer(cited_answer, question, statutory_sources)

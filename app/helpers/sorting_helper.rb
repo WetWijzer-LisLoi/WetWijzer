@@ -146,7 +146,7 @@ module SortingHelper
     # Result-frame sorts retain the other sources' filters/pages. The legacy
     # internal frame flag and only this source's page are not navigation state.
     target_url = if frame
-                   laws_path(request.query_parameters.except('frame', 'page').merge(sort: sort_param))
+                   laws_path(request.query_parameters.except('frame', 'page', 'sort_origin').merge(sort: sort_param))
                  else
                    url_for(permitted_params.merge(sort: sort_param))
                  end

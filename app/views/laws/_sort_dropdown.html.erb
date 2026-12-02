@@ -52,7 +52,7 @@
         <% 
           is_current = current_sort == sort_key
           is_disabled = sort_key == 'relevance' && !has_search
-          new_params = request.query_parameters.except('frame', 'page').merge(sort: sort_key)
+          new_params = request.query_parameters.except('frame', 'page', 'sort_origin').merge(sort: sort_key)
         %>
         <% if is_disabled %>
           <span class="flex items-center px-4 py-2 text-sm text-gray-400 dark:text-gray-600 cursor-not-allowed"
