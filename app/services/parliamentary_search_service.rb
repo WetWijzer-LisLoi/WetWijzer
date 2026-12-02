@@ -27,6 +27,18 @@ class ParliamentarySearchService
     'advies' => ['advies', 'avis', 'advies van de raad van state', "avis du conseil d'état"],
     'bijlage' => %w[bijlage annexe]
   }.freeze
+  # The Senate's own labels of a category (Sol 2026-12-02 17:58:58Z). Since 1.1.144 the Senate importer stores each
+  # piece's type as the official documents table gives it, and a category's names above miss most of them: a committee
+  # report ("Verslag namens de commissie", "Rapport fait au nom de la commission") was found under no type. A report is
+  # a label that opens with verslag or rapport, or with aanvullend or tussentijds verslag; an amendment one that opens
+  # with amendement; of the bills, only the two transmitted-bill labels. A request for a report, an annex to one, a
+  # mixed "Avis - Rapport", an amended text and a bill the Senate evoked belong to none of these. Matched on the folded
+  # label, as the names are.
+  DOCUMENT_TYPE_FAMILIES = {
+    'verslag' => /\A(?:aanvullend verslag|tussentijds verslag|verslag|rapport)\b/,
+    'amendement' => /\Aamendement/,
+    'wetsontwerp' => /\A(?:ontwerp overgezonden door de kamer|projet transmis par la chambre)\z/
+  }.freeze
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
   # The LIKE fallback reads the title; the index holds neither the parliament, the legislature nor the document type.
   CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|legislature|document_type|json_each/
@@ -52,13 +64,19 @@ class ParliamentarySearchService
       return nil if doc_type.blank?
 
       key = doc_type.to_s.downcase.tr('_’', " '")
-      names = DOCUMENT_TYPES.fetch(key) { [key] }
       types = db.execute('SELECT DISTINCT document_type FROM documents WHERE document_type IS NOT NULL').flatten.select do |stored|
-        names.include?(stored.downcase.tr('_’', " '"))
+        type_member?(key, stored)
       end
       retyped = ParliamentaryEffectiveTypes.overrides(db, path)
-      entering = retyped.filter_map { |id, effective| id if names.include?(effective) }
+      entering = retyped.filter_map { |id, effective| id if type_member?(key, effective) }
       [TYPE_CONDITION, [types.to_json, (retyped.keys - entering).to_json, entering.to_json]]
+    end
+
+    # Whether a stored or effective type label belongs to the category a reader chose (its folded key): one of the
+    # category's names, or a label of its Senate family (DOCUMENT_TYPE_FAMILIES).
+    def type_member?(key, label)
+      folded = label.to_s.downcase.tr('_’', " '")
+      DOCUMENT_TYPES.fetch(key) { [key] }.include?(folded) || DOCUMENT_TYPE_FAMILIES[key]&.match?(folded) || false
     end
 
     def available_years

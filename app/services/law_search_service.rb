@@ -172,13 +172,14 @@ class LawSearchService
   end
 
   # 0 when the tags hold any of the tokens as a word, a tag's first word or the start of an abbreviation ("Oud BW",
-  # "BW."), else 1.
+  # "BW."), else 1. One flat OR over every pattern (Sol 2026-12-02 16:26:43Z): an OR nested once per term adds a parser
+  # level per term, a risk on an older SQLite for a long query.
   def self.tag_rank(tokens)
     tags = Arel::Nodes::NamedFunction.new('LOWER', [legislation_table[:tags]])
     found = tokens.flat_map do |token|
       ["%\"#{token} %", "% #{token} %", "% #{token}\"%", "%\"#{token}.%"].map { |pattern| tags.matches(pattern) }
     end
-    Arel::Nodes::Case.new.when(Arel::Nodes::Grouping.new(found.reduce { |any, match| any.or(match) })).then(0).else(1)
+    Arel::Nodes::Case.new.when(Arel::Nodes::Grouping.new(Arel::Nodes::Or.new(found))).then(0).else(1)
   end
 
   def self.core_rank = Arel::Nodes::Case.new.when(legislation_table[:is_core].eq(1)).then(0).else(1)

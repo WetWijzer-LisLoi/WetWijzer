@@ -90,15 +90,15 @@ module LegalChatbot
     module_function
 
     # @param answer [String] the answer, after its links were checked
-    # @param sources [Array<Array(String, String, String)>] [numac, article number as the link guard reads it, href]
-    #   of every provision this turn retrieved
+    # @param sources [Array<Array(String, String, String, String)>] [numac, article number as the link guard reads it,
+    #   href, supplied text] of every provision this turn retrieved; the text is ProvisionStatement's
     # @param language [String] the answer's language, for the citation's label
     def attribute(answer, sources:, language:)
       return answer if answer.blank?
 
       RULES.reduce(answer) do |text, rule|
         source = sources.find { |numac, article, _| numac == rule.numac && article == rule.article }
-        source ? cite(text, rule, source.last, rule.labels.fetch(language.to_s, rule.labels['nl'])) : text
+        source ? cite(text, rule, source[2], rule.labels.fetch(language.to_s, rule.labels['nl'])) : text
       end
     end
 

@@ -8,6 +8,18 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.145] - 2026-12-02
+
+### Changed
+
+- The chat's privacy notice is short. The greeting says that answering shares your question and the necessary context with the AI services involved and that chat history is off by default, tells a signed-in visitor whose History is off how to keep a conversation, and links the privacy details; the long notice below the first answer is gone. Where History is switched on, both choices are explained in two sentences: with a separate storage password the site cannot read your saved conversations, without one it can.
+- The chat names the site you are on (WetWijzer, LisLoi, GesetzGuide or LexLibera) in its greeting and its privacy texts, whatever the language.
+
+### Fixed
+
+- In an answer about renting in Flanders, a statement of the landlord's duty to deliver the dwelling in a good state of upkeep, or of its conformity requirement, is followed by the quality requirement of article 3.1 of the Vlaamse Codex Wonen van 2021, with its link, when that article is among the answer's sources.
+- The document type filter of the parliamentary search finds the Senate's committee reports, interim and supplementary reports, amendments and bills transmitted by the Chamber, in Dutch and in French.
+
 ## [1.1.144] - 2026-12-02
 
 ### Added

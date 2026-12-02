@@ -288,7 +288,6 @@ class ChatbotController extends Controller {
       }
       this.messagesTarget.classList.add('chatbot-messages--empty')
       this._clearSavedConversation()
-      this._privacyFooterShown = false
       // addWelcomeMessage ends in scrollToBottom, and Turbo dispatches this
       // event synchronously while the outgoing page is still on screen: the
       // smooth window scroll would glide the page the user is leaving and feed
@@ -715,7 +714,6 @@ class ChatbotController extends Controller {
       this.conversationHistory = []
       this.conversationId = null
       this.messageCount = 0
-      this._privacyFooterShown = false
 
       this._clearSavedConversation()
 
@@ -1020,12 +1018,6 @@ class ChatbotController extends Controller {
 
             // Always: an answer without suggestions clears the last answer's (showSuggestions).
             this.showSuggestions(data.suggestions || [])
-
-            // Privacy footer - appears once per conversation, after first answer
-            if (!this._privacyFooterShown) {
-              this._privacyFooterShown = true
-              this._showPrivacyFooter()
-            }
           } catch (uiError) {
             console.warn('Post-response UI update failed (answer was delivered):', uiError.message)
           }
@@ -1463,9 +1455,12 @@ class ChatbotController extends Controller {
       starterGrid.appendChild(button)
     })
     card.appendChild(starterGrid)
+    const notice = this._privacyNoticeNode()
+    if (notice) card.appendChild(notice)
     wrap.appendChild(card)
 
     this.messagesTarget.appendChild(wrap)
+    this._syncHistoryInvite()
     return true
   }
 
@@ -1477,31 +1472,25 @@ class ChatbotController extends Controller {
       return
     }
 
-    // Use page translations if available, otherwise fallback
+    // Use page translations if available, otherwise fallback. The brand is the site's, whatever the language (owner rule
+    // 2026-10-04: the brand follows the domain); the privacy notice follows as a node (_privacyNoticeNode).
+    const brand = this._siteBrandName?.() || 'WetWijzer'
     const t = window.chatbotTranslations && window.chatbotTranslations[this.languageValue]
     let welcome = t ? t.welcome : null
 
     if (!welcome) {
       if (this.languageValue === "fr") {
-        const settingsHint = isWidget
-          ? "⚙ La barre au-dessus de la question choisit une combinaison de modèle et de raisonnement. La liste liée est dans Paramètres."
-          : "⚙ La barre au-dessus de la question choisit une combinaison de modèle et de raisonnement. La liste liée est dans Paramètres."
-        welcome = `Bonjour! Je suis le chatbot juridique LisLoi. Posez votre question juridique!\n\n${settingsHint}\n\n🔒 **Confidentialité:** Par défaut, nous n'enregistrons pas vos conversations. Avec un mot de passe de stockage, seul l'historique enregistré est chiffré dans votre navigateur et nous ne pouvons pas le déchiffrer sans ce mot de passe ; votre question actuelle et le contexte pertinent sont néanmoins traités temporairement en clair afin de répondre. Plus d'infos sur notre [page sécurité IA](/ai-security).`
+        const settingsHint = "⚙ La barre au-dessus de la question choisit une combinaison de modèle et de raisonnement. La liste liée est dans Paramètres."
+        welcome = `Bonjour! Je suis le chatbot juridique ${brand}. Posez votre question juridique!\n\n${settingsHint}`
       } else if (this.languageValue === "en") {
-        const settingsHint = isWidget
-          ? "⚙ The bar above your question selects a model/reasoning combination. Find the linked dropdown in Settings."
-          : "⚙ The bar above your question selects a model/reasoning combination. Find the linked dropdown in Settings."
-        welcome = `Hello! I'm the LexLibera Legal Chatbot. Ask your legal question!\n\n${settingsHint}\n\n🔒 **Privacy:** By default we do not store your conversations. With a storage password, only saved history is encrypted in your browser and we cannot decrypt it without that password; your current question and relevant context are still processed temporarily in readable form to answer. More info on our [AI security page](/ai-security).`
+        const settingsHint = "⚙ The bar above your question selects a model/reasoning combination. Find the linked dropdown in Settings."
+        welcome = `Hello! I'm the ${brand} Legal Chatbot. Ask your legal question!\n\n${settingsHint}`
       } else if (this.languageValue === "de") {
-        const settingsHint = isWidget
-          ? "⚙ Die Leiste über Ihrer Frage wählt eine Modell-Denkmodus-Kombination. Die gekoppelte Liste finden Sie unter Einstellungen."
-          : "⚙ Die Leiste über Ihrer Frage wählt eine Modell-Denkmodus-Kombination. Die gekoppelte Liste finden Sie unter Einstellungen."
-        welcome = `Hallo! Ich bin der juristische Chatbot von GesetzGuide. Stellen Sie Ihre juristische Frage!\n\n${settingsHint}\n\n🔒 **Datenschutz:** Standardmäßig speichern wir Ihre Gespräche nicht. Mit einem Speicherpasswort wird nur der gespeicherte Verlauf im Browser verschlüsselt und kann von uns ohne dieses Passwort nicht entschlüsselt werden; Ihre aktuelle Frage und der relevante Kontext werden zur Beantwortung dennoch vorübergehend im Klartext verarbeitet. Weitere Infos auf unserer [KI-Sicherheitsseite](/ai-security).`
+        const settingsHint = "⚙ Die Leiste über Ihrer Frage wählt eine Modell-Denkmodus-Kombination. Die gekoppelte Liste finden Sie unter Einstellungen."
+        welcome = `Hallo! Ich bin der juristische Chatbot von ${brand}. Stellen Sie Ihre juristische Frage!\n\n${settingsHint}`
       } else {
-        const settingsHint = isWidget
-          ? "⚙ De balk boven uw vraag kiest een model-denkwerkcombinatie. De gekoppelde keuzelijst vindt u in Instellingen."
-          : "⚙ De balk boven uw vraag kiest een model-denkwerkcombinatie. De gekoppelde keuzelijst vindt u in Instellingen."
-        welcome = `Hallo! Ik ben de WetWijzer Juridische Chatbot. Stel uw juridische vraag!\n\n${settingsHint}\n\n🔒 **Privacy:** Standaard slaan wij uw gesprekken niet op. Met een opslagwachtwoord wordt alleen de opgeslagen geschiedenis in uw browser versleuteld en kunnen wij die zonder dat wachtwoord niet ontsleutelen; uw actuele vraag en relevante context worden voor beantwoording wel tijdelijk in leesbare vorm verwerkt. Meer info op onze [AI-beveiligingspagina](/ai-security).`
+        const settingsHint = "⚙ De balk boven uw vraag kiest een model-denkwerkcombinatie. De gekoppelde keuzelijst vindt u in Instellingen."
+        welcome = `Hallo! Ik ben de ${brand} Juridische Chatbot. Stel uw juridische vraag!\n\n${settingsHint}`
       }
     }
 
@@ -1550,9 +1539,12 @@ class ChatbotController extends Controller {
     contentDiv.className = "message-content"
     contentDiv.setAttribute("data-translate", "welcome")
     contentDiv.innerHTML = this.formatMessage(welcome)
+    const notice = this._privacyNoticeNode()
+    if (notice) contentDiv.appendChild(notice)
     messageDiv.appendChild(contentDiv)
 
     this.messagesTarget.appendChild(messageDiv)
+    this._syncHistoryInvite()
     this.scrollToBottom()
   }
 
@@ -2184,15 +2176,7 @@ class ChatbotController extends Controller {
 
                 // Always: an answer without suggestions clears the last answer's (showSuggestions).
                 this.showSuggestions(data.suggestions || [])
-
-                // Privacy footer - once per conversation, after the first
-                // answer. Every request has been stream:true since SSE became
-                // universal, so the copy of this block in send()'s JSON branch
-                // stopped being reached and the footer never rendered again.
-                if (!this._privacyFooterShown) {
-                  this._privacyFooterShown = true
-                  this._showPrivacyFooter()
-                }
+                // 1.1.145: no privacy notice below the answers; the greeting carries it (_privacyNotice).
               } catch (uiError) {
                 console.warn('Post-result UI update failed (SSE, answer was delivered):', uiError.message)
               }
@@ -2299,35 +2283,30 @@ class ChatbotController extends Controller {
     return `credit${plural}`
   }
 
-  // Privacy footer - once per conversation, after first answer
-  _showPrivacyFooter() {
-    const lang = this.languageValue || 'nl'
-    const loggedIn = this._isLoggedIn()
-    // The brand was hardcoded while this footer was unreachable; it is
-    // rendered again now, and on lisloi.be/gesetzguide.be/lexlibera.be it
-    // must not name a site the visitor is not on. Optional call: the copy is
-    // pinned by chatbot_privacy_footer_test.mjs, which carves this method out
-    // and renders it with no browser `location` to read.
-    const brand = this._siteBrandName?.() || 'WetWijzer'
+  // 1.1.145 (the owner on #41347; Sol 2026-12-02 17:47:12Z and 18:24:49Z): the greeting's short privacy notice, cloned
+  // from the page's server-rendered template (chatbot/_privacy_notice: one source, the site's brand, the visitor's
+  // state). The widget's greeting and the full page's card rebuilt after Clear each take one; the full page's first card
+  // renders it on the server. The details stay on the AI security page it links, the two storage-password choices are
+  // explained where History is switched on (chatbot/_consent_modal), and no notice repeats below the answers. Null on a
+  // page without the template.
+  _privacyNoticeNode() {
+    const template = document.getElementById('chatbot-privacy-notice-template')
+    return template?.content?.firstElementChild?.cloneNode(true) || null
+  }
 
-    const msgs = loggedIn ? {
-      nl: `🔒 Uw gesprek wordt alleen bewaard met Geschiedenis. Zonder opslagwachtwoord kan ${brand} de versleutelde geschiedenis technisch lezen. Met een opslagwachtwoord wordt ze eerst in uw browser versleuteld en kan ${brand} ze niet lezen. Uw vraag en context worden tijdelijk verwerkt door ${brand} en uw AI-provider.`,
-      fr: `🔒 Votre conversation n’est conservée qu’avec Historique. Sans mot de passe de stockage, ${brand} peut techniquement lire l’historique chiffré. Avec un mot de passe de stockage, il est d’abord chiffré dans votre navigateur et ${brand} ne peut pas le lire. Votre question et son contexte sont traités temporairement par ${brand} et votre fournisseur d’IA.`,
-      de: `🔒 Ihre Unterhaltung wird nur mit Verlauf gespeichert. Ohne Speicherpasswort kann ${brand} den verschlüsselten Verlauf technisch lesen. Mit einem Speicherpasswort wird er zuerst im Browser verschlüsselt, und ${brand} kann ihn nicht lesen. Ihre Frage und ihr Kontext werden vorübergehend von ${brand} und Ihrem KI-Anbieter verarbeitet.`,
-      en: `🔒 Your conversation is saved only with History. Without a storage password, ${brand} can technically read the encrypted history. With a storage password, it is first encrypted in your browser and ${brand} cannot read it. Your question and context are temporarily processed by ${brand} and your AI provider.`
-    } : {
-      nl: `🔒 Er wordt geen chatgeschiedenis bewaard. Uw actuele vraag en relevante context worden tijdelijk verwerkt door ${brand} en de gekozen AI-provider om het antwoord te maken; beperkte technische metadata kan worden gelogd.`,
-      fr: `🔒 Aucun historique de conversation n'est conservé. Votre question actuelle et le contexte pertinent sont traités temporairement par ${brand} et le fournisseur d'IA choisi pour produire la réponse ; des métadonnées techniques limitées peuvent être journalisées.`,
-      de: `🔒 Es wird kein Chatverlauf gespeichert. Ihre aktuelle Frage und der relevante Kontext werden zur Erstellung der Antwort vorübergehend von ${brand} und dem gewählten KI-Anbieter verarbeitet; begrenzte technische Metadaten können protokolliert werden.`,
-      en: `🔒 No chat history is saved. Your current question and relevant context are temporarily processed by ${brand} and the selected AI provider to produce the answer; limited technical metadata may be logged.`
-    }
+  // The History invitation of every notice in this chat follows the visitor's state in place, without redrawing the
+  // transcript: shown to a signed-in visitor whose History is off, hidden otherwise (_greetingOffersHistory).
+  _syncHistoryInvite() {
+    const offer = this._greetingOffersHistory()
+    this.element?.querySelectorAll?.('[data-chatbot-history-invite]')?.forEach(invite => { invite.hidden = !offer })
+  }
 
-    const footer = document.createElement('div')
-    footer.className = 'mt-2 mb-1 px-3 py-2 text-[10px] text-gray-400 dark:text-gray-500 text-center leading-relaxed select-none'
-    footer.textContent = msgs[lang] || msgs.nl
-
-    this.messagesTarget.appendChild(footer)
-    this.scrollToBottom()
+  // Whether the greeting offers History: only to a signed-in visitor, who can use it, and only while it is off, so the
+  // greeting never asks to switch on what is on already.
+  _greetingOffersHistory() {
+    const { loggedIn, consent } = this._getAuthState()
+    const on = this._hasConsent !== undefined ? this._hasConsent : consent
+    return loggedIn && !on
   }
 
   // Update individual credit pool counters with values from server

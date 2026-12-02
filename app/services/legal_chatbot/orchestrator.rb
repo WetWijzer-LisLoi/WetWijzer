@@ -83,7 +83,10 @@ module LegalChatbot
     # page's parliamentary record is read only in its own record language (ParliamentarySearch#viewed_document_for).
     # r61 (1.1.144): an answer's Flemish dwelling-quality claim gets art. 3.1 of the Vlaamse Codex Wonen beside it when
     # the turn retrieved that provision (ProvisionAttribution); retrieval itself is unchanged.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r61'
+    # r62 (1.1.145): an answer's Flemish statement of the landlord's delivery duty (art. 12 of the Woninghuurdecreet) in
+    # an answer that cites art. 3.1 nowhere gets art. 3.1's own requirement after it, in the words of the text supplied
+    # that turn (ProvisionStatement); retrieval itself is unchanged.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r62'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -1322,13 +1325,16 @@ module LegalChatbot
     # deterministic citation appenders run on linkified text, and CitationGuard
     # judges the final payload. Auto-linkification is a response mutation too,
     # so LinkGuard runs again before the citation verdict.
-    # Each provision this turn retrieved as [numac, article number, href], read as the link guard reads them
-    # (ProvisionAttribution).
+    # Each provision this turn retrieved as [numac, article number, href, supplied text], read as the link guard reads
+    # them (ProvisionAttribution, ProvisionStatement).
     def attribution_sources(sources)
       sources.filter_map do |source|
         numac = retrieved_source_numac(source)
         number = retrieved_source_article_number(source)
-        [numac, number, chatbot_article_href(numac, number)] if numac.present? && number.present?
+        next unless numac.present? && number.present?
+
+        text = source_field(source, :article_text, 'article_text', :text, 'text', :content, 'content').to_s
+        [numac, number, chatbot_article_href(numac, number), text]
       end
     end
 
@@ -1358,8 +1364,12 @@ module LegalChatbot
       clean_answer = ensure_high_confidence_topic_citations(clean_answer, question, statutory_sources)
       # 1.1.144: a Flemish dwelling-quality claim gets art. 3.1 of the Vlaamse Codex Wonen beside it when this turn
       # retrieved that provision (ProvisionAttribution); the link guard below judges the added link like any other.
-      clean_answer = ProvisionAttribution.attribute(clean_answer, sources: attribution_sources(statutory_sources),
-                                                                  language: @language)
+      provisions = attribution_sources(statutory_sources)
+      clean_answer = ProvisionAttribution.attribute(clean_answer, sources: provisions, language: @language)
+      # 1.1.145: a Flemish statement of the landlord's delivery duty (art. 12 of the Woninghuurdecreet) in an answer that
+      # cites art. 3.1 nowhere gets art. 3.1's own requirement beside it, in the supplied text's words
+      # (ProvisionStatement).
+      clean_answer = ProvisionStatement.state(clean_answer, sources: provisions, language: @language)
       clean_answer = validate_answer_links(clean_answer, *link_guard_args)
       cited_answer = validate_unlinked_article_citations(clean_answer, statutory_sources)
       grounded_answer = validate_childcare_expense_answer(cited_answer, question, statutory_sources)

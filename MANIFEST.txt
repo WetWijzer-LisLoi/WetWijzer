@@ -439,6 +439,7 @@ app/services/legal_chatbot/prompts.rb
 app/services/legal_chatbot/provider_rejection.rb
 app/services/legal_chatbot/provider_work_receipt.rb
 app/services/legal_chatbot/provision_attribution.rb
+app/services/legal_chatbot/provision_statement.rb
 app/services/legal_chatbot/reference_sheets.rb
 app/services/legal_chatbot/regional_search.rb
 app/services/legal_chatbot/rental_indexation_grounding.rb
@@ -534,6 +535,7 @@ app/views/chatbot/_long_wait_notice.html.erb
 app/views/chatbot/_messages_area.html.erb
 app/views/chatbot/_model_options.html.erb
 app/views/chatbot/_page_aside.html.erb
+app/views/chatbot/_privacy_notice.html.erb
 app/views/chatbot/_question_count.html.erb
 app/views/chatbot/_research_depth.html.erb
 app/views/chatbot/_settings_panel.html.erb
@@ -997,6 +999,7 @@ public/vite/assets/application-CYEGYR1s.js
 public/vite/assets/application-CYGyPn3I.css
 public/vite/assets/application-CYth1P3V.css
 public/vite/assets/application-CZ0BllcU.js
+public/vite/assets/application-CZNrW2rY.js
 public/vite/assets/application-C_9vDH8i.css
 public/vite/assets/application-CavVb-x_.js
 public/vite/assets/application-Cb7_8Pgu.css

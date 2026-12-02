@@ -38,6 +38,7 @@ export const historyMethods = {
     if (el) el.dataset.consent = consented ? 'true' : 'false'
     this._hasConsent = consented
     this._syncHistoryConsentControls?.()
+    this._syncHistoryInvite?.()
   },
 
   // Check if we should persist conversations server-side
@@ -541,7 +542,6 @@ export const historyMethods = {
     this.conversationId = null
     this.messageCount = 0
     this._currentLawNumac = null
-    this._privacyFooterShown = false
     this._clearSavedConversation?.()
 
     if (this.hasMessagesTarget) {
