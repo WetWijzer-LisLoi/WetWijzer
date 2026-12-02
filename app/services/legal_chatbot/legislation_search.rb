@@ -387,7 +387,7 @@ module LegalChatbot
     }ixu.freeze
     FLANDERS_CURRENT_MAIN_RESIDENCE_RENTAL_PATTERN = %r{
       \A(?=#{FLANDERS_RESIDENTIAL_RENTAL_PATTERN.source})
-      (?!.*\b(?:student(?:en)?(?:huur|woning|kamer|en)?|student\s+(?:lease|tenancy|housing|accommodation)|bail\s+[ée]tudiant|logement\s+[ée]tudiant|[ée]tudiant(?:e)?|studenten(?:mietvertrag|wohnung|wohnheim)|studierenden(?:miete|wohnung))\b)
+      (?!.*\b(?:student(?:en)?(?:huur|woning|kamer|koten|kot|en)?|kot|koten|kotbaas|kotstudent\w*|student\s+(?:lease|tenancy|housing|accommodation)|bail\s+[ée]tudiant|logement\s+[ée]tudiant|[ée]tudiant(?:e)?|studenten(?:mietvertrag|wohnung|wohnheim)|studierenden(?:miete|wohnung))\b)
       (?!.*(?:#{HISTORICAL_RESIDENTIAL_LEASE_PATTERN.source}))
       .*\z
     }imxu.freeze
@@ -681,6 +681,23 @@ module LegalChatbot
     # A tenant's rights or duties in general, beside a lease word (REGIONAL_RENTAL_RIGHTS_TARGETS). Plural nouns only:
     # "Heb ik recht op een huurpremie?" asks for an allowance, not for the rights of the lease.
     RENTAL_RIGHTS_TERM_PATTERN = /\b(?:rechten|plichten|verplichtingen|droits|devoirs|obligations|rights|duties|rechte|pflichten)\b/i
+    # The lease words beside those rights. Rights are the widest topic, so only the lease words of RENTAL_CONTEXT_TERMS
+    # that cannot mean something else count (Sol 2026-12-02 08:24:54Z: "What are my privacy rights if my location data
+    # is collected?" and "Quels sont les droits du propriétaire d'une marque déposée ?" received the six rental
+    # provisions). "location" counts as the French lease only ("contrat de location", "en location", "la location"),
+    # "propriétaire" as the asker's landlord ("mon propriétaire"), "bail" as the French lease ("le bail", "bail
+    # d'habitation"), "rent" in its English forms, never "rente" (interest) or "Rente" (pension).
+    RENTAL_RIGHTS_LEASE_PATTERN = /
+      \b(?:\w*huur\w*|huisbaas|huisbazen|huren|gehuurd\w*|loyers?|locataires?|bailleur\w*|baux|locati(?:f|fs|ve|ves))\b
+      | \b(?:le|mon|ma|ton|son|notre|votre|leur|leurs|un|du|au|ce|d['’]un)\s+bail\b
+      | \bbail\s+(?:d['’]habitation|de\s+r[ée]sidence|[ée]tudiant|de\s+colocation)\b
+      | \b(?:contrats?|baux)\s+de\s+location\b | \ben\s+location\b
+      | \b(?:la|une|ma|sa|votre|notre|cette)\s+location\b
+      | \blocation\s+(?:d['’]une?|de\s+(?:mon|ma|la|l['’]|ce|cette))\s*(?:logement|appartement|maison|studio|chambre|kot)
+      | \b(?:mon|ma|notre|votre)\s+propri[ée]taire\b
+      | \b(?:tenants?|tenancy|tenancies|landlords?|lease\w*|rent|rents|rented|renting|renters?|rentals?)\b
+      | \b(?:miet\w*|vermiet\w*)\b
+    /xi
     EMPLOYMENT_SUBJECT_PATTERN = /\b(?:werkgever\w*|werknemer\w*|arbeidsovereenkomst\w*|arbeidscontract\w*|ontslag\w*|ontslagen|tewerkstelling|employer\w*|employee\w*|employment|dismiss\w*|contrat\s+de\s+travail|employeur\w*|travailleur\w*|licenci\w*|arbeitgeber\w*|arbeitnehmer\w*|arbeitsvertrag\w*)\b/i
     # The employment contract or its ending, not the employer as a person: an
     # employer can be the actor or landlord of a named lease ("Kan mijn
@@ -716,7 +733,8 @@ module LegalChatbot
     # contrast: "Ik huur een appartement, maar mijn vraag gaat over mijn
     # arbeidscontract: wat is mijn opzegtermijn?" asks about the employment.
     RENTAL_CLAUSE_BOUNDARY_PATTERN = /(?<=[.!?;:])\s+|\n+|,?\s+\b(?:maar|echter|doch|but|however|whereas|mais|cependant|toutefois|aber|jedoch)\b/i
-    STUDENT_LEASE_PATTERN = /\b(?:studentenhuur\w*|studentenkamer\w*|studentenwoning\w*|studentenhuis\w*|kot|koten|kotbaas|bail\s+(?:d['’])?étudiant|logement\s+étudiant|chambre\s+d['’]étudiant|student\s+(?:room|housing|lease|accommodation)|studentenwohn\w*|studentenzimmer\w*)\b/i
+    # "studentenkot" since 1.1.142 (Sol 2026-12-02 08:24:54Z: it read as an ordinary lease, "studentenkamer" did not).
+    STUDENT_LEASE_PATTERN = /\b(?:studentenhuur\w*|studentenkamer\w*|studentenwoning\w*|studentenhuis\w*|studentenkot\w*|kotstudent\w*|kot|koten|kotbaas|bail\s+(?:d['’])?étudiant|logement\s+étudiant|chambre\s+d['’]étudiant|student\s+(?:room|housing|lease|accommodation)|studentenwohn\w*|studentenzimmer\w*)\b/i
     ORDINARY_RESIDENTIAL_LEASE_PATTERN = /\b(?:gewone\s+(?:woning)?huurovereenkomst|woninghuurovereenkomst|hoofdverblijf\w*|bail\s+(?:de\s+résidence\s+principale|d['’]habitation|ordinaire)|résidence\s+principale|ordinary\s+(?:residential\s+)?(?:lease|tenancy)|main\s+residence|hauptwohnsitz)\b/i
     REGIONAL_HOUSING_TOPIC_TARGETS = [
       [:rent_increase, REGIONAL_RENT_INCREASE_TARGETS].freeze,
@@ -785,17 +803,17 @@ module LegalChatbot
     end
 
     def self.rental_rights_question?(question)
-      rental_topic?(question, RENTAL_RIGHTS_TERM_PATTERN)
+      rental_topic?(question, RENTAL_RIGHTS_TERM_PATTERN, lease: RENTAL_RIGHTS_LEASE_PATTERN)
     end
 
     # The topic word beside a lease word in one clause; across clauses only
     # when no employment subject could own the word instead.
-    def self.rental_topic?(question, term_pattern)
+    def self.rental_topic?(question, term_pattern, lease: RENTAL_LEASE_TERM_PATTERN)
       text = question.to_s
       clauses = text.split(RENTAL_CLAUSE_BOUNDARY_PATTERN)
-      return true if clauses.any? { |clause| lease_owned_topic?(clause, term_pattern) }
+      return true if clauses.any? { |clause| lease_owned_topic?(clause, term_pattern, lease: lease) }
 
-      text.match?(term_pattern) && text.match?(RENTAL_LEASE_TERM_PATTERN) && !text.match?(EMPLOYMENT_SUBJECT_PATTERN)
+      text.match?(term_pattern) && text.match?(lease) && !text.match?(EMPLOYMENT_SUBJECT_PATTERN)
     end
 
     # Within one clause the topic word belongs to the lease only when its own
@@ -804,12 +822,12 @@ module LegalChatbot
     # contract (Codex review 16:53, 2026-10-17). Without an employment subject
     # in the clause, a lease word anywhere in it still owns the topic.
     RENTAL_PHRASE_BOUNDARY_PATTERN = /,|\s+(?:en|and|et|und|maar|but|mais|aber)\s+/i
-    def self.lease_owned_topic?(clause, term_pattern)
-      return false unless clause.match?(term_pattern) && clause.match?(RENTAL_LEASE_TERM_PATTERN)
+    def self.lease_owned_topic?(clause, term_pattern, lease: RENTAL_LEASE_TERM_PATTERN)
+      return false unless clause.match?(term_pattern) && clause.match?(lease)
       return true unless clause.match?(EMPLOYMENT_SUBJECT_PATTERN)
 
       clause.split(RENTAL_PHRASE_BOUNDARY_PATTERN).any? do |phrase|
-        phrase.match?(term_pattern) && phrase.match?(RENTAL_LEASE_TERM_PATTERN) && !phrase.match?(EMPLOYMENT_CONTRACT_PATTERN)
+        phrase.match?(term_pattern) && phrase.match?(lease) && !phrase.match?(EMPLOYMENT_CONTRACT_PATTERN)
       end
     end
 

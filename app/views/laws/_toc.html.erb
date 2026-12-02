@@ -196,8 +196,9 @@
           covers the abolished-marker links, which resolve through a table the
           request does not load. %>
       <%# v8 (WW-WER-01): entries come from LawTocEntries, no longer one per stored line.
-          v9 (WW-UI-02): the list carries the toc-targets controller. %>
-      <% cache ["toc_nav/v9", content.legislation_numac, content.language_id,
+          v9 (WW-UI-02): the list carries the toc-targets controller.
+          v10 (1.1.142): a bare heading label and its description are one entry, and a subtitle is a heading. %>
+      <% cache ["toc_nav/v10", content.legislation_numac, content.language_id,
                 text_cache_version(content.toc), variant, track, laws_links_version, render_code_version],
                expires_in: 7.days do %>
       <%# Reset unique section heading counters for deterministic TOC ids %>
@@ -222,7 +223,7 @@
           <% permalink = article_id || generate_short_permalink(cleaned_line) %>
           
           <% # Classify line type using ordinal-aware patterns %>
-          <% is_chapter = cleaned_line.match?(/^#{ordinal_pfx}(DEEL|BOEK|PART|PARTIE|LIVRE|HOOFDSTUK|CHAPITRE|TITEL|TITRE)\b/i) %>
+          <% is_chapter = cleaned_line.match?(/^#{ordinal_pfx}(DEEL|BOEK|PART|PARTIE|LIVRE|HOOFDSTUK|CHAPITRE|TITEL|TITRE|ONDERTITEL|SOUS-TITRE|UNTERTITEL)\b/i) %>
           <% is_section = cleaned_line.match?(/^#{ordinal_pfx}(AFDELING|SECTION|ONDERAFDELING|SOUS-SECTION)\b/i) %>
           <% is_bijlagen = cleaned_line.match?(/^(BIJLAGE|BIJLAGEN|ANNEXE|ANNEXES|ANNEX)/i) %>
           <% is_article = article_id.present? %>

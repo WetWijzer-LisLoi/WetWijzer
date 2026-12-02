@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.142] - 2026-12-02
+
+### Fixed
+
+- The table of contents of a law whose stored contents give a heading's number and its name on two lines, such as Book 4 of the Civil Code, shows them as one entry that leads to its section. Before, the name was a disabled link beside its number, as for "Onwaardigheid om te erven". Subtitles ("Ondertitel", "Sous-titre") show as headings.
+- On a parliamentary document's page, the chatbot's prompt and its greeting name that document by its parliament, its own reference, and its type and full title in the document's own language, such as "Kamer · DOC 55 1322/002 · Rapport modifiant la loi du 21 mars 2018 …", or by its row number where it has no reference. A document without a title of its own is named by its type. Before, the prompt named only the parliament and the greeting did not name the document.
+- A parliamentary document without a parliament no longer shows the list of parliaments in its page title and its badge.
+- A question that mentions rights beside a word that only looks like a lease, such as "location data" or the owner of a trademark, no longer receives the regional rental rules. A question about a "studentenkot" is a student lease, as one about a "studentenkamer" is.
+- A question about a lease that does not mention social housing no longer receives a regional regulation that is only about social housing as a source. A question about social housing, its landlords or its applicants keeps it.
+- An answer about renting a home, for a question that names no region, ends by asking in which region the dwelling is, unless the answer already asks.
+
 ## [1.1.141] - 2026-12-02
 
 ### Fixed

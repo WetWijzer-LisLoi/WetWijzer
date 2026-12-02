@@ -1466,6 +1466,23 @@ class ChatbotController extends Controller {
           ctxLine = `📜 Ik zie dat u **${lawTitle}** bekijkt. Stel mij gerust uw vragen hierover!\n\n`
         }
         welcome = ctxLine + welcome
+      } else if (ctxMeta.dataset.contextType === "parliamentary" && (ctxMeta.dataset.docIdentity || "").trim()) {
+        // 1.1.142 (Sol 2026-12-02 07:08:43Z and 08:09:58Z, the owner): on a parliamentary document's page the greeting
+        // names that exact record as the page does (data-doc-identity: institution · official reference · type and full
+        // title in the record's own language), the whole title kept. formatMessage escapes the text, as it does the law
+        // title above.
+        const identity = ctxMeta.dataset.docIdentity.trim()
+        let ctxLine
+        if (this.languageValue === "fr") {
+          ctxLine = `🏛️ Je vois que vous consultez ce document : **${identity}**. Posez-moi vos questions à son sujet !\n\n`
+        } else if (this.languageValue === "en") {
+          ctxLine = `🏛️ I see you're viewing this document: **${identity}**. Ask me anything about it!\n\n`
+        } else if (this.languageValue === "de") {
+          ctxLine = `🏛️ Ich sehe, dass Sie dieses Dokument ansehen: **${identity}**. Stellen Sie mir Ihre Fragen dazu!\n\n`
+        } else {
+          ctxLine = `🏛️ Ik zie dat u dit stuk bekijkt: **${identity}**. Stel mij gerust uw vragen hierover!\n\n`
+        }
+        welcome = ctxLine + welcome
       }
     }
 

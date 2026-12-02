@@ -33,12 +33,22 @@ module LegalChatbot
     GERMAN_COMMUNITY = 'german_community'
 
     # A regulation solely for the social-housing regime is not evidence for a
-    # question which expressly says that the landlord is private. The patterns
-    # are deliberately narrow: a generic housing source may still be useful,
-    # and questions that themselves mention social housing remain mixed-topic
-    # questions rather than having one side silently removed.
+    # question about an ordinary lease: one which says that the landlord is
+    # private, or since 1.1.142 any lease question that raises no social
+    # housing (#ordinary_tenancy_question?). The source pattern is deliberately
+    # narrow: a generic housing source may still be useful. A question that
+    # mentions social housing, its landlords or its applicants keeps the
+    # social sources (a mixed question keeps both sides).
     SOCIAL_HOUSING_SOURCE_PATTERN = /\b(?:sociale?\s+(?:huur\w*|woning\w*|huurstelsel|huisvesting)|sociaal\s+huurstelsel|social\s+housing|social\s+rent(?:al)?|logement\s+social|bail\s+social|soziale[rs]?\s+(?:wohn|miet)|sozialwohn)\b/i
-    SOCIAL_HOUSING_QUESTION_PATTERN = /\b(?:sociale?\s+(?:huur\w*|woning\w*|huisvesting)|social\s+housing|social\s+rent(?:al)?|public\s+housing|logement\s+social|bail\s+social|soziale[rs]?\s+(?:wohnung|miete)|sozialwohn)\b/i
+    SOCIAL_HOUSING_QUESTION_PATTERN = /
+      \b(?:sociale?\s+(?:huur\w*|woning\w*|huisvesting\w*|verhuur\w*)|sociaal\s+(?:wonen|huren|verhuurkantoor\w*)
+      |woonmaatschappij\w*|huisvestingsmaatschappij\w*|kandidaat[\s-]huurder\w*
+      |social\s+housing|social\s+rent(?:al)?|public\s+housing|council\s+(?:house|housing|flat)\w*
+      |logements?\s+sociaux|logement\s+social|logement\s+public|bail\s+social|agences?\s+immobili[èe]res?\s+sociales?
+      |soci[ée]t[ée]s?\s+(?:wallonne\s+du\s+logement|de\s+logement\s+de\s+service\s+public|immobili[èe]res?\s+de\s+service\s+public)
+      |soziale[rs]?\s+(?:wohnung\w*|miete|wohnungsbau)|sozialwohn\w*)\b
+      | \b(?-i:SHM|SVK|SISP|SLSP|AIS|BGHM|SLRB|SWL)\b
+    /xi
     EXPLICIT_PRIVATE_TENANCY_PATTERN = /\b(?:private\s+(?:landlord|verhuurder|huisbaas|bailleur|vermieter)|(?:verhuurder|huisbaas|bailleur|vermieter)\s+(?:is|est|is\s+een)\s+priv[ée]e?|priv[ée]e?\s+(?:eigenaar|propri[ée]taire))\b/i
 
     # The regions and the Community a question names, as the guards read the
@@ -139,6 +149,13 @@ module LegalChatbot
     # incidental tenancy fact to relax another subject's complete-region gate.
     # Share this eligibility check with the prompt so both layers make the
     # same decision; an ordinary tenancy/purchase-finance question still fits.
+    # A housing question that names no region: the coverage task of the prompt (SystemPromptBuilder) and the answer's
+    # closing region question (HousingRegionQuestion).
+    def self.unknown_housing_region?(question)
+      text = question.to_s.gsub(/[[:space:]]+/, ' ')
+      partial_housing_coverage_question?(question) && REGION_PATTERNS.values.none? { |pattern| text.match?(pattern) }
+    end
+
     def self.partial_housing_coverage_question?(question)
       text = question.to_s
       return false unless text.match?(LegislationSearch::REGIONAL_HOUSING_SUBJECT_PATTERN)
@@ -333,13 +350,23 @@ module LegalChatbot
     def contextually_relevant_to_question?(document, question)
       question = question.to_s
       return true if question.blank?
-      return true unless question.match?(EXPLICIT_PRIVATE_TENANCY_PATTERN)
+      return true unless ordinary_tenancy_question?(question)
       return true if question.match?(SOCIAL_HOUSING_QUESTION_PATTERN)
       return true if explicitly_selected_document?(document, question)
 
       source_text = [document[:title], document['title'], document.dig(:metadata, 'title'), document.dig('metadata', 'title')]
                     .compact.join(' ')
       !source_text.match?(SOCIAL_HOUSING_SOURCE_PATTERN)
+    end
+
+    # A tenancy the question gives as private, or a lease question that raises no social housing: since 1.1.142 a lease
+    # is an ordinary one until the question says otherwise (Sol 2026-12-02 08:14:04Z: "Wat zijn mijn rechten bij een
+    # huurcontract?" showed the 2016 decree on the social rental system, 2017010811, as its Flemish card, unused by the
+    # answer). A question that raises social housing (SOCIAL_HOUSING_QUESTION_PATTERN, the social regime) keeps it.
+    def ordinary_tenancy_question?(question)
+      return true if question.match?(EXPLICIT_PRIVATE_TENANCY_PATTERN)
+
+      self.class.regional_lease_question?(question) && LegislationSearch.rental_regime(question) != :social
     end
 
     def explicitly_selected_document?(document, question)

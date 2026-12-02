@@ -163,6 +163,17 @@
     #chatbot-context-toast .toast-law-title {
       font-weight: 600;
     }
+    /* 1.1.142: a parliamentary record's identity on a line of its own, bounded to three lines in the narrow prompt;
+       the whole text stays in the element for assistive technology. */
+    #chatbot-context-toast .toast-doc-identity {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      margin-top: 0.15rem;
+    }
     #chatbot-context-toast .toast-cta {
       /* A real <button> now, so a keyboard user can accept the offer and not
          only dismiss it; the resets below strip the UA chrome (including the
@@ -828,15 +839,28 @@
       };
     } else if (contextType === 'parliamentary') {
       // Parliamentary document - offer summary
-      var docTitle = ctxMeta.dataset.docTitle || '';
       var docParl = toastText(ctxMeta.dataset.docParliament || '');
-      var shortTitle = docTitle.length > 60 ? docTitle.substring(0, 57) + '…' : docTitle;
-      msg = {
-        nl: { line: '🏛️ Ik zie dat u een parlementair stuk van <span class="toast-law-title">' + docParl + '</span> bekijkt.', cta: 'Vat dit document voor mij samen!' },
-        fr: { line: '🏛️ Je vois que vous consultez un document parlementaire (<span class="toast-law-title">' + docParl + '</span>).', cta: 'Résumez ce document pour moi !' },
-        de: { line: '🏛️ Ich sehe, dass Sie ein parlamentarisches Dokument (<span class="toast-law-title">' + docParl + '</span>) ansehen.', cta: 'Fassen Sie dieses Dokument für mich zusammen!' },
-        en: { line: '🏛️ I see you\'re viewing a parliamentary document from <span class="toast-law-title">' + docParl + '</span>.', cta: 'Summarize this document for me!' }
-      };
+      // 1.1.142 (Sol 2026-12-02 07:08:43Z and 08:09:58Z, the owner): the exact record, as the page names it
+      // (data-doc-identity: institution · official reference · type and full title in the record's own language), on a
+      // line of its own that the narrow prompt bounds to three lines; the whole text stays in the element. The
+      // parliament alone only where an older page gives no identity.
+      var docIdentity = (ctxMeta.dataset.docIdentity || '').trim();
+      if (docIdentity) {
+        var identityBlock = '<span class="toast-law-title toast-doc-identity">' + toastText(docIdentity) + '</span>';
+        msg = {
+          nl: { line: '🏛️ Ik zie dat u dit stuk bekijkt:' + identityBlock, cta: 'Vat dit document voor mij samen!' },
+          fr: { line: '🏛️ Je vois que vous consultez ce document :' + identityBlock, cta: 'Résumez ce document pour moi !' },
+          de: { line: '🏛️ Ich sehe, dass Sie dieses Dokument ansehen:' + identityBlock, cta: 'Fassen Sie dieses Dokument für mich zusammen!' },
+          en: { line: '🏛️ I see you\'re viewing this document:' + identityBlock, cta: 'Summarize this document for me!' }
+        };
+      } else {
+        msg = {
+          nl: { line: '🏛️ Ik zie dat u een parlementair stuk van <span class="toast-law-title">' + docParl + '</span> bekijkt.', cta: 'Vat dit document voor mij samen!' },
+          fr: { line: '🏛️ Je vois que vous consultez un document parlementaire (<span class="toast-law-title">' + docParl + '</span>).', cta: 'Résumez ce document pour moi !' },
+          de: { line: '🏛️ Ich sehe, dass Sie ein parlamentarisches Dokument (<span class="toast-law-title">' + docParl + '</span>) ansehen.', cta: 'Fassen Sie dieses Dokument für mich zusammen!' },
+          en: { line: '🏛️ I see you\'re viewing a parliamentary document from <span class="toast-law-title">' + docParl + '</span>.', cta: 'Summarize this document for me!' }
+        };
+      }
     } else {
       // Law page (default) - existing behavior
       var lawTitle = ctxMeta.dataset.lawTitle;

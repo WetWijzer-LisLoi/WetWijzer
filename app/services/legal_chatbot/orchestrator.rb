@@ -71,7 +71,11 @@ module LegalChatbot
     # r58 (1.1.141): a question about a tenant's rights or duties in general receives one verified private-lease
     # provision per region, Flanders' with the dwelling-quality article of the Codex Wonen
     # (LegislationSearch::REGIONAL_RENTAL_RIGHTS_TARGETS).
-    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r58'
+    # r59 (1.1.142): rights count as a tenant's only beside a word that can only mean the lease
+    # (LegislationSearch::RENTAL_RIGHTS_LEASE_PATTERN: not "location data", a trademark's "propriétaire", "rente"), a
+    # studentenkot is student housing, and the regional lane keeps a source solely about social housing from a lease
+    # question that raises no social housing (RegionalSearch#ordinary_tenancy_question?).
+    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r59'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -899,6 +903,13 @@ module LegalChatbot
           "retries=#{@citation_guard_retries.to_i} " \
           "rejected_count=#{@citation_guard_rejection&.fetch(:rejected, 0).to_i}"
         )
+      end
+
+      # 1.1.142 (Sol 2026-12-02 08:14:04Z): a delivered answer on a lease whose question names no region ends with the
+      # one short question where the dwelling is (HousingRegionQuestion), unless it already asks. Not on a refusal or a
+      # fallback, not on a follow-up (an earlier turn may have named the region) or a turn about the viewed document.
+      if @citation_guard_outcome.nil? && !@contextual_followup && !@viewed_document_turn
+        clean_answer = HousingRegionQuestion.append(clean_answer, question: typed_question, language: @language)
       end
 
       # The source workers apply topic evidence checks before context building.

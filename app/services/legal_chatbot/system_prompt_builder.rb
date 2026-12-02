@@ -463,9 +463,7 @@ module LegalChatbot
     end
 
     def unknown_housing_coverage_task(question, detected_lang: nil)
-      text = question.to_s.gsub(/[[:space:]]+/, ' ')
-      return nil unless RegionalSearch.partial_housing_coverage_question?(question)
-      return nil if LegalChatbot::RegionalSearch::REGION_PATTERNS.values.any? { |pattern| text.match?(pattern) }
+      return nil unless RegionalSearch.unknown_housing_region?(question)
 
       lang = (detected_lang.presence || @language).to_s.downcase
       case lang
