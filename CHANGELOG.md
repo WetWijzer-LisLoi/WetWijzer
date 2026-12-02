@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.139] - 2026-12-02
+
+### Fixed
+
+- In a chatbot answer, a reference that names the kind or the region of its act, such as "artikel 52 van het Waalse decreet" or "l'article 52 de l'ordonnance bruxelloise", is no longer linked to the same article of another act among the answer's sources whose own title shows another kind or region, such as article 52 of a Brussels order. It links to an act that matches what it names, or stays unlinked. A reference that names its act in its link keeps that link when the sentence goes on to compare it with another act.
+
 ## [1.1.138] - 2026-12-01
 
 ### Fixed

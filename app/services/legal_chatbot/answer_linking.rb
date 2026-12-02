@@ -44,6 +44,7 @@ module LegalChatbot
       end
       text = drop_unverified_german_language(text, german_original_pairs(leg_articles), rewritten)
 
+      @link_law_identities = link_law_identities(leg_articles + tax_articles + regional_docs)
       allowed_laws = Set.new
       allowed_article_pairs = Set.new
       (leg_articles + tax_articles).each do |article|
@@ -587,6 +588,16 @@ module LegalChatbot
         stripped << "/laws/#{numac}#{suffix} (label law mismatch)"
         return label
       end
+      # The kind or region the label or the text after it names ("[artikel 52 van het Waalse decreet](...)",
+      # "[artikel 52](...) van het Waalse decreet") against the target's own title (law_designation_mismatch?). A label
+      # that names its law decides: what follows it may compare another (Sol 21:48:20Z).
+      title, platform = @link_law_identities&.dig(numac)
+      label_tail = label_after_article(label)
+      designated = named_law_designation(label_tail) ? label_tail : after_text
+      if title && law_designation_mismatch?(designated, title, platform)
+        stripped << "/laws/#{numac}#{suffix} (law designation mismatch)"
+        return label
+      end
       if anchor_num.blank?
         # A retrieved law-level link is allowed only when its visible label is
         # law-level too. "Art. 25" linked to the law root is not an exact
@@ -689,6 +700,146 @@ module LegalChatbot
       return nil unless month
 
       format('%<year>04d%<month>02d%<day>02d', year: match[:year].to_i, month: month, day: match[:day].to_i)
+    end
+
+    # The kind and the region of the law the text names right after an article mention or link, within its sentence:
+    # "artikel 52 van het Waalse decreet", "art. 3 du décret wallon", "Article 7 of the Flemish Decree", "Artikel 9 des
+    # wallonischen Dekrets". A law whose own stored title or platform proves another kind or another region is not the
+    # law named, and the link is withheld, as law_date_mismatch? does for a named date (Sol 2026-12-01 21:29:43Z and
+    # 21:34:06Z: "artikel 52 van het Waalse decreet" was bound to article 52 of 2024000623, an order of the United College
+    # of the Common Community Commission, in the bare form and in both prelinked forms). Only words prove: the Walloon
+    # decree 2018201408 is titled "Decreet betreffende de woninghuurovereenkomst", names no region, and stays eligible.
+    LAW_KIND_SOURCE = 'decre+t(?:en)?|d[ée]crets?|dekret(?:e|s|es)?|decrees?|wet(?:ten)?|lois?|gesetz(?:e|es)?|acts?|' \
+                      'ordonnanties?|ordonnances?|ordonnanz(?:en)?|ordinances?|besluit(?:en)?|arr[êe]t[ée]s?|' \
+                      'erlass(?:e|es)?|orders?|wetboek(?:en)?|codex|codes?|gesetzbuch(?:es)?'
+    # Between the mention and the law it names only what further locates the provision stands: a paragraph, a subparagraph,
+    # a point, a list of numbers ("artikel 52, § 1, eerste lid, van", "art. 52 en 55 van", "Art. 3 (oud) van"). Not a verb:
+    # "[artikel 52 van het Brusselse besluit](...) verschilt van het Waalse decreet" compares another law (Sol 21:48:20Z).
+    DESIGNATION_LEAD = /
+      (?:[\s,]+|\([^()\n]{0,20}\)|§+|\d+(?:°|[[:alpha:]]{0,6})?|
+        (?:lid|leden|alin(?:éa|ea)s?|al\.|punt|point|zin|phrase|abs\.?|absatz|satz|nr\.?|paragraph|para\.?|
+           subparagraph|eerste|tweede|derde|vierde|vijfde|zesde|premier|première|deuxième|troisième|quatrième|
+           cinquième|en|et|and|und|tot|à|bis|ter|quater)(?![[:alpha:]]))*
+    /ix
+    # French elides the article without a space: "de l’ordonnance bruxelloise", "de l'arrêté royal" (Sol 21:43:38Z).
+    NAMED_LAW_DESIGNATION = /
+      \A#{DESIGNATION_LEAD.source}(?<![[:alpha:]])
+      (?:(?:van|uit|du|de\s+la|des|of|vom|der)\s+|de\s+l['’]\s*)
+      (?:(?:het|de|deze|dit|dat|la|le|the|dem|den|des|der)\s+|l['’]\s*)?
+      (?<before>(?:[[:alpha:]-]+\s+){0,2}?)(?<kind>#{LAW_KIND_SOURCE})(?![[:alpha:]])(?<after>[ \t ]+[[:alpha:]-]+)?
+    /ix
+    # A designation belongs to the mention before it only up to the next article mention: in "artikel 52 en artikel 2 van
+    # het Waalse decreet" it names the law of article 2 (Sol 21:43:38Z), as the linkifier's named tail ends there too.
+    NEXT_ARTICLE_MENTION = /(?<![[:alpha:]])(?:artikel(?:en|s)?|articles?|artt?\.?)\s*\d/i
+    LAW_KINDS = {
+      decree: /\A(?:decre+t(?:en)?|d[ée]crets?|dekret(?:e|s|es)?|decrees?)\z/i,
+      law: /\A(?:wet(?:ten)?|lois?|gesetz(?:e|es)?|acts?)\z/i,
+      ordinance: /\A(?:ordonnanties?|ordonnances?|ordonnanz(?:en)?|ordinances?)\z/i,
+      order: /\A(?:besluit(?:en)?|arr[êe]t[ée]s?|erlass(?:e|es)?|orders?)\z/i,
+      code: /\A(?:wetboek(?:en)?|codex|codes?|gesetzbuch(?:es)?)\z/i
+    }.freeze
+    # A royal or ministerial decree is an order ("Royal Decree", "koninklijk besluit", "arrêté royal"); a royal one is
+    # federal, so a regional order's title, which names its government, proves it another.
+    LAW_ORDER_ADJECTIVE = /\A(?:royal|koninklijk|königlich\p{L}*|ministerial|ministerieel|ministériel(?:le)?)\z/i
+    LAW_ROYAL_ADJECTIVE = /\A(?:royal|koninklijk|königlich\p{L}*)\z/i
+    LAW_REGION_WORDS = {
+      federal: /\A(?:federaal|federale|fédéral(?:e)?s?|federal|föderal\p{L}*)\z/i,
+      walloon: /\A(?:waals|waalse|wallon(?:ne)?s?|walloon|wallonisch\p{L}*)\z/i,
+      flemish: /\A(?:vlaams|vlaamse|flamand(?:e)?s?|flemish|flämisch\p{L}*)\z/i,
+      brussels: /\A(?:brussels|brusselse|bruxellois(?:e)?s?|brüssel\p{L}*)\z/i,
+      german_community: /\A(?:duitstalige?|germanophones?|deutschsprachig\p{L}*)\z/i
+    }.freeze
+    # The issuer at the head of a stored title (accent-folded): "Besluit van het Verenigd College van de
+    # Gemeenschappelijke Gemeenschapscommissie", "Arrêté du Gouvernement wallon", "Besluit van de Vlaamse Regering".
+    LAW_TITLE_REGIONS = {
+      brussels: /brussel|bruxelles|gemeenschappelijke gemeenschapscommissie|commission communautaire|verenigd college|college reuni/,
+      flemish: /vlaamse regering|vlaams parlement|vlaamse gemeenschap|vlaams gewest|gouvernement flamand|communaute flamande/,
+      walloon: /waalse regering|waals gewest|waals parlement|gouvernement wallon|region wallonne|parlement wallon/,
+      german_community: /duitstalige gemeenschap|communaute germanophone|deutschsprachigen gemeinschaft/
+    }.freeze
+    LAW_PLATFORM_REGIONS = { 'wallex' => :walloon, 'vlaam' => :flemish, 'brussel' => :brussels, 'bruxel' => :brussels }.freeze
+    LAW_TITLE_DATE_PREFIX = /\A[^-–]{0,40}?\d{4}\.?\s*[-–]\s*/
+    LAW_TITLE_CODE_WORD = /(?<![[:alpha:]])(?:wetboek|code|codex|gesetzbuch)(?![[:alpha:]])/i
+    # The titles the chatbot makes up for an act it does not hold (TextProcessing#lookup_law_title, LegislationSearch):
+    # they prove nothing, least of all that the act is a law.
+    LAW_TITLE_FALLBACK = /\A(?:Wet van \d{4} \(NUMAC [^)]*\)|Wetgeving(?: \(NUMAC [^)]*\)| \S+)?)\z/
+
+    # {kind:, region:} of the law the text names, nil when it names none.
+    def named_law_designation(text)
+      match = text.to_s.split(NEXT_ARTICLE_MENTION, 2).first.to_s.match(NAMED_LAW_DESIGNATION)
+      return nil unless match
+
+      words = [*match[:before].to_s.split, *match[:after].to_s.split]
+      kind = LAW_KINDS.find { |_name, pattern| match[:kind].match?(pattern) }&.first
+      kind = :order if kind == :decree && words.any? { |word| word.match?(LAW_ORDER_ADJECTIVE) }
+      region = words.filter_map { |word| LAW_REGION_WORDS.find { |_name, pattern| word.match?(pattern) }&.first }.first
+      region ||= :federal if words.any? { |word| word.match?(LAW_ROYAL_ADJECTIVE) }
+      { kind: kind, region: region }
+    end
+
+    # The kinds a stored title proves: the first kind word of its first six (after "15 MAART 2018. - "), and a code
+    # when it names one anywhere ("Wet houdende het Wetboek van vennootschappen en verenigingen").
+    def law_title_kinds(title)
+      return Set.new if title.to_s.strip.match?(LAW_TITLE_FALLBACK)
+
+      body = title.to_s.sub(LAW_TITLE_DATE_PREFIX, '')
+      lead = body.split.first(6).filter_map { |word| LAW_KINDS.find { |_name, pattern| word.match?(pattern) }&.first }.first
+      kinds = Set.new
+      kinds << lead if lead
+      kinds << :code if body.match?(LAW_TITLE_CODE_WORD)
+      kinds
+    end
+
+    # The region a source proves by its platform or the issuer at the head of its title, nil when neither names one.
+    def law_source_region(title, platform)
+      platform = platform.to_s.downcase
+      LAW_PLATFORM_REGIONS.each { |key, region| return region if platform.include?(key) }
+      return nil if title.to_s.strip.match?(LAW_TITLE_FALLBACK)
+
+      head = ActiveSupport::Inflector.transliterate(title.to_s.sub(LAW_TITLE_DATE_PREFIX, '').first(100).downcase)
+      LAW_TITLE_REGIONS.find { |_region, pattern| head.match?(pattern) }&.first
+    end
+
+    # A named kind or region the target cannot be shown to be, by its own title or platform. A target with neither a
+    # title of its own nor a platform proves nothing for what the text names, and a reference that names its act is
+    # then not supported by it (Sol 22:19:31Z: a made-up title must not certify "van het Waalse decreet"). A reference
+    # that names nothing is not affected.
+    def law_designation_mismatch?(text, title, platform = nil)
+      named = named_law_designation(text)
+      return false unless named
+      return true if !usable_law_title?(title) && platform.to_s.strip.empty?
+
+      kinds = law_title_kinds(title)
+      region = law_source_region(title, platform)
+      (named[:kind].present? && kinds.any? && !kinds.include?(named[:kind])) ||
+        (named[:region].present? && region.present? && named[:region] != region)
+    end
+
+    # A title of the act's own: not empty, not one the chatbot made up (LAW_TITLE_FALLBACK).
+    def usable_law_title?(title)
+      title.to_s.strip.present? && !title.to_s.strip.match?(LAW_TITLE_FALLBACK)
+    end
+
+    # The text of a link label after its article number: " van het Waalse decreet" of "artikel 52 van het Waalse decreet".
+    LABEL_THROUGH_ARTICLE = %r{\A.*?(?<![[:alpha:]])art(?:ikel|icle|\.)?s?\.?\s*[[:alnum:]][\w/.:-]*}i
+    def label_after_article(label)
+      label.to_s.match?(LABEL_THROUGH_ARTICLE) ? label.to_s.sub(LABEL_THROUGH_ARTICLE, '') : ''
+    end
+
+    # The stored title and platform of each retrieved law, for law_designation_mismatch? on a prelinked citation.
+    # The best evidence of all the act's retrieved rows, whatever their order (Sol 22:19:31Z: the first row decided, also
+    # when it held only a made-up title and a later one the act's own): the first title of its own, and a platform.
+    def link_law_identities(sources)
+      Array(sources).each_with_object({}) do |source, identities|
+        numac = retrieved_source_numac(source)
+        next if numac.blank?
+
+        title, platform = identities[numac] || ['', '']
+        candidate_title = (source[:law_title] || source['law_title'] || source[:title] || source['title']).to_s
+        title = candidate_title if !usable_law_title?(title) && (usable_law_title?(candidate_title) || title.empty?)
+        platform = (source[:source] || source['source']).to_s if platform.strip.empty?
+        identities[numac] = [title, platform]
+      end
     end
 
     # [numac, article] of every Flemish, Walloon or Brussels codex record in
@@ -1063,6 +1214,11 @@ module LegalChatbot
           eu_record: eurlex_corpus_source?(art) ? art : nil,
           articles: {}
         }
+        # The act's best evidence over all its rows, whatever their order (link_law_identities; Sol 22:19:31Z).
+        info = source_lookup[source_key]
+        row_title = (art[:law_title] || art['law_title'] || art[:title] || art['title']).to_s
+        info[:law_title] = row_title if !usable_law_title?(info[:law_title]) && usable_law_title?(row_title)
+        info[:platform] = (art[:source] || art['source']).to_s if info[:platform].strip.empty?
         art_title = (art[:article_title] || art['article_title']).to_s
         # Extract article number: "Art.37/2" → "37/2"
         art_num = art[:article_number] || art['article_number']
@@ -1105,6 +1261,7 @@ module LegalChatbot
             # Distinctive law-name tokens for context disambiguation
             tokens: linkify_disambiguation_tokens(info),
             title: info[:law_title],
+            platform: info[:platform],
             eu_record: info[:eu_record]
           }
         end
@@ -1200,10 +1357,14 @@ module LegalChatbot
               window.match?(/(?<![[:alnum:]])#{Regexp.escape(token)}(?![[:alnum:]])/)
             end
           end
+          # A law whose own title proves another kind or region than the one named after the mention is not a
+          # candidate, also when it is the only law with this number (law_designation_mismatch?).
+          designation_tail = match_data.post_match.first(120)
           eligible = candidates.select do |candidate|
             (named_laws.empty? || candidate[:source_key].start_with?('external:') ||
               named_laws.include?(candidate[:source_key])) &&
-              (identified_sources.empty? || identified_sources.include?(candidate[:source_key]))
+              (identified_sources.empty? || identified_sources.include?(candidate[:source_key])) &&
+              !law_designation_mismatch?(designation_tail, candidate[:title], candidate[:platform])
           end
           chosen = if eligible.one?
                      eligible.first
