@@ -4,6 +4,8 @@
 // terminal-error message choice. The controller keeps the reader loop and
 // every side effect. Pinned by test/javascript/chatbot_stream_events_test.mjs.
 
+import { chatLoginPath } from './chatbot_page_context.js'
+
 // Accumulate a decoded chunk onto the carry buffer and split out complete
 // SSE frames ("data: {...}\n\n"). The incomplete tail stays in the buffer -
 // an event split across two network chunks must survive the boundary.
@@ -25,11 +27,12 @@ export function parseSseChunk(buffer, chunkText) {
   return { buffer: rest, events }
 }
 
-const LOGIN_REQUIRED_MESSAGES = {
-  nl: `Authenticatie vereist. [Log in](/login?redirect_to=/chatbot) of [maak een gratis account aan](/signup).`,
-  fr: `Authentification requise. [Connectez-vous](/login?redirect_to=/chatbot) ou [créez un compte gratuit](/signup).`,
-  de: `Authentifizierung erforderlich. [Anmelden](/login?redirect_to=/chatbot) oder [kostenloses Konto erstellen](/signup).`,
-  en: `Authentication required. [Log in](/login?redirect_to=/chatbot) or [create a free account](/signup).`
+// The sign-in link goes back to the full chat with the page's parliamentary record (1.1.143, chatLoginPath).
+const LOGIN_REQUIRED_COPY = {
+  nl: (login) => `Authenticatie vereist. [Log in](${login}) of [maak een gratis account aan](/signup).`,
+  fr: (login) => `Authentification requise. [Connectez-vous](${login}) ou [créez un compte gratuit](/signup).`,
+  de: (login) => `Authentifizierung erforderlich. [Anmelden](${login}) oder [kostenloses Konto erstellen](/signup).`,
+  en: (login) => `Authentication required. [Log in](${login}) or [create a free account](/signup).`
 }
 
 const ZK_CONFLICT_MESSAGES = {
@@ -209,7 +212,7 @@ export function sseErrorMessage(parsed, language) {
 
 function sseErrorSentence(parsed, language) {
   const lang = language || 'nl'
-  if (parsed.error === 'login_required') return LOGIN_REQUIRED_MESSAGES[lang] || LOGIN_REQUIRED_MESSAGES.nl
+  if (parsed.error === 'login_required') return (LOGIN_REQUIRED_COPY[lang] || LOGIN_REQUIRED_COPY.nl)(chatLoginPath())
   if (parsed.error === 'zero_knowledge_state_conflict') return ZK_CONFLICT_MESSAGES[lang] || ZK_CONFLICT_MESSAGES.nl
   if (parsed.error === 'bad_request') return BAD_REQUEST_MESSAGES[lang] || BAD_REQUEST_MESSAGES.nl
   if (parsed.error === 'insufficient_credits') return insufficientCreditsMessage(parsed, lang)

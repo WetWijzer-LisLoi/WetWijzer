@@ -1,22 +1,12 @@
-<%# The document's own title where the stored one is not (ParliamentaryHelper::DOCUMENT_TITLE_CORRECTIONS). %>
-<% cleaned_title = clean_parliamentary_title_display(ParliamentaryHelper.document_title(@document), @document[:dossier_number]) %>
-<%# A record without a parliament has no label: the bare key "public_navigation.parliaments." names the whole list of
-    parliaments, which the page then printed as text (Sol 2026-12-02 08:27:53Z). %>
-<% parl_label = if @document[:parliament].present?
-                  t("public_navigation.parliaments.#{@document[:parliament]}", default: @document[:parliament].to_s.capitalize)
-                end %>
-<%# The type the document reads as: document 001's own title corrects a stored default (parliamentary_document_type). %>
-<% display_type = parliamentary_document_type(@document).presence %>
-<%# A title the import cut at 200 characters continues from the document's cover, with the type the cover gives, or ends
-    at its last whole word (parliamentary_title_parts, as its bookmarks and its chatbot card read it; 1.1.137). %>
-<% if ParliamentaryHelper.legacy_cut_title?(ParliamentaryHelper.document_title(@document)) %>
-  <% cover_type, cover_subject = parliamentary_title_parts(@document.merge(cover: @document[:content].to_s[0, 4000])) %>
-  <% cleaned_title = cover_subject if cover_subject.present? %>
-  <% display_type = cover_type.presence || display_type %>
-<% end %>
-<%# The prefix is part of the title, so in the document's language; the badge below is the interface's. %>
-<% type_prefix = display_type ? parliamentary_type_label(display_type, @document[:language].presence || ParliamentaryRelations.document_language) : nil %>
-<% full_title = type_prefix && !parliamentary_title_names_type?(cleaned_title, type_prefix) ? "#{type_prefix} #{cleaned_title}" : cleaned_title %>
+<%# The record as its heading names it (ParliamentaryHelper#parliamentary_record_heading, shared with the full chat since
+    1.1.143): the document's own title where the stored one is not (DOCUMENT_TITLE_CORRECTIONS), the type it reads as
+    (parliamentary_document_type), a title the import cut at 200 characters continued from its cover (1.1.137), and the
+    type prefix in the document's language; the badge below is the interface's. A record without a parliament has no
+    label (parliamentary_institution_label; Sol 2026-12-02 08:27:53Z). %>
+<% heading = parliamentary_record_heading(@document) %>
+<% display_type = heading[:display_type] %>
+<% full_title = heading[:full_title] %>
+<% parl_label = parliamentary_institution_label(@document) %>
 <% @title = [parl_label, full_title].compact_blank.join(' - ') %>
 <% dekamer_lang = I18n.locale == :nl ? 'nl' : 'fr' %>
 <% if @document[:parliament] == 'senate'
@@ -37,15 +27,8 @@
     08:09:58Z, the owner): the widget names the record as its institution in the reader's language, its own official
     reference ("DOC 55 1322/002", ParliamentaryHelper#parliamentary_reference, or the row number where it has none) and
     its type and full title in the record's own language, as the page's heading gives them (full_title), the type only
-    once and the type alone where the title is absent. %>
-<% doc_reference = parliamentary_reference(@document).presence ||
-                   "#{I18n.locale == :de ? 'Dokument' : 'Document'} #{@document[:id]}" %>
-<%# The title's markup goes, as in data-doc-title; the institution and the reference are text and stay as they are,
-    escaped where they are shown (WW-SEC-11). A record without a title of its own reads as its type alone, not as the
-    page heading's "Dossier 7-349" placeholder (Sol 2026-12-02 08:27:53Z: "Senaat · 7-349/4 · Verslag"). %>
-<% own_title = !ParliamentaryHelper.generic_parl_title?(ParliamentaryHelper.document_title(@document)) %>
-<% identity_title = (html_to_plain_text(full_title).strip.presence if own_title) || type_prefix %>
-<% doc_identity = [parl_label, doc_reference, identity_title].compact_blank.join(' · ') %>
+    once and the type alone where the title is absent (ParliamentaryHelper#parliamentary_record_identity). %>
+<% doc_identity = parliamentary_record_identity(@document, heading) %>
 <meta name="chatbot-context"
       data-context-type="parliamentary"
       data-context-reference="<%= @document[:id] %>"
@@ -686,7 +669,9 @@
           <% case I18n.locale when :fr %>Posez vos questions à notre assistant IA juridique<% when :de %>Stellen Sie Ihre Fragen an unseren juristischen KI-Assistenten<% when :en %>Ask our legal AI assistant<% else %>Stel uw vragen aan onze juridische AI-assistent<% end %>
         </p>
       </div>
-      <a href="<%= chatbot_path(source: 'parliamentary') %>"
+      <%# 1.1.143 (Sol 2026-12-02 08:09:58Z): the full chat opens on this record, its public row id and its language
+          (ChatbotLaunch); the chat resolves the row again. %>
+      <a href="<%= chatbot_path(ChatbotLaunch.for_document(@document) || {}) %>"
          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg text-(--accent-700) dark:text-(--accent-400) hover:bg-(--accent-500)/10 border border-(--accent-500)/20 transition-colors duration-150">
         <%= t('chatbot.open_chatbot') %>
       </a>

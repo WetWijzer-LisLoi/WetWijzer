@@ -40,11 +40,32 @@ module LegalChatbot
     # mentions social housing, its landlords or its applicants keeps the
     # social sources (a mixed question keeps both sides).
     SOCIAL_HOUSING_SOURCE_PATTERN = /\b(?:sociale?\s+(?:huur\w*|woning\w*|huurstelsel|huisvesting)|sociaal\s+huurstelsel|social\s+housing|social\s+rent(?:al)?|logement\s+social|bail\s+social|soziale[rs]?\s+(?:wohn|miet)|sozialwohn)\b/i
+    # Since 1.1.143 (Sol 2026-12-02 09:16:17Z and 09:46:39Z): the social landlords named in a title, in both languages
+    # and with their former names, make it social too, unless the title names social housing beside another kind
+    # ("logements sociaux ou particuliers") or a private-lease subject (a huurwaarborg, a garantie locative) without
+    # limiting itself to the homes the social landlord lets or manages. A title the source pattern above reads as
+    # social stays social (.social_housing_only_title?). The 2016 decree on the social rental system (2017010811)
+    # reads "régime de location sociale" in French; the Walloon rules name the SWL and the SLSP.
+    SOCIAL_HOUSING_LANDLORD_PATTERN = /
+      \b(?:locations?\s+sociales?|logements?\s+sociaux)\b
+      | \bsoci[ée]t[ée]s?\s+(?:wallonne\s+du\s+logement|r[ée]gionale\s+wallonne\s+du\s+logement|nationale\s+du\s+logement
+          |flamande\s+d[eu]\s+logement|d[eu]\s+logement\s+de\s+la\s+r[ée]gion\s+(?:bruxelloise|de\s+bruxelles)|de\s+logement
+          |immobili[èe]res?\s+de\s+service\s+public)\b
+      | \bagences?\s+immobili[èe]res?\s+sociales?\b
+      | \b(?:huisvestingsmaatschappij\w*|woonmaatschappij\w*|sociale?\s+verhuurkanto\w*|openbare\s+vastgoedmaatschappij\w*
+          |openbare\s+bouwmaatschappij\w*|maatschappij\s+voor\s+de\s+huisvesting|sociaal\s+woonaanbod)\b
+      | \b(?-i:SLSP|SISP|SLRB|BGHM|SWL|OVM)\b
+    /xi
+    SOCIAL_HOUSING_RESTRICTED_PATTERN = /\b(?:woningen|logements?|habitations?)\s+(?:die\s+door\b.{0,200}?\bte\s+huur\s+worden\s+aangeboden
+                                         |beheerd\s+door|g[ée]r[ée]s\s+par|donn[ée]s\s+en\s+location\s+par|lou[ée]s\s+par)/xi
+    SOCIAL_HOUSING_MIXED_PATTERN = /\b(?:logements?\s+sociaux\s+ou\s+particuliers|sociale\s+of\s+bijzondere\s+woon\w*)\b/i
+    PRIVATE_LEASE_SUBJECT_PATTERN = /\b(?:huurwaarborg\w*|garanties?\s+locatives?|pr[eê]ts?\s+de\s+garantie\s+locative|woninghuur\w*
+                                     |bail\s+d.habitation|baux\s+d.habitation|huurovereenkomst\w*|mietkaution\w*)\b/xi
     SOCIAL_HOUSING_QUESTION_PATTERN = /
       \b(?:sociale?\s+(?:huur\w*|woning\w*|huisvesting\w*|verhuur\w*)|sociaal\s+(?:wonen|huren|verhuurkantoor\w*)
       |woonmaatschappij\w*|huisvestingsmaatschappij\w*|kandidaat[\s-]huurder\w*
       |social\s+housing|social\s+rent(?:al)?|public\s+housing|council\s+(?:house|housing|flat)\w*
-      |logements?\s+sociaux|logement\s+social|logement\s+public|bail\s+social|agences?\s+immobili[èe]res?\s+sociales?
+      |logements?\s+sociaux|logement\s+social|logement\s+public|locations?\s+sociales?|bail\s+social|agences?\s+immobili[èe]res?\s+sociales?
       |soci[ée]t[ée]s?\s+(?:wallonne\s+du\s+logement|de\s+logement\s+de\s+service\s+public|immobili[èe]res?\s+de\s+service\s+public)
       |soziale[rs]?\s+(?:wohnung\w*|miete|wohnungsbau)|sozialwohn\w*)\b
       | \b(?-i:SHM|SVK|SISP|SLSP|AIS|BGHM|SLRB|SWL)\b
@@ -149,6 +170,16 @@ module LegalChatbot
     # incidental tenancy fact to relax another subject's complete-region gate.
     # Share this eligibility check with the prompt so both layers make the
     # same decision; an ordinary tenancy/purchase-finance question still fits.
+    # A title solely about social housing (SOCIAL_HOUSING_LANDLORD_PATTERN): the source pattern's, or one naming a social
+    # landlord that is neither mixed nor about a private-lease subject outside that landlord's own homes.
+    def self.social_housing_only_title?(title)
+      text = title.to_s
+      return true if text.match?(SOCIAL_HOUSING_SOURCE_PATTERN)
+      return false unless text.match?(SOCIAL_HOUSING_LANDLORD_PATTERN) && !text.match?(SOCIAL_HOUSING_MIXED_PATTERN)
+
+      text.match?(SOCIAL_HOUSING_RESTRICTED_PATTERN) || !text.match?(PRIVATE_LEASE_SUBJECT_PATTERN)
+    end
+
     # A housing question that names no region: the coverage task of the prompt (SystemPromptBuilder) and the answer's
     # closing region question (HousingRegionQuestion).
     def self.unknown_housing_region?(question)
@@ -260,6 +291,8 @@ module LegalChatbot
       # context/source-card formatting. It therefore removes irrelevant social
       # housing material from the evidence pool itself rather than merely
       # hiding its card after the answer has already seen it.
+      # The openings of the provisions, read once for an ordinary lease question (#provision_opening).
+      @provision_openings = ordinary_tenancy_question?(question.to_s) ? provision_openings(docs) : {}
       docs = docs.select { |doc| contextually_relevant_to_question?(doc, question) }
       scoped_docs = scope_to_question_region(docs, question, limit: limit)
       Rails.logger.info(
@@ -351,12 +384,63 @@ module LegalChatbot
       question = question.to_s
       return true if question.blank?
       return true unless ordinary_tenancy_question?(question)
-      return true if question.match?(SOCIAL_HOUSING_QUESTION_PATTERN)
+      # A social landlord the question names, by name, former name or acronym, raises social housing too (Sol
+      # 2026-12-02 10:11:25Z: "auprès de la Société du Logement de la Région de Bruxelles-Capitale", an OVM).
+      return true if question.match?(SOCIAL_HOUSING_QUESTION_PATTERN) || question.match?(SOCIAL_HOUSING_LANDLORD_PATTERN)
       return true if explicitly_selected_document?(document, question)
 
       source_text = [document[:title], document['title'], document.dig(:metadata, 'title'), document.dig('metadata', 'title')]
                     .compact.join(' ')
-      !source_text.match?(SOCIAL_HOUSING_SOURCE_PATTERN)
+      return false if self.class.social_housing_only_title?(source_text)
+
+      # The provision itself, when its act's title says nothing (Sol 2026-12-02 10:20:38Z).
+      !self.class.social_housing_only_title?(provision_opening(document).to_s)
+    end
+
+    # The opening of the provision a document is a chunk of, as its law page stores it (Article: an annex's heading
+    # first), or nil. An act with a generic title can hold a provision solely about social housing (Sol 2026-12-02
+    # 10:20:38Z: 2013036092 "houdende diverse bepalingen betreffende het woonbeleid", annex N1 "Bijlage 1. -
+    # Typehuurovereenkomst voor de verhuring van sociale huurwoningen"); every chunk of it shares that opening, and the
+    # act's other provisions keep their own.
+    PROVISION_OPENING_CHARS = 300
+
+    def provision_opening(document)
+      key = provision_key(document)
+      return nil unless key
+
+      @provision_openings ||= {}
+      @provision_openings.merge!(provision_openings([document])) unless @provision_openings.key?(key)
+      @provision_openings[key]
+    end
+
+    def provision_key(document)
+      metadata = document[:metadata] || document['metadata'] || {}
+      numac = (document[:numac] || document['numac'] || metadata['numac'] || metadata[:numac]).to_s
+      number = (metadata['article_number'] || metadata[:article_number]).to_s
+      language_id = (metadata['language_id'] || metadata[:language_id] || (@language == 'fr' ? 2 : 1)).to_i
+      return nil if numac.empty? || number.empty?
+
+      [numac, number, language_id]
+    end
+
+    # The openings of the documents' provisions, one query per language; a key without a row maps to nil.
+    def provision_openings(documents)
+      keys = documents.filter_map { |document| provision_key(document) }.uniq
+      openings = keys.to_h { |key| [key, nil] }
+      keys.group_by(&:last).each do |language_id, group|
+        titles = group.flat_map { |_numac, number, _language| ["Art.#{number}", "Art. #{number}", "Art. #{number}."] }.uniq
+        Article.where(language_id: language_id, content_numac: group.map(&:first).uniq, article_title: titles)
+               .pluck(:content_numac, :article_title, Arel.sql("substr(article_text, 1, #{PROVISION_OPENING_CHARS})"))
+               .each do |numac, title, opening|
+                 number = title.to_s.sub(/\AArt\.\s*/, '').delete_suffix('.')
+                 key = [numac, number, language_id]
+                 openings[key] ||= opening.to_s if openings.key?(key)
+               end
+      end
+      openings
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.warn("[Regional] provision openings unavailable: #{e.class}")
+      {}
     end
 
     # A tenancy the question gives as private, or a lease question that raises no social housing: since 1.1.142 a lease
@@ -366,7 +450,10 @@ module LegalChatbot
     def ordinary_tenancy_question?(question)
       return true if question.match?(EXPLICIT_PRIVATE_TENANCY_PATTERN)
 
-      self.class.regional_lease_question?(question) && LegislationSearch.rental_regime(question) != :social
+      # A tenant's rights question counts as a lease question too (1.1.143: "Quels sont mes droits dans un contrat de
+      # location ?" names no word of the regional lease patterns).
+      lease = self.class.regional_lease_question?(question) || LegislationSearch.rental_rights_question?(question)
+      lease && LegislationSearch.rental_regime(question) != :social
     end
 
     def explicitly_selected_document?(document, question)

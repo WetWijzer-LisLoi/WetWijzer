@@ -5,6 +5,7 @@
 // transport copy. The controller keeps fetch, abort wiring and all DOM.
 // Pinned by test/javascript/chatbot_send_request_test.mjs.
 import { isProviderReasoningPayload } from './chatbot_message_safety.js'
+import { chatLoginPath } from './chatbot_page_context.js'
 import { sseErrorMessage, withChargeNotice } from './chatbot_stream_events.js'
 import { answerMetaOf } from './answer_meta.js'
 
@@ -111,11 +112,16 @@ export function createRequestDeadline({ onTimeout, setTimer = setTimeout, clearT
   }
 }
 
-const LOGIN_REQUIRED_MESSAGES = {
-  nl: `Authenticatie vereist. [Log in](/login?redirect_to=/chatbot) of [maak een gratis account aan](/signup).`,
-  fr: `Authentification requise. [Connectez-vous](/login?redirect_to=/chatbot) ou [créez un compte gratuit](/signup).`,
-  de: `Authentifizierung erforderlich. [Anmelden](/login?redirect_to=/chatbot) oder [kostenloses Konto erstellen](/signup).`,
-  en: `Authentication required. [Log in](/login?redirect_to=/chatbot) or [create a free account](/signup).`
+// The sign-in link goes back to the full chat with the page's parliamentary record (1.1.143, chatLoginPath).
+const LOGIN_REQUIRED_COPY = {
+  nl: (login) => `Authenticatie vereist. [Log in](${login}) of [maak een gratis account aan](/signup).`,
+  fr: (login) => `Authentification requise. [Connectez-vous](${login}) ou [créez un compte gratuit](/signup).`,
+  de: (login) => `Authentifizierung erforderlich. [Anmelden](${login}) oder [kostenloses Konto erstellen](/signup).`,
+  en: (login) => `Authentication required. [Log in](${login}) or [create a free account](/signup).`
+}
+
+function loginRequiredMessage(language) {
+  return (LOGIN_REQUIRED_COPY[language] || LOGIN_REQUIRED_COPY.nl)(chatLoginPath())
 }
 
 const ZK_CONFLICT_MESSAGES = {
@@ -211,7 +217,7 @@ export function jsonErrorDescriptor(status, data, language) {
     return { message: withChargeNotice(data.error + retryAfter, data, lang) }
   }
   if (status === 401 && data.login_required) {
-    return { message: LOGIN_REQUIRED_MESSAGES[language] || LOGIN_REQUIRED_MESSAGES.nl }
+    return { message: loginRequiredMessage(language) }
   }
   if (status === 403 && data.error === 'account_inactive') {
     // The account fence is a machine code in JSON too: the stream sentence,

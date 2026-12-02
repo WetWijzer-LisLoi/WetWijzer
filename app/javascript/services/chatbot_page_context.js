@@ -22,3 +22,22 @@ export function pageContextFrom(meta) {
   if (kind === 'parliamentary' && ROW_ID.test(reference)) return { kind, reference, language }
   return null
 }
+
+// 1.1.143 (Sol 2026-12-02 08:09:58Z and 09:40:12Z): the full chat opened from a parliamentary record keeps that record.
+// Only the public tuple goes with it, the kind, the row id and the row's language; the server resolves the row again
+// (ChatbotLaunch). Any other page, or no page context, opens a bare /chatbot.
+export function chatLaunchPath(context) {
+  if (!context || context.kind !== 'parliamentary') return '/chatbot'
+  const query = new URLSearchParams({
+    context_kind: context.kind, context_reference: context.reference, context_language: context.language
+  })
+  return `/chatbot?${query.toString()}`
+}
+
+// The sign-in link of a chat message: back to the full chat, with the record of the page the reader asks from, read at
+// the moment the message is shown. Without a page context it stays the bare /login?redirect_to=/chatbot.
+export function chatLoginPath(doc = globalThis.document) {
+  const meta = doc?.querySelector?.('meta[name="chatbot-context"]')
+  const launch = chatLaunchPath(pageContextFrom(meta))
+  return launch === '/chatbot' ? '/login?redirect_to=/chatbot' : `/login?redirect_to=${encodeURIComponent(launch)}`
+}

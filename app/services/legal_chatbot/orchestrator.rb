@@ -75,7 +75,13 @@ module LegalChatbot
     # (LegislationSearch::RENTAL_RIGHTS_LEASE_PATTERN: not "location data", a trademark's "propriétaire", "rente"), a
     # studentenkot is student housing, and the regional lane keeps a source solely about social housing from a lease
     # question that raises no social housing (RegionalSearch#ordinary_tenancy_question?).
-    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r59'
+    # r60 (1.1.143): a regional title naming a social landlord is solely about social housing in both languages, with
+    # the former landlords' names, unless it is mixed or about a private-lease subject outside that landlord's homes
+    # (RegionalSearch.social_housing_only_title?); a tenant's rights question counts as a lease question for that gate;
+    # a question naming a social landlord keeps the social sources; a provision's own opening is read too, so a social
+    # annex of an act with a general title leaves an ordinary lease question (RegionalSearch#provision_opening); the
+    # page's parliamentary record is read only in its own record language (ParliamentarySearch#viewed_document_for).
+    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r60'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.

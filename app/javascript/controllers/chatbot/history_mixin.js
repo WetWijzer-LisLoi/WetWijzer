@@ -651,7 +651,7 @@ export const historyMethods = {
             de: 'Melden Sie sich an, um Ihren Verlauf zu speichern',
             en: 'Log in to save your conversation history'
           })}
-          <a href="/login?redirect_to=/chatbot" class="block mt-2 text-blue-500 hover:text-blue-600 font-medium">${_t({ nl: 'Inloggen', fr: 'Se connecter', de: 'Anmelden', en: 'Log in' })}</a>
+          <a href="${this._chatLoginPath?.() || '/login?redirect_to=/chatbot'}" class="block mt-2 text-blue-500 hover:text-blue-600 font-medium">${_t({ nl: 'Inloggen', fr: 'Se connecter', de: 'Anmelden', en: 'Log in' })}</a>
         </div>
       `
       return

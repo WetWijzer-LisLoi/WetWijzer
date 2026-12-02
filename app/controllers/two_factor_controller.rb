@@ -82,6 +82,8 @@ class TwoFactorController < ApplicationController
   end
 
   def challenge
+    # 1.1.143: the launched record's public tuple, kept by the form (ChatbotLaunch; shape only here).
+    @chat_launch = ChatbotLaunch.tuple(params)
     return if cookies.encrypted[:pending_2fa_user_id]
 
     redirect_to login_path
@@ -94,6 +96,8 @@ class TwoFactorController < ApplicationController
     # account checks, the code, the one-time claim and the session, under the
     # account lock. The cookie is published only after it commits.
     token = nil
+    # 1.1.143: the launched record's public tuple from the form; a wrong code renders the form with it again.
+    @chat_launch = ChatbotLaunch.tuple(params)
     outcome = PendingSecondFactor.complete(
       cookies.encrypted[:pending_2fa_user_id],
       purpose: :user,
@@ -194,7 +198,9 @@ class TwoFactorController < ApplicationController
       cookies.delete(:pending_pro_interval)
       redirect_to checkout_path(tier: 'pro', interval: interval), notice: t('auth.signed_in')
     else
-      redirect_to chatbot_path, notice: t('auth.signed_in')
+      # 1.1.143 (Sol 2026-12-02 09:40:12Z): a fixed chat path, with the launched record only when its row still exists
+      # in its language; otherwise the bare chat, as before.
+      redirect_to chatbot_path(ChatbotLaunch.resolved(@chat_launch) || {}), notice: t('auth.signed_in')
     end
   end
 end

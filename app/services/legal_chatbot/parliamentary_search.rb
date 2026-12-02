@@ -82,9 +82,14 @@ module LegalChatbot
     end
 
     # The parliamentary document of the page the reader asks from, by its row id, as the page reads it (the same
-    # chamber database), or nil when the database does not hold the row.
+    # chamber database), or nil when the database does not hold the row. 1.1.143 (Sol 2026-12-02 10:30:52Z): the row
+    # must be in the record language the page gives (viewed.language, the language of the document shown, never the
+    # interface's); the same row id with another language is no record of that page and gets the missing answer.
     def viewed_document_for(viewed)
-      document_candidate(viewed.reference.to_i, 1.0)&.merge(explicit_reference: true, viewed_document: true)
+      document = document_candidate(viewed.reference.to_i, 1.0)
+      return nil unless document && document[:source_language].to_s == viewed.language.to_s
+
+      document.merge(explicit_reference: true, viewed_document: true)
     end
 
     # Build context from parliamentary documents

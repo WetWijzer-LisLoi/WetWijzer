@@ -11,7 +11,7 @@ import {
   browserStreamTimeoutMs
 } from "../services/chatbot_stream_timeout"
 import { migrateChatbotModelPreference } from "../services/chatbot_model_preference_migration"
-import { pageContextFrom } from "../services/chatbot_page_context"
+import { chatLaunchPath, chatLoginPath, pageContextFrom } from "../services/chatbot_page_context"
 import {
   readIntelligenceChoices,
   bestUnlockedChoice,
@@ -301,6 +301,31 @@ class ChatbotController extends Controller {
       }
     }
     document.addEventListener('turbo:before-cache', this._boundBeforeCache)
+    // 1.1.143 (Sol 2026-12-02 10:11:25Z): the widget's full-chat and sign-in links carry the page's parliamentary
+    // record as their real destination, set now and on every Turbo visit (the widget outlives them).
+    this._boundSyncLaunchLinks = () => this._syncLaunchLinks()
+    this._syncLaunchLinks()
+    document.addEventListener('turbo:load', this._boundSyncLaunchLinks)
+  }
+
+  // The sign-in path of the history panel's prompt (history_mixin.js asks the controller, so the mixin imports nothing
+  // new; Sol 2026-12-02 10:34:20Z: its test loaders cannot resolve another import).
+  _chatLoginPath() {
+    return chatLoginPath()
+  }
+
+  // The full-chat link opens the chat on the page's parliamentary record (a bare /chatbot elsewhere); the signed-out
+  // sign-in link returns to it (chatLoginPath) and keeps its own destination on any other page.
+  _syncLaunchLinks() {
+    const context = pageContextFrom(document.querySelector('meta[name="chatbot-context"]'))
+    const record = context?.kind === 'parliamentary'
+    this.element.querySelectorAll('[data-chatbot-full-chat-link]').forEach((link) => {
+      link.setAttribute('href', chatLaunchPath(context))
+    })
+    this.element.querySelectorAll('[data-chatbot-login-link]').forEach((link) => {
+      if (!link.dataset.defaultHref) link.dataset.defaultHref = link.getAttribute('href')
+      link.setAttribute('href', record ? chatLoginPath() : link.dataset.defaultHref)
+    })
   }
 
   disconnect() {
@@ -332,6 +357,9 @@ class ChatbotController extends Controller {
     }
     if (this._boundBeforeCache) {
       document.removeEventListener('turbo:before-cache', this._boundBeforeCache)
+    }
+    if (this._boundSyncLaunchLinks) {
+      document.removeEventListener('turbo:load', this._boundSyncLaunchLinks)
     }
     // Escape-key listener is bound while the widget is open; without this it
     // leaks (and holds the whole controller alive) across Turbo navigations
@@ -1326,6 +1354,14 @@ class ChatbotController extends Controller {
     }[location.hostname.replace(/^www\./, '')] || 'WetWijzer'
   }
 
+  // 1.1.143 (Sol 2026-12-02 08:09:58Z): the widget's full-chat link opens the chat on the page's parliamentary record.
+  // The href is set at the click, from the meta of the page the reader is on (the widget outlives Turbo visits); the
+  // click goes on, so the browser or Turbo follows the new href.
+  openFullChat(event) {
+    const link = event.currentTarget
+    link.href = chatLaunchPath(pageContextFrom(document.querySelector('meta[name="chatbot-context"]')))
+  }
+
   _addFullPageWelcomeCard() {
     const siteName = this._siteBrandName()
     const copy = {
@@ -1387,6 +1423,25 @@ class ChatbotController extends Controller {
     // with the intro line, then tappable starter chips.
     const card = document.createElement('div')
     card.className = 'message chatbot-welcome-card message-fade-in'
+
+    // 1.1.143 (Sol 2026-12-02 09:40:12Z): a chat launched from a parliamentary record names it first, as the
+    // server-rendered welcome does (chatbot/_messages_area); the identity is the page's meta, set as text.
+    const ctxMeta = document.querySelector('meta[name="chatbot-context"]')
+    const identity = ctxMeta?.dataset?.contextType === 'parliamentary' ? (ctxMeta.dataset.docIdentity || '').trim() : ''
+    if (identity) {
+      const record = document.createElement('p')
+      record.className = 'chatbot-welcome-copy chatbot-welcome-record'
+      record.dataset.chatbotWelcomeRecord = ''
+      const lead = {
+        nl: 'Uw vragen gaan over dit stuk:', fr: 'Vos questions portent sur ce document :',
+        de: 'Ihre Fragen betreffen dieses Dokument:', en: 'Your questions are about this document:'
+      }[this.languageValue] || 'Uw vragen gaan over dit stuk:'
+      record.append(`🏛️ ${lead} `)
+      const name = document.createElement('strong')
+      name.textContent = identity
+      record.appendChild(name)
+      card.appendChild(record)
+    }
 
     const body = document.createElement('p')
     body.className = 'chatbot-welcome-copy'

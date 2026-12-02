@@ -313,6 +313,7 @@ app/services/chamber_document_url.rb
 app/services/chatbot_answer_safety.rb
 app/services/chatbot_api/ask_admission.rb
 app/services/chatbot_api/model_selection.rb
+app/services/chatbot_launch.rb
 app/services/chatbot_metadata_vocabulary.rb
 app/services/chatbot_quality_evidence.rb
 app/services/chatbot_quality_provenance.rb
@@ -1006,6 +1007,7 @@ public/vite/assets/application-Co6lhnkz.js
 public/vite/assets/application-CqcCHVTp.js
 public/vite/assets/application-CrzOvLdi.js
 public/vite/assets/application-CsUHHBNJ.js
+public/vite/assets/application-CtAlJz6b.js
 public/vite/assets/application-CzAPG3zX.js
 public/vite/assets/application-CzS3DFdH.css
 public/vite/assets/application-CzxfxDkz.js

@@ -9,11 +9,42 @@
      data-logged-in="<%= current_user ? 'true' : 'false' %>"
      data-consent="<%= current_user&.conversation_storage_consented? ? 'true' : 'false' %>"></div>
 
+<%# 1.1.143 (Sol 2026-12-02 08:09:58Z and 09:40:12Z): a chat launched from a parliamentary record (ChatbotLaunch, resolved
+    by ChatbotController#index) carries the record page's chatbot-context meta: the greeting names the record and every
+    ask sends its page_context, follow-ups too. A bare /chatbot has none. %>
+<% if @launch_document %>
+  <% launch_heading = parliamentary_record_heading(@launch_document) %>
+  <% launch_identity = parliamentary_record_identity(@launch_document, launch_heading) %>
+  <meta name="chatbot-context"
+        data-context-type="parliamentary"
+        data-context-reference="<%= @launch_document[:id] %>"
+        data-context-language="<%= @launch_document[:language] %>"
+        data-doc-title="<%= html_to_plain_text(launch_heading[:full_title]).truncate(200) %>"
+        data-doc-parliament="<%= parliamentary_institution_label(@launch_document) %>"
+        data-doc-type="<%= launch_heading[:display_type]&.gsub('_', ' ')&.capitalize %>"
+        data-doc-number="<%= @launch_document[:dossier_number] %>"
+        data-doc-identity="<%= launch_identity %>">
+<% end %>
+
 <div class="max-w-7xl mx-auto animate-entrance-stagger">
   <div class="max-w-4xl"><%= render 'chatbot/header' %></div>
   <div class="lg:flex lg:gap-6 chatbot-page-panels">
   <%# Main chat column %>
   <div class="flex-1 min-w-0 max-w-4xl">
+    <%# The launched record, named above the conversation: it stays identifiable with a restored history and after a
+        cleared chat, when no greeting shows it (Sol 2026-12-02 09:40:12Z). %>
+    <% if @launch_document %>
+      <div class="chatbot-launch-context mb-3 rounded-lg border border-(--accent-500)/20 bg-(--accent-500)/5 px-3 py-2 text-sm text-gray-800 dark:text-gray-200 break-words"
+           role="note" data-chatbot-launch-record="<%= @launch_document[:id] %>">
+        <span>🏛️ <%= case I18n.locale when :fr then 'Vos questions sur ce document :' when :de then 'Ihre Fragen zu diesem Dokument:' when :en then 'Your questions about this document:' else 'Uw vragen over dit stuk:' end %></span>
+        <strong class="font-semibold"><%= launch_identity %></strong>
+        <span class="block mt-1 text-xs">
+          <a href="<%= parliamentary_path(@launch_document[:id], same_language: 1) %>" class="underline hover:text-(--accent-600)"><%= case I18n.locale when :fr then 'Voir le document' when :de then 'Zum Dokument' when :en then 'Open the document' else 'Naar het stuk' end %></a>
+          ·
+          <a href="<%= chatbot_path %>" class="underline hover:text-(--accent-600)"><%= case I18n.locale when :fr then 'Continuer sans ce document' when :de then 'Ohne dieses Dokument fortfahren' when :en then 'Continue without this document' else 'Verder zonder dit stuk' end %></a>
+        </span>
+      </div>
+    <% end %>
     <div class="relative bg-white dark:bg-[#0f172a] rounded-xl shadow-lg overflow-x-hidden"
          data-controller="chatbot"
          data-chatbot-language-value="<%= @language || I18n.locale %>"

@@ -4,32 +4,39 @@ class ChatbotController < ApplicationController
   def index
     @language = params[:language] || I18n.locale.to_s
     @source = params[:source] || 'legislation'
+    # 1.1.143 (Sol 2026-12-02 08:09:58Z and 09:40:12Z): a launch from a parliamentary record (ChatbotLaunch) opens the chat
+    # on that record when its row exists in the given language; the page then carries the record page's chatbot-context
+    # meta, so every ask sends its page_context. Anything else, and a bare /chatbot, stays neutral.
+    @launch_document = ChatbotLaunch.document(ChatbotLaunch.tuple(params))
+    launch = @launch_document ? ChatbotLaunch.for_document(@launch_document) : {}
 
     unless current_user
       # Account required for chatbot access
       # Preserve return path so user comes back to chatbot after login
       # Public source references survive sign-in, but a legacy ?q= link must
       # not embed a legal question inside an unfiltered redirect_to parameter.
-      return_path = chatbot_path(draft_reference_params)
+      # A resolved launch crosses it too, as its three public parameters.
+      return_path = chatbot_path(draft_reference_params.merge(launch))
       redirect_to login_path(redirect_to: return_path), alert: t('auth.login_required')
       return
     end
 
     # Ask AI is an editable draft, not consent to make a billable request. Only
     # a public corpus reference crosses the login flow; resolve its title now
-    # and transport the draft in a fragment, filtered from redirect logs.
+    # and transport the draft in a fragment, filtered from redirect logs. The
+    # launch stays on the path (Sol 09:40:12Z: the draft redirect must not drop it).
     if params[:draft_source].present?
       title = draft_document_title
-      return redirect_to chatbot_path unless title.present?
+      return redirect_to chatbot_path(launch) unless title.present?
 
       prefix = case I18n.locale when :fr then 'Expliquez :' when :de then 'Erklären Sie:' when :en then 'Explain:' else 'Leg uit:' end
-      return redirect_to "#{chatbot_path}#q=#{ERB::Util.url_encode("#{prefix} #{title}".truncate(2000))}&draft=1", allow_other_host: false
+      return redirect_to "#{chatbot_path(launch)}#q=#{ERB::Util.url_encode("#{prefix} #{title}".truncate(2000))}&draft=1", allow_other_host: false
     end
 
     # Old links with a direct question still work for an authenticated reader,
     # but become drafts too. They are never copied into cookies or persistence.
     if params[:q].is_a?(String) && params[:q].strip.present?
-      return redirect_to "#{chatbot_path}#q=#{ERB::Util.url_encode(params[:q].strip.truncate(2000))}&draft=1", allow_other_host: false
+      return redirect_to "#{chatbot_path(launch)}#q=#{ERB::Util.url_encode(params[:q].strip.truncate(2000))}&draft=1", allow_other_host: false
     end
 
     # Hero form handoff: the question is not persisted. After this request it is

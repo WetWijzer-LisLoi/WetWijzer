@@ -8,6 +8,18 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.143] - 2026-12-02
+
+### Added
+
+- The full chat opened from a parliamentary document's page, by its button or by the chat widget's link, opens on that document: it names the document above the conversation and in its greeting, and every question asked there, follow-ups too, is about that document when it points to it. The document is carried as its row number and language only, through sign-in and the second factor, and checked against the document again on arrival. A bare chat stays as it was.
+
+### Fixed
+
+- The French and older names of the social landlords of Brussels and Wallonia now mark a regional regulation as solely about social housing, so a question about an ordinary lease no longer receives, for example, the French version of the Flemish 2016 decree on the social rental system. A question that names a social landlord keeps those regulations.
+- An annex solely about social housing in an act with a general title, such as the standard social lease in an act on "diverse bepalingen betreffende het woonbeleid", no longer comes with a question about an ordinary lease.
+- A question about a parliamentary document's page whose language does not match that document gets the missing-document answer instead of the other language version.
+
 ## [1.1.142] - 2026-12-02
 
 ### Fixed

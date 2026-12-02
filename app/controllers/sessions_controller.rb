@@ -93,7 +93,10 @@ class SessionsController < ApplicationController
                                                       expires: PendingSecondFactor::LIFETIME.from_now, httponly: true,
                                                       secure: Rails.env.production?, same_site: :lax }
           cookies.signed[:remember_me] = { value: params[:remember_me] == '1', expires: 5.minutes.from_now, httponly: true, secure: Rails.env.production?, same_site: :lax }
-          redirect_to challenge_2fa_path, status: :see_other
+          # 1.1.143 (Sol 2026-12-02 09:40:12Z): a chat launched from a parliamentary record crosses the second factor as
+          # its three public parameters only (ChatbotLaunch); the challenge resolves the row again after it.
+          launch = ChatbotLaunch.tuple_from_path(params[:redirect_to]) || {}
+          redirect_to challenge_2fa_path(launch), status: :see_other
           return
         end
 

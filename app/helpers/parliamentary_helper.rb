@@ -1302,6 +1302,43 @@ module ParliamentaryHelper
     end
   end
 
+  # The record as its page heading names it (1.1.142, shared since 1.1.143 by the record page and the full chat): the
+  # type the document reads as, from a cut title's cover first (parliamentary_title_parts, 1.1.137), labelled in the
+  # document's own language, and the title, continued from the cover when the import cut it; the type only once.
+  def parliamentary_record_heading(document)
+    stored = ParliamentaryHelper.document_title(document)
+    cleaned_title = clean_parliamentary_title_display(stored, document[:dossier_number])
+    display_type = parliamentary_document_type(document).presence
+    if ParliamentaryHelper.legacy_cut_title?(stored)
+      cover_type, cover_subject = parliamentary_title_parts(document.merge(cover: document[:content].to_s[0, 4000]))
+      cleaned_title = cover_subject if cover_subject.present?
+      display_type = cover_type.presence || display_type
+    end
+    language = document[:language].presence || ParliamentaryRelations.document_language
+    type_prefix = display_type ? parliamentary_type_label(display_type, language) : nil
+    full_title = type_prefix && !parliamentary_title_names_type?(cleaned_title, type_prefix) ? "#{type_prefix} #{cleaned_title}" : cleaned_title
+    { cleaned_title: cleaned_title, display_type: display_type, type_prefix: type_prefix, full_title: full_title }
+  end
+
+  # The record's institution in the reader's language, or nil for a record without one: the bare key
+  # "public_navigation.parliaments." names the whole list (Sol 2026-12-02 08:27:53Z).
+  def parliamentary_institution_label(document)
+    return nil if document[:parliament].blank?
+
+    t("public_navigation.parliaments.#{document[:parliament]}", default: document[:parliament].to_s.capitalize)
+  end
+
+  # The chatbot's name for the record (Sol 2026-12-02 08:09:58Z and 08:27:53Z): institution · the record's own official
+  # reference, or the row number where it has none · its type and full title in its own language, the type alone where
+  # the record has no title of its own (not the heading's "Dossier 7-349" placeholder).
+  def parliamentary_record_identity(document, heading = parliamentary_record_heading(document))
+    reference = parliamentary_reference(document).presence ||
+                "#{I18n.locale == :de ? 'Dokument' : 'Document'} #{document[:id]}"
+    own_title = !ParliamentaryHelper.generic_parl_title?(ParliamentaryHelper.document_title(document))
+    title = (html_to_plain_text(heading[:full_title]).strip.presence if own_title) || heading[:type_prefix]
+    [parliamentary_institution_label(document), reference, title].compact_blank.join(' · ')
+  end
+
   # A saved row must still identify the individual document outside its search results. type_key names another type
   # than the one the document reads as, former_label names the type as before 1.1.128, and stored_title takes the
   # stored title where DOCUMENT_TITLE_CORRECTIONS gives the document's own: the bookmarks recognise a label generated
