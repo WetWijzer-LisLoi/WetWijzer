@@ -17,6 +17,7 @@
 <% key = history.key %>
 <% versions = history.versions %>
 <% selected = history.selected %>
+<% commencement = ArticleHistoryPilot.commencement(@law.numac, key) %>
 <% index = selected && versions.index(selected) %>
 <% chosen = @history_versions[key] %>
 <% step = history_focus?(key) ? @history_focus[1] : nil %>
@@ -69,7 +70,7 @@
       archive match: compare_base is then the wording before it); a live text that differs never gets it (Sol
       2026-11-23 15:53:08Z) %>
   <% amending = selected && selected.introduced_by.present? && (!history.live? || history.compare_base != selected) %>
-  <% if history.live? || amending || source&.source_url.present? %>
+  <% if history.live? || amending || source&.source_url.present? || commencement %>
     <details class="mt-2" data-history-details>
       <summary class="cursor-pointer text-xs text-gray-600 dark:text-gray-300 underline-offset-2 hover:underline"><%= history_label(:details) %></summary>
       <div class="mt-1 space-y-1 text-xs text-gray-600 dark:text-gray-300 break-words">
@@ -80,6 +81,23 @@
           </p>
         <% end %>
         <% if amending %><p data-history-amended-by><%= history_amending_act(selected) %></p><% end %>
+        <% if commencement %>
+          <p data-history-commencement>
+            <%= history_commencement_date(commencement) %>
+            · <%= history_commencement_link(commencement, language: @history_language) %>
+            <% if (act = commencement['enabling_act']) %> · <%= history_commencement_link(act, language: @history_language) %><% end %>
+          </p>
+          <% commencement.fetch('partial_applications').each do |rule| %>
+            <p data-history-limited-commencement>
+              <%= format(history_label(:limited_commencement), date: history_long_day(rule.fetch('date'))) %>
+              <%= rule.fetch('scope').fetch(I18n.locale.to_s) { rule.fetch('scope').fetch('en') } %>
+              · <%= history_commencement_link(rule, language: @history_language) %>
+            </p>
+          <% end %>
+          <% if source&.valid_from_basis == 'commencement' %>
+            <p><%= link_to history_label(:original_print), commencement.fetch('original_source_url'), target: '_blank', rel: 'noopener', class: 'underline' %></p>
+          <% end %>
+        <% end %>
         <% if source&.source_url.present? %>
           <p><a href="<%= source.source_url %>" rel="noopener" target="_blank" class="underline" data-history-source><%= history_label(:source) %><%= " (#{format('%03d', source.first_version)})" if source.first_version %></a></p>
         <% end %>

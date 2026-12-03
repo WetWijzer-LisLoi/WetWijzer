@@ -197,6 +197,8 @@
 <% else %>
   <p><em><%= t(:no_articles_available, default: 'Geen artikelen beschikbaar.') %></em></p>
 <% end %>
+<%# 1.1.149 (open-items 20, gap 4): the act's explanatory report after its articles; none where this language has none. %>
+<%= render 'laws/explanatory_report', content: @content, language_id: @language_id %>
 
 <% else %>
   <p><%= t(:law_not_found) %></p>

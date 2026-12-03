@@ -6,6 +6,10 @@
 module HistoryPilotHelper
   HISTORY_LABELS = {
     nl: {
+      ongoing_since: 'Van kracht sinds %{date}', article_commencement: 'Oorspronkelijk artikel in werking op %{date}',
+      general_commencement: 'Oorspronkelijk artikel algemeen van toepassing vanaf %{date}',
+      code_commencement: 'Algemene inwerkingtreding van het Wetboek op %{date}',
+      limited_commencement: 'Beperkte toepassing vanaf %{date}.', original_print: 'Oorspronkelijke tekst in het Belgisch Staatsblad',
       close: 'Sluiten', details: 'Bron en wijziging', shown_live: 'Getoonde tekst: de huidige tekst van WetWijzer.',
       live_same: 'Gelijk aan de bewaarde Justel-versie (opgehaald op %{captured}).',
       live_differs: 'Wijkt af van de laatst bewaarde Justel-versie (opgehaald op %{captured}); de vergelijking toont het verschil.',
@@ -16,8 +20,9 @@ module HistoryPilotHelper
       archive: 'Archief op datum', history: 'Geschiedenis', history_of: 'Geschiedenis van artikel %{article}',
       back_to_law: 'Terug naar de versie van de wet', back_to_current: 'Terug naar de huidige wet',
       compare: 'Vergelijk met vorige versie', hide_compare: 'Vergelijking sluiten',
-      from: 'van', until: 'tot en met', open: 'nog van kracht', start_unknown: 'begin niet vermeld',
-      end_unknown: 'einde niet vermeld', source: 'Bekijk op Justel', version: 'gearchiveerde versie',
+      from: 'van', until: 'tot en met', until_only: 'tot en met', open: 'nog van kracht',
+      period_unknown: 'Periode onbekend', commencement_pending: 'Inwerkingtreding nog niet bepaald', end_unknown: 'einddatum onbekend',
+      source: 'Bekijk op Justel', version: 'gearchiveerde versie',
       current: 'huidige tekst', archived_on: 'Archiefweergave op', no_snapshot: 'Voor deze datum toont het archief geen volledige versie.',
       available: 'Beschikbare data', justel_archive: 'Archief van Justel', show: 'Toon', date: 'Datum',
       window: 'geldig', toc: 'Inhoudstafel', act_law: 'Wet van %{date}', act_law_published: 'gepubliceerd op %{date}',
@@ -37,6 +42,10 @@ module HistoryPilotHelper
       disputed_on: 'Of deze tekst op deze datum gold, staat niet vast; hij wordt hier niet als geldende tekst getoond.'
     },
     fr: {
+      ongoing_since: 'En vigueur depuis le %{date}', article_commencement: 'Entrée en vigueur de l’article d’origine le %{date}',
+      general_commencement: 'Application générale de l’article d’origine à partir du %{date}',
+      code_commencement: 'Date générale d’entrée en vigueur du Code : le %{date}',
+      limited_commencement: 'Application limitée dès le %{date}.', original_print: 'Texte d’origine au Moniteur belge',
       close: 'Fermer', details: 'Source et modification', shown_live: 'Texte affiché : le texte actuel de WetWijzer.',
       live_same: 'Identique à la version Justel conservée (relevée le %{captured}).',
       live_differs: "Diffère de la dernière version Justel conservée (relevée le %{captured}) ; la comparaison montre l'écart.",
@@ -47,8 +56,9 @@ module HistoryPilotHelper
       archive: 'Archives par date', history: 'Historique', history_of: "Historique de l'article %{article}",
       back_to_law: 'Revenir à la version de la loi', back_to_current: 'Revenir à la loi actuelle',
       compare: 'Comparer avec la version précédente', hide_compare: 'Fermer la comparaison',
-      from: 'du', until: 'au', open: 'toujours en vigueur', start_unknown: 'début non mentionné',
-      end_unknown: 'fin non mentionnée', source: 'Voir sur Justel', version: 'version archivée',
+      from: 'du', until: 'au', until_only: 'jusqu’au', open: 'toujours en vigueur',
+      period_unknown: 'Période inconnue', commencement_pending: 'Entrée en vigueur à déterminer', end_unknown: 'date de fin inconnue',
+      source: 'Voir sur Justel', version: 'version archivée',
       current: 'texte actuel', archived_on: 'Vue des archives au', no_snapshot: "Pour cette date, l'archive ne montre aucune version complète.",
       available: 'Dates disponibles', justel_archive: 'Archives de Justel', show: 'Afficher', date: 'Date',
       window: 'en vigueur', toc: 'Table des matières', act_law: 'Loi du %{date}', act_law_published: 'publiée le %{date}',
@@ -68,6 +78,10 @@ module HistoryPilotHelper
       disputed_on: "Il n'est pas établi que ce texte était en vigueur à cette date ; il n'est pas présenté ici comme le texte en vigueur."
     },
     en: {
+      ongoing_since: 'In force since %{date}', article_commencement: 'The original article took effect on %{date}',
+      general_commencement: 'The original article applied generally from %{date}',
+      code_commencement: 'General commencement of the Code on %{date}',
+      limited_commencement: 'Limited application from %{date}.', original_print: 'Original wording in the Belgian Official Gazette',
       close: 'Close', details: 'Source and amendment', shown_live: 'Text shown: the current WetWijzer text.',
       live_same: 'Same as the saved Justel version (captured on %{captured}).',
       live_differs: 'Differs from the last saved Justel version (captured on %{captured}); the comparison shows the difference.',
@@ -78,8 +92,9 @@ module HistoryPilotHelper
       archive: 'Archive by date', history: 'History', history_of: 'History of Article %{article}',
       back_to_law: 'Return to the law version', back_to_current: 'Return to current law',
       compare: 'Compare with the previous version', hide_compare: 'Close the comparison',
-      from: 'from', until: 'to', open: 'still in force', start_unknown: 'start not stated',
-      end_unknown: 'end not stated', source: 'View on Justel', version: 'archived version',
+      from: 'from', until: 'to', until_only: 'through', open: 'still in force',
+      period_unknown: 'Period unknown', commencement_pending: 'Commencement date pending', end_unknown: 'end date unknown',
+      source: 'View on Justel', version: 'archived version',
       current: 'current text', archived_on: 'Archive view for', no_snapshot: 'The archive shows no complete version for this date.',
       available: 'Available dates', justel_archive: 'Justel archive', show: 'Show', date: 'Date',
       window: 'in force', toc: 'Table of contents', act_law: 'Act of %{date}', act_law_published: 'published on %{date}',
@@ -161,18 +176,55 @@ module HistoryPilotHelper
     "#{act} (#{format(history_label(published), date: history_long_day(version.published))})"
   end
 
-  # "van 03-02-2014 tot en met 02-08-2017", "van begin niet vermeld, nog van kracht". following: the next wording in a
-  # list of them; when it starts the day after this one ends, the end is left out ("van 03-02-2014"): the next date
-  # shows it (the owner, 2026-11-22 05:59:46Z: "tot en met is useless, next date shows from when"). An end that a gap
-  # or an unknown date makes informative stays.
+  # In a list of dated wordings the next start can imply the preceding end. When the start is
+  # unknown, keep any known end and distinguish the current text from a verified effective date.
   def history_period(version, following: nil)
-    unknown = history_label(:start_unknown)
-    unknown = "#{unknown} (#{history_label(:not_before)} #{history_day(version.not_before)})" if version.not_before.present?
-    start = "#{history_label(:from)} #{history_day(version.valid_from) || unknown}"
+    if version.valid_from_basis == 'commencement' && version.current? && version.valid_from.present?
+      return format(history_label(:ongoing_since), date: history_long_day(version.valid_from))
+    end
+
+    if version.valid_from.blank?
+      label = if version.valid_until.present?
+                "#{history_label(:until_only)} #{history_day(version.valid_until)}"
+              elsif version.valid_from_basis == 'undetermined'
+                history_label(:commencement_pending)
+              else
+                history_label(version.current? ? :current : :period_unknown).upcase_first
+              end
+      return label unless version.not_before.present?
+
+      return "#{label} (#{history_label(:not_before)} #{history_day(version.not_before)})"
+    end
+
+    start = "#{history_label(:from)} #{history_day(version.valid_from)}"
     return "#{start}, #{history_label(:open)}" if version.current?
     return start if history_adjacent?(version, following)
+    return "#{start} (#{history_label(:end_unknown)})" if version.valid_until.blank?
 
-    "#{start} #{history_label(:until)} #{history_day(version.valid_until) || history_label(:end_unknown)}"
+    "#{start} #{history_label(:until)} #{history_day(version.valid_until)}"
+  end
+
+  def history_version_label(version)
+    period = history_period(version)
+    return period if (version.valid_from.blank? && version.valid_until.blank?) || (version.valid_from_basis == 'commencement' && version.current?)
+
+    format(history_label(:version_label), period: period).upcase_first
+  end
+
+  def history_commencement_link(rule, language:)
+    label = rule.fetch('citation').fetch(I18n.locale.to_s) { rule.fetch('citation').fetch('en') }
+    link_to label, rule.fetch('source_urls').fetch(language), target: '_blank', rel: 'noopener', class: 'underline'
+  end
+
+  def history_commencement_date(rule)
+    label = if rule['scope'] == 'code'
+              :code_commencement
+            elsif rule.fetch('partial_applications').any?
+              :general_commencement
+            else
+              :article_commencement
+            end
+    format(history_label(label), date: history_long_day(rule.fetch('date')))
   end
 
   def history_adjacent?(version, following)

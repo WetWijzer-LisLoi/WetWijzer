@@ -1,0 +1,18 @@
+<%# 1.1.149 (open-items 20, gap 4; Sol 2026-12-03 08:21:37Z): the explanatory report published with an act, such as
+    the Verslag aan de Vlaamse Regering of NUMAC 2026001335, is stored in contents.report_to_king and was shown
+    nowhere. It is a section of its own after the articles, linkable at #explanatory-report, marked with the language
+    of its text and headed by its own first line as the source writes it; the text is escaped and keeps its paragraphs
+    (explanatory_report_parts). A language with no report shows none. It explains the act and is not one of its
+    articles. Locals: content (a Content or nil) and language_id. %>
+<% parts = explanatory_report_parts(content&.report_to_king) %>
+<% if parts %>
+  <section id="explanatory-report" class="scroll-mt-24 mt-8" aria-labelledby="explanatory-report-heading"
+           data-explanatory-report <%= tag.attributes(lang: legal_text_lang(language_id)) %>>
+    <h2 id="explanatory-report-heading" class="text-lg font-semibold mb-3"><%= parts[:heading] %></h2>
+    <div class="space-y-3 leading-relaxed">
+      <% parts[:paragraphs].each do |paragraph| %>
+        <p><%= paragraph %></p>
+      <% end %>
+    </div>
+  </section>
+<% end %>

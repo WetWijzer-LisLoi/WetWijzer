@@ -38,22 +38,25 @@ module LegalChatbot
       'nl' => {
         heading: '**Artikel %<article>s%<region>s van %<law>s op %<day>s**', region: ' (%<name>s)',
         valid: 'Geldig: van %<from>s tot en met %<until>s.', valid_open: 'Geldig: vanaf %<from>s, nog van kracht.',
-        open: 'nog van kracht',
+        valid_from: 'Begindatum: %<from>s.', valid_until: 'Deze versie gold tot en met %<until>s. De begindatum is niet vastgesteld.',
+        valid_on: 'De archieftekst bevestigt deze versie op %<day>s. De begindatum is niet vastgesteld.',
         start_basis: { 'listing' => 'volgens de lijst van gearchiveerde versies van Justel', 'note' => 'volgens een nota van Justel',
                        'unknown' => 'Justel vermeldt geen begindatum', 'undetermined' => 'inwerkingtreding onbepaald' },
-        start_unknown: 'begin niet vermeld', first_shown: 'Deze tekst verschijnt voor het eerst in gearchiveerde versie %<version>s.',
+        first_shown: 'Deze tekst verschijnt voor het eerst in gearchiveerde versie %<version>s.',
         introduced: 'Gewijzigd door: %<act>s, bekendgemaakt op %<published>s.',
         published_apart: 'Deze tekst werd pas op %<published>s bekendgemaakt, maar geldt volgens Justel al vanaf %<from>s ' \
                          '(terugwerkende kracht): op %<from>s zelf was hij nog niet bekendgemaakt.',
         page: 'Officiële tekst op die datum: [Justel, %<page>s](%<url>s), %<window>s.',
-        page_window: 'de wet zoals ze gold van %<from>s tot en met %<until>s', current_page: 'huidige versie',
+        page_window: 'de wet zoals ze gold van %<from>s tot en met %<until>s', page_since: 'de wet zoals ze geldt sinds %<from>s',
+        current_page: 'huidige versie',
         version: 'gearchiveerde versie %<label>s', reader: '[Lees artikel %<article>s op %<day>s in %<site>s](%<path>s)',
         not_verified: '%<site>s kan de tekst van artikel %<article>s op %<day>s niet verifiëren.',
         dispute: 'Justel vermeldt twee data van inwerkingtreding: %<days>s. Daarom wordt voor die dag geen tekst als geldende tekst gegeven.',
         gap: 'Het archief van Justel toont geen tekst van dit artikel voor de periode van %<from>s tot en met %<until>s.',
+        gap_on: 'Het archief van Justel toont op %<day>s geen tekst van dit artikel.',
         ambiguous: 'Het archief laat voor die dag meer dan één tekst toe, omdat een begin- of einddatum niet vermeld is.',
         undetermined: 'Justel vermeldt de wijziging, maar niet wanneer ze in werking treedt.',
-        start_open: 'De tekst die het archief toont, verschijnt voor het eerst in gearchiveerde versie %<version>s en Justel vermeldt er geen begindatum voor; of hij op die dag al gold, staat niet vast.',
+        start_open: 'De begindatum van deze versie is niet vastgesteld. Het is onzeker of deze tekst op de gevraagde dag al gold.',
         absent: 'Het archief bevat geen periode van dit artikel die die dag dekt.',
         not_covered: 'De pilot met gedateerde teksten omvat voor deze wet alleen de artikelen %<articles>s.',
         law_not_covered: 'De pilot met gedateerde teksten omvat deze wet niet.', official: 'Officiële bron: [Justel](%<url>s).',
@@ -63,22 +66,25 @@ module LegalChatbot
       'fr' => {
         heading: '**Article %<article>s%<region>s %<law>s au %<day>s**', region: ' (%<name>s)',
         valid: 'En vigueur : du %<from>s au %<until>s.', valid_open: 'En vigueur : depuis le %<from>s, toujours en vigueur.',
-        open: 'toujours en vigueur',
+        valid_from: 'Date d’entrée en vigueur : %<from>s.', valid_until: 'Cette version était en vigueur jusqu’au %<until>s. Sa date d’entrée en vigueur reste à établir.',
+        valid_on: 'Les archives attestent cette version au %<day>s. Sa date d’entrée en vigueur reste à établir.',
         start_basis: { 'listing' => 'selon la liste des versions archivées de Justel', 'note' => 'selon une note de Justel',
                        'unknown' => "Justel n'indique pas de date de début", 'undetermined' => 'entrée en vigueur indéterminée' },
-        start_unknown: 'début non mentionné', first_shown: 'Ce texte apparaît pour la première fois dans la version archivée %<version>s.',
+        first_shown: 'Ce texte apparaît pour la première fois dans la version archivée %<version>s.',
         introduced: 'Modifié par : %<act>s, publié le %<published>s.',
         published_apart: "Ce texte n'a été publié que le %<published>s, mais il s'applique selon Justel dès le %<from>s " \
                          "(effet rétroactif) : le %<from>s, il n'était pas encore publié.",
         page: 'Texte officiel à cette date : [Justel, %<page>s](%<url>s), %<window>s.',
-        page_window: 'la loi telle qu’elle était en vigueur du %<from>s au %<until>s', current_page: 'version actuelle',
+        page_window: 'la loi telle qu’elle était en vigueur du %<from>s au %<until>s', page_since: 'la loi en vigueur depuis le %<from>s',
+        current_page: 'version actuelle',
         version: 'version archivée %<label>s', reader: "[Lire l'article %<article>s au %<day>s sur %<site>s](%<path>s)",
         not_verified: "%<site>s ne peut pas vérifier le texte de l'article %<article>s au %<day>s.",
         dispute: "Justel mentionne deux dates d'entrée en vigueur : %<days>s. Aucun texte n'est donc donné comme texte en vigueur à cette date.",
         gap: "L'archive de Justel ne montre pas de texte de cet article pour la période du %<from>s au %<until>s.",
+        gap_on: "L'archive de Justel ne montre pas de texte de cet article au %<day>s.",
         ambiguous: "L'archive admet plus d'un texte pour cette date, faute de date de début ou de fin.",
         undetermined: 'Justel mentionne la modification, mais pas la date de son entrée en vigueur.',
-        start_open: "Le texte que montre l'archive apparaît pour la première fois dans la version archivée %<version>s et Justel n'en indique pas la date de début ; il n'est pas établi qu'il était déjà en vigueur à cette date.",
+        start_open: 'La date d’entrée en vigueur de cette version reste à établir. Rien ne confirme qu’elle était déjà en vigueur à la date demandée.',
         absent: "L'archive ne contient aucune période de cet article couvrant cette date.",
         not_covered: 'Pour cette loi, le projet pilote de textes datés ne couvre que les articles %<articles>s.',
         law_not_covered: 'Le projet pilote de textes datés ne couvre pas cette loi.', official: 'Source officielle : [Justel](%<url>s).',
@@ -217,12 +223,7 @@ module LegalChatbot
 
     def wording_facts(state)
       wording = state.wording
-      from = wording.valid_from ? "#{long_day(wording.valid_from)} (#{@text[:start_basis].fetch(wording.valid_from_basis, wording.valid_from_basis)})" : @text[:start_unknown]
-      facts = [if wording.valid_until
-                 format(@text[:valid], from: from, until: long_day(wording.valid_until))
-               else
-                 format(@text[:valid_open], from: from)
-               end]
+      facts = [validity(state)]
       facts << format(@text[:first_shown], version: format('%03d', wording.first_version)) if wording.first_version
       act = act_name(wording.introduced_by)
       facts << format(@text[:introduced], act: act, published: long_day(wording.published)) if act && wording.published
@@ -232,9 +233,32 @@ module LegalChatbot
       if wording.published && wording.valid_from && wording.published > wording.valid_from
         facts << format(@text[:published_apart], from: long_day(wording.valid_from), published: long_day(wording.published))
       end
-      facts << page_line(state.structure) if state.structure
+      facts << page_line(state.structure) if state.exact
       facts << format(@text[:reader], article: @number, day: long_day(state.day), site: @site_name, path: reader_path(state))
       facts.map { |fact| "- #{fact}" }.join("\n")
+    end
+
+    def validity(state)
+      wording = state.wording
+      last_day = long_day(wording.valid_until)
+      unless wording.valid_from
+        return format(@text[:valid_until], until: last_day) if last_day
+
+        return format(@text[:valid_on], day: long_day(state.day))
+      end
+
+      from = long_day(wording.valid_from)
+      basis = @text[:start_basis][wording.valid_from_basis]
+      if wording.valid_from_basis == 'commencement'
+        rule = ArticleHistoryPilot.commencement(@numac, state.key)
+        if rule && rule.fetch('date') == wording.valid_from
+          basis = "[#{rule.fetch('citation').fetch(@language)}](#{rule.fetch('source_urls').fetch(@language)})"
+        end
+      end
+      from = "#{from} (#{basis})" if basis
+      return format(@text[:valid], from: from, until: last_day) if last_day
+
+      format(@text[wording.current? ? :valid_open : :valid_from], from: from)
     end
 
     def reason(state)
@@ -245,11 +269,16 @@ module LegalChatbot
         end
         format(@text[:dispute], days: days.join(" #{@text[:or]} "))
       elsif state.gap
-        format(@text[:gap], from: long_day(state.gap.valid_from) || @text[:start_unknown], until: state.gap.valid_until ? long_day(state.gap.valid_until) : @text[:open])
+        return format(@text[:gap_on], day: long_day(state.day)) unless state.gap.valid_from && state.gap.valid_until
+
+        format(@text[:gap], from: long_day(state.gap.valid_from), until: long_day(state.gap.valid_until))
       elsif state.absent then @text[:absent]
       elsif state.ambiguous then @text[:ambiguous]
       elsif state.undetermined? then @text[:undetermined]
-      else format(@text[:start_open], version: format('%03d', state.wording&.first_version.to_i))
+      else
+        version = state.wording&.first_version
+        first = format(@text[:first_shown], version: format('%03d', version)) if version
+        [first, @text[:start_open]].compact.join(' ')
       end
     end
 
@@ -268,7 +297,11 @@ module LegalChatbot
 
     def page_line(page)
       name = page.current? ? @text[:current_page] : format(@text[:version], label: page.label)
-      window = format(@text[:page_window], from: long_day(page.window_from), until: page.window_until ? long_day(page.window_until) : @text[:open])
+      window = if page.window_until
+                 format(@text[:page_window], from: long_day(page.window_from), until: long_day(page.window_until))
+               else
+                 format(@text[:page_since], from: long_day(page.window_from))
+               end
       format(@text[:page], page: name, url: page.url, window: window)
     end
 
@@ -293,16 +326,23 @@ module LegalChatbot
       body = state.wording&.body.to_s
       anchor = ApplicationController.helpers.article_permalink_for(Struct.new(:article_title, :article_text, :article_type)
                                                                          .new(state.key, body, 'ART'))
-      Rails.application.routes.url_helpers.law_path(@numac, language_id: @language == 'fr' ? 2 : 1, as_of: state.day,
-                                                            anchor: anchor)
+      # Before the first complete archived page the dated law view has no article to scroll to.
+      # Open the verified wording itself, with its date and sources visible.
+      selection = if state.structure.nil? && state.wording&.valid_from_basis == 'commencement'
+                    { art_version: { state.key => ArticleHistoryPilot.version_name(state.wording) },
+                      history_focus: "#{state.key}:open" }
+                  else
+                    { as_of: state.day }
+                  end
+      Rails.application.routes.url_helpers.law_path(@numac, **selection, language_id: @language == 'fr' ? 2 : 1, anchor: anchor)
     end
 
     def sources(key, states)
       states.select(&:verified?).map do |state|
-        page = state.structure
+        page = state.exact ? state.structure : nil
         { source: 'legislation', numac: @numac, law_title: law_name,
           title: [heading(key, state.day).delete('*'), page && (page.current? ? @text[:current_page] : format(@text[:version], label: page.label))].compact.join(' - '),
-          article_title: key, url: page&.url, article_text: ArticleHistoryPilot.plain(state.wording.body),
+          article_title: key, url: page&.url || state.wording.source_url, article_text: ArticleHistoryPilot.plain(state.wording.body),
           language: @language.upcase, as_of: state.day }
       end
     end

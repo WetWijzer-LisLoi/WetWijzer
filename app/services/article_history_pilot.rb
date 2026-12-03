@@ -45,6 +45,20 @@ class ArticleHistoryPilot
 
   def self.production_numacs = PRODUCTION_NUMACS
 
+  # A decree can commence the original article separately from the Code as a whole. A rule for
+  # Art.42 says nothing about a regional variant or a subsequently inserted Art.42bis.
+  def self.commencement(numac, key)
+    number = /\AArt\.([1-9]\d*)\z/.match(key.to_s)&.[](1)&.to_i
+    return unless number
+
+    @commencements ||= JSON.parse(Rails.root.join('db/article_history/commencement.json').read)
+    applies = ->(rule) { rule.fetch('ranges').any? { |first, last| number.between?(first, last) } }
+    rule = @commencements.fetch(numac.to_s, []).find(&applies)
+    return unless rule
+
+    rule.merge('partial_applications' => rule.fetch('partial_applications', []).select(&applies))
+  end
+
   # The archive language of a law page ('nl' or 'fr'), or nil when the reader serves no history for it. Decided before
   # the database is opened.
   def self.reader_language(numac, language_id)

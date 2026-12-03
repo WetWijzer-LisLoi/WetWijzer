@@ -8,6 +8,19 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.149] - 2026-12-03
+
+### Added
+
+- Where a law has an explanatory report in the selected language, the modern and Classic law pages now show its original heading and paragraphs below the articles.
+
+### Fixed
+
+- The history of article 24 of the Judicial Code now shows 1 January 1969 as the start of its original wording, with links to the commencement decree and the original publication. The history also distinguishes the Code's general commencement date from dates verified for individual provisions.
+- Flemish and Walloon parliamentary imports can recover text from source documents, including scanned pages. Refreshing a Flemish document's metadata preserves its existing text and links.
+- Chamber and Senate imports preserve complete language-specific texts when processing PDFs. The Senate importer can restore titles from the official dossier.
+- Cassation imports can keep both verified publication languages on the same ruling and preserve its existing record and document links.
+
 ## [1.1.148] - 2026-12-03
 
 ### Changed

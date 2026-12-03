@@ -131,6 +131,19 @@ module LawsHelper
     Legislation.language_key_for(language_id.to_i)&.to_s
   end
 
+  # Source reports separate the heading and paragraphs with line breaks or runs of
+  # nonbreaking spaces. Single nonbreaking spaces within a paragraph belong to its text.
+  REPORT_SEPARATOR = /\n|\u00a0{3,}/
+  REPORT_EDGE_SPACE = /\A[\s\u00a0]+|[\s\u00a0]+\z/
+
+  def explanatory_report_parts(text)
+    segments = text.to_s.gsub(/\r\n?/, "\n").split(REPORT_SEPARATOR).map { |segment| segment.gsub(REPORT_EDGE_SPACE, '') }
+    segments.reject!(&:empty?)
+    return nil if segments.empty?
+
+    { heading: segments.first, paragraphs: segments.drop(1) }
+  end
+
   # The law page's heading size (Sol, on live 1.1.28, 22:32:46Z: the heading read "Details" on every law; it is now the
   # law's title). A title of up to 160 characters reads at the readers' size; a longer one takes the smaller size
   # rather than dominating the page: Belgian law titles run to 2,443 characters, 275,494 of 492,806 are over 200.

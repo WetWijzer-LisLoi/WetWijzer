@@ -399,6 +399,8 @@
         </div>
       <% end %>
     </div>
+    <%# 1.1.149 (open-items 20, gap 4): the act's explanatory report after its articles; none where this language has none. %>
+    <%= render 'laws/explanatory_report', content: @content, language_id: @language_id %>
   </div>
 </div>
 <% end %>

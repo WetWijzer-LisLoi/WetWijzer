@@ -1,24 +1,24 @@
 <%# Article-history pilot (ArticleHistoryPilot): local only, never in production. %>
 <%
   labels = {
-    'nl' => { title: 'Geschiedenis van het artikel (pilot)', versions: 'Versies', from: 'van', until: 'tot en met',
-              start_unknown: 'begin niet vermeld', open: 'nog van kracht', end_unknown: 'einde niet vermeld',
+    'nl' => { title: 'Geschiedenis van het artikel (pilot)', versions: 'Versies',
               unknown: 'Tekst niet in het archief', introduced: 'Ingevoerd door', published: 'gepubliceerd op',
               inline: 'Inwerkingtreding volgens de tekst', source: 'Bron: Justel', captured: 'opgehaald',
               compare: 'Vergelijk met', day: 'Tekst op datum', show: 'Toon', checks: { 'matches' => 'klopt met de tekst' },
               differs: 'wijkt af van de tekst', base: 'Justel: geconsolideerde tekst zonder authentiek karakter; enkel het Belgisch Staatsblad is authentiek.',
-              earliest: 'Dit is de oudste tekst die het archief toont; wanneer hij in werking trad, vermeldt het archief niet.',
+              undated: 'De beschikbare bronnen geven geen uitsluitsel over de ingangsdatum van deze versie.',
+              commencement: 'Inwerkingtreding',
               variant: 'Variant', main: 'Algemeen', removed: 'geschrapt', added: 'toegevoegd' },
-    'fr' => { title: "Historique de l'article (pilote)", versions: 'Versions', from: 'du', until: 'au',
-              start_unknown: 'début non mentionné', open: 'toujours en vigueur', end_unknown: 'fin non mentionnée',
+    'fr' => { title: "Historique de l'article (pilote)", versions: 'Versions',
               unknown: "Texte absent de l'archive", introduced: 'Introduit par', published: 'publié le',
               inline: 'Entrée en vigueur selon le texte', source: 'Source : Justel', captured: 'récupéré le',
               compare: 'Comparer avec', day: 'Texte à la date du', show: 'Afficher', checks: { 'matches' => 'concorde avec le texte' },
               differs: 'diffère du texte', base: "Justel : texte consolidé sans caractère authentique ; seul le Moniteur belge fait foi.",
-              earliest: "C'est le plus ancien texte que montre l'archive ; sa date d'entrée en vigueur n'y figure pas.",
+              undated: 'Les sources consultées ne permettent pas de dater l’entrée en vigueur de cette version.',
+              commencement: 'Entrée en vigueur',
               variant: 'Variante', main: 'Général', removed: 'supprimé', added: 'ajouté' }
   }[@language]
-  day = ->(iso) { iso.present? ? Date.iso8601(iso).strftime('%d-%m-%Y') : nil }
+  periods = I18n.with_locale(@language) { @versions.index_with { |version| history_period(version) } }
   link_params = { language: @language, variant: @variant.presence }
 %>
 <% @title = "#{labels[:title]} - #{@numac} #{@article}" %>
@@ -52,17 +52,15 @@
     <ol class="md:col-span-1 space-y-2" aria-label="<%= labels[:versions] %>" data-pilot-versions>
       <% @versions.each do |version| %>
         <li class="border rounded p-2 <%= 'ring-2 ring-(--accent-500)' if @selected&.id == version.id %>" data-pilot-version="<%= version.id %>" data-status="<%= version.status %>">
-          <% start = "#{labels[:from]} #{day.(version.valid_from) || labels[:start_unknown]}" %>
-          <% period = version.current? ? "#{start}, #{labels[:open]}" : "#{start} #{labels[:until]} #{day.(version.valid_until) || labels[:end_unknown]}" %>
           <% if version.text? %>
-            <%= link_to period, article_history_pilot_path(@numac, @article, **link_params, version: version.id),
+            <%= link_to periods.fetch(version), article_history_pilot_path(@numac, @article, **link_params, version: version.id),
                         class: 'font-medium underline' %>
           <% else %>
             <span class="font-medium"><%= labels[:unknown] %></span>
-            <span class="block text-sm"><%= period %></span>
+            <span class="block text-sm"><%= periods.fetch(version) %></span>
           <% end %>
           <% if version.introduced_by.present? %>
-            <span class="block text-xs text-gray-600 dark:text-gray-300"><%= labels[:introduced] %> <%= version.introduced_by %>, <%= labels[:published] %> <%= day.(version.published) %></span>
+            <span class="block text-xs text-gray-600 dark:text-gray-300"><%= labels[:introduced] %> <%= version.introduced_by %><% if version.published.present? %>, <%= labels[:published] %> <%= history_day(version.published) %><% end %></span>
           <% end %>
           <% if version.note.present? %>
             <span class="block text-xs text-gray-600 dark:text-gray-300" data-pilot-note><%= version.note %></span>
@@ -83,13 +81,22 @@
         <% if @selected.source_url.present? %><a href="<%= @selected.source_url %>" class="underline text-sm" rel="noopener" target="_blank"><%= labels[:source] %></a><% end %>
       <% else %>
         <% unless @selected.start_known? %>
-          <p class="text-sm mb-2" data-pilot-start-unknown><%= labels[:earliest] %></p>
+          <p class="text-sm mb-2" data-pilot-start-unknown><%= labels[:undated] %></p>
         <% end %>
-        <p class="text-sm mb-2">
-          <%= labels[:inline] %>: <%= day.(@selected.inline_effective) || '-' %>
-          <% if @selected.start_check == 'matches' %>(<%= labels[:checks]['matches'] %>)<% elsif @selected.start_check.to_s.start_with?('differs') %>(<%= labels[:differs] %>)<% end %>
-          <% if @selected.captured_at.present? %> · <%= labels[:captured] %> <%= @selected.captured_at %><% end %>
-        </p>
+        <% if @commencement %>
+          <p class="text-sm mb-2" data-pilot-commencement>
+            <%= labels[:commencement] %> · <%= history_day(@selected.valid_from) %> ·
+            <%= I18n.with_locale(@language) { history_commencement_link(@commencement, language: @language) } %> ·
+            <%= link_to I18n.with_locale(@language) { history_label(:original_print) }, @commencement.fetch('original_source_url'), class: 'underline' %>
+          </p>
+        <% end %>
+        <% if @selected.inline_effective.present? %>
+          <p class="text-sm mb-2">
+            <%= labels[:inline] %> · <%= history_day(@selected.inline_effective) %>
+            <% if @selected.start_check == 'matches' %>(<%= labels[:checks]['matches'] %>)<% elsif @selected.start_check.to_s.start_with?('differs') %>(<%= labels[:differs] %>)<% end %>
+          </p>
+        <% end %>
+        <% if @selected.captured_at.present? %><p class="text-sm mb-2"><%= labels[:captured].upcase_first %> <%= @selected.captured_at %></p><% end %>
         <% if @diff %>
           <div class="whitespace-pre-wrap border rounded p-3 leading-relaxed" data-pilot-diff><% @diff.each do |kind, text| %><% if kind == :same %><%= text %><% elsif kind == :removed %><del class="bg-red-100 dark:bg-red-900/40" title="<%= labels[:removed] %>"><%= text %></del><% else %><ins class="bg-green-100 dark:bg-green-900/40" title="<%= labels[:added] %>"><%= text %></ins><% end %><% end %></div>
         <% else %>
@@ -100,7 +107,7 @@
           <%= hidden_field_tag :variant, @variant if @variant.present? %>
           <%= hidden_field_tag :version, @selected.id %>
           <label class="text-sm"><%= labels[:compare] %>
-            <%= select_tag :compare, options_for_select(@versions.select(&:text?).reject { |v| v.id == @selected.id }.map { |v| ["#{day.(v.valid_from) || labels[:start_unknown]} - #{v.current? ? labels[:open] : (day.(v.valid_until) || labels[:end_unknown])}", v.id] }, @compared&.id), include_blank: true, class: 'block border rounded px-2 py-1', aria: { label: labels[:compare] } %>
+            <%= select_tag :compare, options_for_select(@versions.select(&:text?).reject { |v| v.id == @selected.id }.map { |v| [periods.fetch(v), v.id] }, @compared&.id), include_blank: true, class: 'block border rounded px-2 py-1', aria: { label: labels[:compare] } %>
           </label>
           <%= f.submit labels[:show], class: 'px-3 py-1 rounded border', name: nil %>
         <% end %>

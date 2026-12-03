@@ -580,6 +580,7 @@ app/views/laws/_document_metadata.html.erb
 app/views/laws/_exact_match_filter.html.erb
 app/views/laws/_exdec_card.html.erb
 app/views/laws/_exdecs.html.erb
+app/views/laws/_explanatory_report.html.erb
 app/views/laws/_external_links.html.erb
 app/views/laws/_filter_section.html.erb
 app/views/laws/_fisconet_show.html.erb

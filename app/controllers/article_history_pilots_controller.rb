@@ -21,6 +21,10 @@ class ArticleHistoryPilotsController < ApplicationController
       @versions = pilot.versions(@numac, @language, @article, @variant)
       @day = params[:day].to_s if params[:day].to_s.match?(ISO_DAY)
       @selected = select_version(pilot)
+      if @selected&.valid_from_basis == 'commencement'
+        rule = ArticleHistoryPilot.commencement(@numac, pilot.period_key(@article, @variant))
+        @commencement = rule if rule && rule.fetch('date') == @selected.valid_from
+      end
       @compared = @versions.find { |version| version.id.to_s == params[:compare].to_s && version.text? }
       @diff = ArticleHistoryPilot.word_diff(@compared.body, @selected.body) if @compared && @selected&.text?
     ensure
