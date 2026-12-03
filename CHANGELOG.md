@@ -8,6 +8,15 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.147] - 2026-12-03
+
+### Fixed
+
+- The document type filter of the parliamentary search finds the French declaration proposals of the Senate ("Proposition de déclaration") and the Senate's proposals to declare a revision of the Constitution, in Dutch and in French; the bill of such a declaration stays out.
+- The opinion filter finds the Council of State's opinions also when their French label is written without the accent on "Etat".
+- The resolution filter finds the resolutions the Senate adopted in plenary, in Dutch and in French; their proposal stays under the proposal filter, and each keeps its official label.
+- The script that recreates the parliamentary full-text index also installs the triggers that keep a document's type, dossier and parliament current in it, so a corrected document type is no longer found by its old words.
+
 ## [1.1.146] - 2026-12-03
 
 ### Added

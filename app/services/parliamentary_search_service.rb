@@ -24,7 +24,15 @@ class ParliamentarySearchService
     'resolutie' => %w[resolutie résolution],
     'voorstel van resolutie' => ['voorstel van resolutie', 'proposition de résolution'],
     'motie' => %w[motie motion],
-    'advies' => ['advies', 'avis', 'advies van de raad van state', "avis du conseil d'état"],
+    # Sol 2026-12-02 23:41:51Z: the declaration option had no names of its own, so it found only the Dutch label and
+    # none of the 838 French "Proposition de déclaration" rows; with them now the Senate's two official proposal
+    # labels of a declaration of constitutional revision. The bill of such a declaration ("Ontwerp van verklaring tot
+    # herziening van de Grondwet", "Projet de déclaration ...") is not a proposal and stays out.
+    'voorstel van verklaring' => ['voorstel van verklaring', 'proposition de déclaration',
+                                  'voorstel van verklaring tot herziening van de grondwet',
+                                  'proposition de déclaration de révision de la constitution'],
+    # Sol 23:45:31Z: five French Council of State opinions are labelled with an unaccented Etat.
+    'advies' => ['advies', 'avis', 'advies van de raad van state', "avis du conseil d'état", "avis du conseil d'etat"],
     'bijlage' => %w[bijlage annexe]
   }.freeze
   # The Senate's own labels of a category (Sol 2026-12-02 17:58:58Z). Since 1.1.144 the Senate importer stores each
@@ -39,6 +47,18 @@ class ParliamentarySearchService
     'amendement' => /\Aamendement/,
     'wetsontwerp' => /\A(?:ontwerp overgezonden door de kamer|projet transmis par la chambre)\z/
   }.freeze
+  # Sol 2026-12-03 01:18:37Z, 01:19:23Z and 01:29:11Z: a Senate resolution is adopted in plenary on a later piece of its
+  # dossier, which keeps the official adoption label on its page and in storage. The Resolutie option finds that piece
+  # (a /2 or later) when its dossier is a resolution's: the first piece of its own canonical dossier (derived from its
+  # reference, in its legislature and language; the later piece itself may be filed under another dossier) is a
+  # resolution proposal, or its own heading is a resolution's or a resolution proposal's (two dossiers open with an
+  # advisory committee's report). A committee's adoption, and the plenary text of an approval, a declaration of revision
+  # or the Senate's rules, stay out; the /1 stays under the proposal option alone. Measured on the corpus after the
+  # 1.1.146 Senate repair: 76 such pieces in each language, of 81 plenary texts.
+  PLENARY_ADOPTION_TYPES = ['Tekst aangenomen in plenaire vergadering', 'Texte adopté en séance plénière'].freeze
+  RESOLUTION_HEADING = /\A(?:voorstel van resolutie|proposition de résolution|resolutie|résolution)\b/
+  SENATE_REFERENCE = %r{\A(\d+)-(\d+)/(\d+)\z}
+  RESOLUTION_COLUMNS = %w[parliament legislature dossier_number document_number language document_type title].freeze
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
   # The LIKE fallback reads the title; the index holds neither the parliament, the legislature nor the document type.
   CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|legislature|document_type|json_each/
@@ -69,7 +89,35 @@ class ParliamentarySearchService
       end
       retyped = ParliamentaryEffectiveTypes.overrides(db, path)
       entering = retyped.filter_map { |id, effective| id if type_member?(key, effective) }
+      entering |= adopted_resolutions(db) if key == 'resolutie'
       [TYPE_CONDITION, [types.to_json, (retyped.keys - entering).to_json, entering.to_json]]
+    end
+
+    # The Senate pieces adopted in plenary that the Resolutie option takes (PLENARY_ADOPTION_TYPES): the plenary rows
+    # through the type index (162 on the corpus), then each one's canonical first piece through the unique index. A
+    # documents table without a column the rule reads (an older one has no legislature) gives none, so the option keeps
+    # its stored matches and no opening is guessed across legislatures (Sol 2026-12-03 01:51:32Z: CI-1.1.147).
+    def adopted_resolutions(db)
+      columns = db.execute('PRAGMA table_info(documents)').map { |row| row[1] }
+      return [] unless (RESOLUTION_COLUMNS - columns).empty?
+
+      db.execute('SELECT id, legislature, document_number, language, title FROM documents ' \
+                 "WHERE parliament = 'senate' AND document_type IN (?, ?)", PLENARY_ADOPTION_TYPES)
+        .filter_map do |id, legislature, number, language, title|
+          reference = number.to_s.match(SENATE_REFERENCE)
+          next unless reference && reference[3].to_i > 1
+
+          id if resolution_opening?(db, legislature, reference, language) ||
+                title.to_s.downcase.tr('_’', " '").match?(RESOLUTION_HEADING)
+        end
+    end
+
+    def resolution_opening?(db, legislature, reference, language)
+      opening = db.get_first_value("SELECT document_type FROM documents WHERE parliament = 'senate' AND legislature = ? " \
+                                   'AND dossier_number = ? AND document_number = ? AND language = ?',
+                                   [legislature, "S.#{reference[1]}-#{reference[2]}", "#{reference[1]}-#{reference[2]}/1",
+                                    language])
+      type_member?('voorstel van resolutie', opening)
     end
 
     # Whether a stored or effective type label belongs to the category a reader chose (its folded key): one of the
