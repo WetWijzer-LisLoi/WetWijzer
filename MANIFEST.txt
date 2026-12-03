@@ -465,6 +465,12 @@ app/services/legal_chatbot/viewed_document.rb
 app/services/legal_chatbot/withdrawal_channel_scope.rb
 app/services/legal_chatbot/worker_contribution_note.rb
 app/services/legal_chatbot_service.rb
+app/services/legal_references/comparison.rb
+app/services/legal_references/observation.rb
+app/services/legal_references/registry.rb
+app/services/legal_references/run.rb
+app/services/legal_references/store.rb
+app/services/legal_references/summary.rb
 app/services/mollie_api_client.rb
 app/services/mollie_checkout_service.rb
 app/services/mollie_configuration.rb

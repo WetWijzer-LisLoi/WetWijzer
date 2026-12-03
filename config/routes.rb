@@ -210,6 +210,8 @@ Rails.application.routes.draw do
       get 'chatbot_analytics/partner', to: 'chatbot_analytics#partner', as: 'chatbot_analytics_partner'
       get 'chatbot_analytics/export', to: 'chatbot_analytics#export', as: 'chatbot_analytics_export', defaults: { format: :csv }
       resources :chatbot_reports, only: %i[index show update destroy], path: 'reports'
+      # 1.1.146: the drift check of the laws and articles the code relies on (read-only)
+      get 'legal_references', to: 'legal_references#index', as: 'legal_references'
 
       resources :invoices, only: %i[index show new create destroy] do
         member do

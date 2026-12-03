@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.146] - 2026-12-03
+
+### Added
+
+- A daily check of the laws and articles the chatbot's own rules rely on: the provisions it cites, the facts it states, the texts it retrieves and the words it repeats from a provision. After each successful daily import it compares them with an approved baseline and reports a law or an article that has gone, been abolished or changed, repeated words that are no longer in the text in force, and a figure the chatbot states whose review date falls within 60 days or has passed. The administrators see the result under Legal references. The check only reads the legislation and changes nothing in it.
+
+### Changed
+
+- In the chat's history opt-in, the password help keeps to the practical requirements; its technical details are in a disclosure that starts closed.
+
 ## [1.1.145] - 2026-12-02
 
 ### Changed

@@ -131,12 +131,24 @@
              aria-describedby="consent-password-help" />
       <p id="consent-password-help" class="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
         <% case I18n.locale
-           when :fr %>Utilisez au moins 12 caractères et une phrase unique. Ce mot de passe reste dans votre navigateur et n’est jamais transmis au serveur. Le serveur conserve toutefois le sel et la clé principale chiffrée&nbsp;: un mot de passe faible pourrait donc être deviné hors ligne en cas d’exposition. Nous ne pouvons ni le récupérer ni le réinitialiser. La réinitialisation de votre mot de passe de connexion ne le modifie pas. Laissez les deux champs vides pour le stockage standard lisible par <%= site_name %>.
-        <% when :de %>Verwenden Sie mindestens 12 Zeichen und eine einzigartige Passphrase. Dieses Passwort bleibt in Ihrem Browser und wird nie an den Server gesendet. Der Server speichert jedoch das Salt und den verschlüsselten Hauptschlüssel; bei einer Offenlegung könnte ein schwaches Passwort daher offline erraten werden. Wir können es weder wiederherstellen noch zurücksetzen. Das Zurücksetzen Ihres Anmeldepassworts ändert es nicht. Lassen Sie beide Felder leer, um den für <%= site_name %> lesbaren Standardspeicher zu verwenden.
-        <% when :en %>Use at least 12 characters and a unique passphrase. This password stays in your browser and is never sent to the server. The server does store the salt and wrapped master key, so a weak password could be guessed offline if those values were exposed. We cannot recover or reset it. Resetting your login password does not change it. Leave both fields empty for standard storage that <%= site_name %> can read.
-        <% else %>Gebruik minstens 12 tekens en een unieke wachtzin. Dit wachtwoord blijft in uw browser en wordt nooit naar de server verzonden. De server bewaart wel het salt en de versleutelde mastersleutel; bij blootstelling kan een zwak wachtwoord dus offline worden geraden. Wij kunnen het niet herstellen of resetten. Uw inlogwachtwoord resetten wijzigt het niet. Laat beide velden leeg voor standaardopslag die <%= site_name %> kan lezen.
+           when :fr %>Utilisez au moins 12 caractères et une phrase unique. Ce mot de passe reste dans votre navigateur et n’est jamais transmis au serveur. Nous ne pouvons ni le récupérer ni le réinitialiser. La réinitialisation de votre mot de passe de connexion ne le modifie pas. Laissez les deux champs vides pour le stockage standard lisible par <%= site_name %>.
+        <% when :de %>Verwenden Sie mindestens 12 Zeichen und eine einzigartige Passphrase. Dieses Passwort bleibt in Ihrem Browser und wird nie an den Server gesendet. Wir können es weder wiederherstellen noch zurücksetzen. Das Zurücksetzen Ihres Anmeldepassworts ändert es nicht. Lassen Sie beide Felder leer, um den für <%= site_name %> lesbaren Standardspeicher zu verwenden.
+        <% when :en %>Use at least 12 characters and a unique passphrase. This password stays in your browser and is never sent to the server. We cannot recover or reset it. Resetting your login password does not change it. Leave both fields empty for standard storage that <%= site_name %> can read.
+        <% else %>Gebruik minstens 12 tekens en een unieke wachtzin. Dit wachtwoord blijft in uw browser en wordt nooit naar de server verzonden. Wij kunnen het niet herstellen of resetten. Uw inlogwachtwoord resetten wijzigt het niet. Laat beide velden leeg voor standaardopslag die <%= site_name %> kan lezen.
         <% end %>
       </p>
+      <%# 1.1.146 (Sol 2026-12-02 21:17:06Z): the technical details of the storage password, out of the visible help. %>
+      <details class="consent-password-details mt-1 text-[10px] text-gray-400 dark:text-gray-500">
+        <summary class="cursor-pointer"><%= case I18n.locale when :fr then 'Détails techniques' when :de then 'Technische Details' when :en then 'Technical details' else 'Technische details' end %></summary>
+        <p class="mt-1">
+          <% case I18n.locale
+             when :fr %>Le serveur conserve toutefois le sel et la clé principale chiffrée&nbsp;: un mot de passe faible pourrait donc être deviné hors ligne en cas d’exposition.
+          <% when :de %>Der Server speichert jedoch das Salt und den verschlüsselten Hauptschlüssel; bei einer Offenlegung könnte ein schwaches Passwort daher offline erraten werden.
+          <% when :en %>The server does store the salt and wrapped master key, so a weak password could be guessed offline if those values were exposed.
+          <% else %>De server bewaart wel het salt en de versleutelde mastersleutel; bij blootstelling kan een zwak wachtwoord dus offline worden geraden.
+          <% end %>
+        </p>
+      </details>
     </div>
 
     <%# Actions %>
