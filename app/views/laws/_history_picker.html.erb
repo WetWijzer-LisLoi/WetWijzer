@@ -5,8 +5,7 @@
     starts is shown by its start alone, as the next date shows where it ends (the owner, 05:59:46Z: "tot en met is
     useless, next date shows from when"); an end that a gap or an unknown date makes informative stays.
     The owner, via Sol 2026-11-23 14:13:13Z: the period stands once, in the list of dates; one compact control right
-    below the dates compares the wording shown with the one before it ("Vergelijk met vorige versie", "Vergelijking
-    sluiten" while it is shown), and is left out where no earlier wording exists; the source of the wording shown has
+    below the dates compares a historical selection with today's wording; the source of the wording shown has
     a quiet disclosure of its own ("Bron en wijziging": the amending act with its publication, and the Justel version),
     last in the panel, so it grows downwards only. Every step updates this article's frame alone (laws/_history_frame)
     and keeps the panel open. The panel keeps its size from one wording to the next: the way back has its place, as a
@@ -60,7 +59,8 @@
   <% end %>
   <% if history.compare_base || comparing %>
     <p class="mt-2">
-      <%= link_to history_label(comparing ? :hide_compare : :compare),
+      <% compare_label = history.live? ? :compare : :compare_current %>
+      <%= link_to history_label(comparing ? :hide_compare : compare_label),
                   history_law_path(@law, compare: comparing ? @history_compare - [key] : @history_compare + [key], anchor: permalink, focus: [key, 'compare']),
                   data: { turbo_frame: "history-#{permalink}", history_step: 'compare', history_autofocus: ('' if step == 'compare') }, class: 'underline' %>
     </p>

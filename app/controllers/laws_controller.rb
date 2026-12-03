@@ -728,7 +728,7 @@ class LawsController < ApplicationController
   # The article-history pilot's state, from the address only (so Back and a shared link restore it):
   # as_of=YYYY-MM-DD picks the archived snapshot of that day; art_version[Art.19]=013 one article's wording (named
   # by the archived version that first shows it, the same in both languages); art_compare[Art.19]=1 compares it
-  # with the wording before it.
+  # with today's text. On the live article with no explicit choice, comparison starts from the preceding saved wording.
   def set_history_pilot
     @history_versions = {}
     @history_compare = []

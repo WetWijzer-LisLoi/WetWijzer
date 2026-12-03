@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.152] - 2026-12-03
+
+### Fixed
+
+- Selecting a past wording or a date in article history compares it with the current text in the same language. The comparison strikes through deleted words, underlines additions and shows shared wording once. It also works for the oldest available version.
+
+### Security
+
+- Updated Rack from 3.2.8 to 3.2.9 to fix excessive CPU use when processing multipart requests. [Rack advisory GHSA-58mf-c3jj-277p](https://github.com/rack/rack/security/advisories/GHSA-58mf-c3jj-277p)
+
 ## [1.1.151] - 2026-12-03
 
 ### Fixed

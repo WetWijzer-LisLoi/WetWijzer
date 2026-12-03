@@ -10,9 +10,8 @@
 
     The legal text is print_article's output untouched: the live row on the current-law page (live: [text, title,
     type]), else the wording the archive gives or the reader chose. Below the number's own line the text is shown
-    without its leading number (hidden by the stylesheet, [data-history-shown-text]); with a comparison, the same
-    text carries the change against the wording before (laws/_history_diff), and at the oldest wording there is none,
-    so the text stays with a short note. In both cases #article-text-<permalink> (what the copy actions read) is the whole wording,
+    without its leading number (hidden by the stylesheet, [data-history-shown-text]). A comparison shows a
+    historical choice redlined against today's text. #article-text-<permalink> (what the copy actions read) holds the selected wording,
     kept hidden for the copy (utils/article_copy.js lays it out for the moment of the read). Right after Close,
     data-history-return-focus asks for the focus back on the number (history_links_controller.js).
     Locals: history (HistoryPilotHelper::ArticleState), permalink, numac, live (optional). %>
@@ -25,6 +24,7 @@
                print_article(history.shown_body, key, 'ART', source_numac: numac)
              end %>
 <% comparing = @history_compare.include?(key) && history.shown_body %>
+<% current_body = history_current_body(history) if comparing && history.compare_base %>
 <% plain = printed && !open && !history.chosen && !comparing && (history.live? || !history.unresolved?) %>
 <div data-history-row="<%= key %>" data-history-state="<%= history_rendered_state(key) %>" <%= tag.attributes(data: { history_return_focus: ('' if history_focus?(key, 'close')) }) %>>
   <%= render 'laws/history_link', history: history, permalink: permalink %>
@@ -39,10 +39,13 @@
     <% end %>
     <% if comparing && !history.compare_base %>
       <p class="not-prose mb-1 text-xs text-gray-600 dark:text-gray-300" data-history-no-previous><%= history_label(:no_previous) %></p>
+    <% elsif comparing && current_body.blank? %>
+      <p class="not-prose mb-1 text-xs text-gray-600 dark:text-gray-300"><%= history_label(:current_unavailable) %></p>
     <% end %>
-    <% if comparing && history.compare_base %>
-      <%= render 'laws/history_diff', key: key, old_body: history.compare_base.body, new_body: history.shown_body, numac: numac,
-                                      notes_only: history.selected&.change_kind == 'notes only' %>
+    <% if comparing && current_body.present? %>
+      <% unless history.live? %><p class="not-prose mb-1 text-xs text-gray-600 dark:text-gray-300"><%= history_label(:comparison_direction) %></p><% end %>
+      <%= render 'laws/history_diff', key: key, old_body: history.compare_base.body, new_body: current_body, numac: numac,
+                                      notes_only: history.live? && history.compare_base != history.selected && history.selected&.change_kind == 'notes only' %>
     <% elsif printed %>
       <div data-history-shown-text><%= printed %></div>
     <% end %>

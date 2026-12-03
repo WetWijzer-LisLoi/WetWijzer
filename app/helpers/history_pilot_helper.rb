@@ -20,6 +20,8 @@ module HistoryPilotHelper
       archive: 'Archief op datum', history: 'Geschiedenis', history_of: 'Geschiedenis van artikel %{article}',
       back_to_law: 'Terug naar de versie van de wet', back_to_current: 'Terug naar de huidige wet',
       compare: 'Vergelijk met vorige versie', hide_compare: 'Vergelijking sluiten',
+      compare_current: 'Vergelijk met de huidige tekst', comparison_direction: 'Gekozen versie → huidige tekst',
+      current_unavailable: 'De huidige tekst van dit artikel is niet beschikbaar voor vergelijking.',
       from: 'van', until: 'tot en met', until_only: 'tot en met', open: 'nog van kracht',
       period_unknown: 'Periode onbekend', commencement_pending: 'Inwerkingtreding nog niet bepaald', end_unknown: 'einddatum onbekend',
       source: 'Bekijk op Justel', version: 'gearchiveerde versie',
@@ -56,6 +58,8 @@ module HistoryPilotHelper
       archive: 'Archives par date', history: 'Historique', history_of: "Historique de l'article %{article}",
       back_to_law: 'Revenir à la version de la loi', back_to_current: 'Revenir à la loi actuelle',
       compare: 'Comparer avec la version précédente', hide_compare: 'Fermer la comparaison',
+      compare_current: 'Comparer avec le texte actuel', comparison_direction: 'Version sélectionnée → texte actuel',
+      current_unavailable: 'Le texte actuel de cet article est indisponible pour la comparaison.',
       from: 'du', until: 'au', until_only: 'jusqu’au', open: 'toujours en vigueur',
       period_unknown: 'Période inconnue', commencement_pending: 'Entrée en vigueur à déterminer', end_unknown: 'date de fin inconnue',
       source: 'Voir sur Justel', version: 'version archivée',
@@ -92,6 +96,8 @@ module HistoryPilotHelper
       archive: 'Archive by date', history: 'History', history_of: 'History of Article %{article}',
       back_to_law: 'Return to the law version', back_to_current: 'Return to current law',
       compare: 'Compare with the previous version', hide_compare: 'Close the comparison',
+      compare_current: 'Compare with the current text', comparison_direction: 'Selected version → current text',
+      current_unavailable: 'The current text of this article is unavailable for comparison.',
       from: 'from', until: 'to', until_only: 'through', open: 'still in force',
       period_unknown: 'Period unknown', commencement_pending: 'Commencement date pending', end_unknown: 'end date unknown',
       source: 'View on Justel', version: 'archived version',
@@ -278,8 +284,8 @@ module HistoryPilotHelper
   #   selected   the wording the archive gives: the reader's choice (chosen true) when it names one, else, with an
   #              archive date, the wording that applies that day, else the current wording; nil for a gap;
   #   live_body  on the live page, the live row's text (shown unless the reader chose a wording);
-  #   shown_body the text displayed; compare_base: the wording a comparison starts from (the one before the shown
-  #              text; for live text that differs from the saved current wording, that saved wording);
+  #   shown_body the text displayed outside comparison mode; compare_base: the historical wording to redline
+  #              against the live article, including the oldest available wording;
   #   disputes   its disputed stretches; dispute: the one holding the archive date (not presented as in force);
   #   gap        an 'unknown' period holding the date; ambiguous: covering periods disagree and no page settles it;
   #   undetermined the shown wording's commencement is 'onbepaald'; off_date: a chosen wording does not apply on the
@@ -349,17 +355,29 @@ module HistoryPilotHelper
   end
 
   def history_texts(state)
-    index = state.selected && state.versions.index(state.selected)
-    previous = state.versions[index - 1] if index&.positive?
     if state.live?
       state.shown_body = state.live_body
       same = state.selected && ArticleHistoryPilot.plain(state.live_body) == ArticleHistoryPilot.plain(state.selected.body)
+      index = state.versions.index(state.selected)
+      previous = state.versions[index - 1] if index&.positive?
       state.compare_base = same ? previous : state.selected
     else
       state.shown_body = state.selected&.body
-      state.compare_base = previous
+      state.compare_base = state.selected
     end
     state
+  end
+
+  # Date snapshots contain archive rows. Resolve the current side for the requested comparisons
+  # from the same law, document language and article key as the normal live reader.
+  def history_current_body(history)
+    return history.live_body unless history.live_body.nil?
+
+    @history_current_bodies ||= Article.where(content_numac: params[:numac], language_id: @language_id)
+                                       .where('TRIM(article_title) IN (?)', @history_compare)
+                                       .order(:id).pluck(:article_title, :article_text)
+                                       .each_with_object({}) { |(title, body), rows| rows[title.strip] ||= body }
+    @history_current_bodies[history.key]
   end
 
   def history_open?(key) = history_focus?(key) && @history_focus[1] != 'close'
