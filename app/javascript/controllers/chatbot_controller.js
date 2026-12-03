@@ -305,6 +305,21 @@ class ChatbotController extends Controller {
     this._boundSyncLaunchLinks = () => this._syncLaunchLinks()
     this._syncLaunchLinks()
     document.addEventListener('turbo:load', this._boundSyncLaunchLinks)
+    // 1.1.148 (Sol 2026-12-03 07:15:56Z): back on this tab, the notice learns the account's History setting again.
+    this._boundHistoryVisibility = () => this._refreshHistoryOnVisible()
+    document.addEventListener('visibilitychange', this._boundHistoryVisibility)
+  }
+
+  // A signed-in visitor's chat that shows the notice asks the server for the History setting when its tab becomes
+  // visible, at most once a minute (getConversationHistory applies it through _setConsentState). This only keeps the
+  // display current: the race it leaves is closed by the server, which never stores a question sent under 'off'.
+  _refreshHistoryOnVisible() {
+    if (document.visibilityState !== 'visible' || !this._isLoggedIn()) return
+    if (!this.element?.querySelector?.('[data-chatbot-history-state]')) return
+    const now = Date.now()
+    if (this._historyRefreshedAt && now - this._historyRefreshedAt < 60000) return
+    this._historyRefreshedAt = now
+    this.getConversationHistory?.()
   }
 
   // The sign-in path of the history panel's prompt (history_mixin.js asks the controller, so the mixin imports nothing
@@ -359,6 +374,9 @@ class ChatbotController extends Controller {
     }
     if (this._boundSyncLaunchLinks) {
       document.removeEventListener('turbo:load', this._boundSyncLaunchLinks)
+    }
+    if (this._boundHistoryVisibility) {
+      document.removeEventListener('visibilitychange', this._boundHistoryVisibility)
     }
     // Escape-key listener is bound while the widget is open; without this it
     // leaks (and holds the whole controller alive) across Turbo navigations
@@ -752,6 +770,10 @@ class ChatbotController extends Controller {
     // Block while a request is in flight OR while the previous answer is
     // still animating in (loading clears before the typewriter finishes)
     if (this.loadingValue || this._animatingMessage || this._sendInProgress || this._modelPreferenceSendWaiting) return
+    // 1.1.148 (Sol 2026-12-03 07:25:40Z): the History state the notice shows as the visitor sends, taken before any
+    // await (the preference wait below can outlast a switch made elsewhere). The question goes out under it
+    // (history_shown), and when it was off its two turns are kept out of every later saved snapshot (_turnUnder).
+    const historyShown = this._historyShownOn()
 
     if (!this.inputTarget.value.trim()) return
     if (this._blockOverlongQuestion()) return
@@ -820,8 +842,10 @@ class ChatbotController extends Controller {
     this._autoResize()  // Reset textarea to single line
     this._updateQuestionLength()
 
-    // Add to conversation history
-    const userTurn = { role: "user", content: question }
+    // Add to conversation history. A new question stays out of every saved snapshot until an explicit successful answer
+    // admits it, sent under an on notice and stored or claimed by the server (_settleTurnEligibility): one that gets no
+    // answer (an error, a timeout, an interrupt, an expired session) never enters a later save (Sol 2026-12-03 07:49:12Z).
+    const userTurn = this._turnUnder(false, { role: "user", content: question })
     this.conversationHistory.push(userTurn)
 
     // Reset any stale user-abort flag from a prior request (e.g. one cleared
@@ -844,7 +868,11 @@ class ChatbotController extends Controller {
       timedOut: false,
       conversationContextEpoch: this._conversationContextEpoch || 0,
       skipEncryptedPersistence: false,
-      userTurn
+      userTurn,
+      historyShown,
+      // Whether this exchange may enter a saved snapshot: not until a successful answer settles it
+      // (_settleTurnEligibility).
+      historyEligible: false
     }
     const deadline = createRequestDeadline({
       onTimeout: () => {
@@ -892,7 +920,8 @@ class ChatbotController extends Controller {
           zkKeyGeneration: this._zkKeyGeneration,
           zkConversation: this._zkConversationIds?.has(this.conversationId),
           conversationRevision: this._conversationRevisions?.get(this.conversationId),
-          contextMessages
+          contextMessages,
+          historyShown
         })
       // What was asked, kept with this request: a question that ends without
       // an answer records it on its own turn (_rememberTurnMeta).
@@ -945,6 +974,7 @@ class ChatbotController extends Controller {
           // Status-to-copy resolution lives in services/chatbot_send_request.js.
           const errorView = jsonErrorDescriptor(response.status, data, this.languageValue)
           this._showTurnError(requestState, errorView.message)
+          if (response.status === 401 && data.login_required) this._onSessionExpired()
           if (errorView.upsell) {
             // Logged-in user out of credits - buy credits + Pro upsell card.
             const upsell = errorView.upsell
@@ -970,6 +1000,8 @@ class ChatbotController extends Controller {
               this._showToast(sendMessage('protocol_state_changed', this.languageValue), 'error')
             }
           }
+          this._followAccountHistory(data, requestState)
+          this._settleTurnEligibility(data, requestState)
 
           // Track analytic_id for feedback linking
           this.lastAnalyticId = data.analytic_id || null
@@ -987,7 +1019,7 @@ class ChatbotController extends Controller {
               this._isZkReady()) {
             const stagedMessages = [
               ...this.conversationHistory,
-              assistantHistoryEntry(data, this.lastAnalyticId)
+              this._turnUnder(requestState.historyEligible, assistantHistoryEntry(data, this.lastAnalyticId))
             ].slice(-50)
             const stagedPersistence = this._pushEncryptedConversation({
               conversationId: this.conversationId,
@@ -1005,7 +1037,7 @@ class ChatbotController extends Controller {
           if (!rendered) return
           responseDelivered = true
           // Add to conversation history (cap at 50 messages to prevent memory leaks)
-          this.conversationHistory.push(assistantHistoryEntry(data, this.lastAnalyticId))
+          this.conversationHistory.push(this._turnUnder(requestState.historyEligible, assistantHistoryEntry(data, this.lastAnalyticId)))
           this._refreshResearchDepthState?.()
           if (this.conversationHistory.length > 50) {
             this.conversationHistory = this.conversationHistory.slice(-50)
@@ -2075,6 +2107,7 @@ class ChatbotController extends Controller {
             this._finishLoading()
             this._recordTurnProvenance?.(requestState, parsed.answer_provenance)
             this._showTurnError(requestState, sseErrorMessage(parsed, this.languageValue))
+            if (parsed.error === 'login_required') this._onSessionExpired()
             resultReceived = true
           } else if (parsed.type === "progress") {
             // Real-time progress from server (raises the simulated bar)
@@ -2122,6 +2155,8 @@ class ChatbotController extends Controller {
                   requestState.skipEncryptedPersistence = true
                 }
               }
+              this._followAccountHistory(data, requestState)
+              this._settleTurnEligibility(data, requestState)
 
               // Track analytic_id for feedback linking
               this.lastAnalyticId = data.analytic_id || null
@@ -2138,7 +2173,7 @@ class ChatbotController extends Controller {
                   this._isZkReady()) {
                 const stagedMessages = [
                   ...this.conversationHistory,
-                  assistantHistoryEntry(data, this.lastAnalyticId)
+                  this._turnUnder(requestState.historyEligible, assistantHistoryEntry(data, this.lastAnalyticId))
                 ].slice(-50)
                 const stagedPersistence = this._pushEncryptedConversation({
                   conversationId: this.conversationId,
@@ -2163,7 +2198,7 @@ class ChatbotController extends Controller {
               )
               if (!rendered) return false
 
-              this.conversationHistory.push(assistantHistoryEntry(data, this.lastAnalyticId))
+              this.conversationHistory.push(this._turnUnder(requestState.historyEligible, assistantHistoryEntry(data, this.lastAnalyticId)))
           this._refreshResearchDepthState?.()
               if (this.conversationHistory.length > 50) {
                 this.conversationHistory = this.conversationHistory.slice(-50)
@@ -2294,11 +2329,70 @@ class ChatbotController extends Controller {
     return template?.content?.firstElementChild?.cloneNode(true) || null
   }
 
-  // The History invitation of every notice in this chat follows the visitor's state in place, without redrawing the
-  // transcript: shown to a signed-in visitor whose History is off, hidden otherwise (_greetingOffersHistory).
+  // The History parts of every notice in this chat follow the visitor's state in place, without redrawing the
+  // transcript: the invitation shows to a signed-in visitor whose History is off, hidden otherwise
+  // (_greetingOffersHistory); of the two state sentences only the true one shows (1.1.148, Sol 2026-12-03 06:56:36Z),
+  // the off sentence for a guest, whose notice has no other.
   _syncHistoryInvite() {
     const offer = this._greetingOffersHistory()
     this.element?.querySelectorAll?.('[data-chatbot-history-invite]')?.forEach(invite => { invite.hidden = !offer })
+    const state = this._historyShownOn() ? 'on' : 'off'
+    this.element?.querySelectorAll?.('[data-chatbot-history-state]')?.forEach(sentence => {
+      sentence.hidden = sentence.dataset.chatbotHistoryState !== state
+    })
+  }
+
+  // Whether this chat shows History as on: a signed-in visitor whose History is on, as this page last learned it. The
+  // notice's state sentence says so, and every question carries it (history_shown): the server never stores a question
+  // sent while it showed off, whatever another tab or device has switched since (1.1.148, Sol 2026-12-03 07:15:56Z).
+  _historyShownOn() {
+    const { loggedIn, consent } = this._getAuthState()
+    return Boolean(loggedIn && (this._hasConsent !== undefined ? this._hasConsent : consent))
+  }
+
+  // The account's History setting as the server read it for an answer (history_on): the notice follows it, so a
+  // setting switched in another tab or on another device shows here from the next answer on. A response is stale, and
+  // changes nothing, once this page has changed the setting or the conversation context since the question left (Sol
+  // 2026-12-03 07:28:05Z: a delayed JSON answer turned History back on after a withdrawal made here).
+  _followAccountHistory(data, requestState) {
+    if (typeof data?.history_on !== 'boolean' || !this._isLoggedIn()) return
+    if (requestState) {
+      if (requestState.conversationContextEpoch !== (this._conversationContextEpoch || 0)) return
+      if (typeof requestState.historyShown === 'boolean' && requestState.historyShown !== this._historyShownOn()) return
+    }
+    this._setConsentState(data.history_on)
+  }
+
+  // A turn of a question sent while the notice showed History off carries a mark (history_off): it stays in the
+  // follow-up context, and _pushEncryptedConversation keeps it out of every saved snapshot, title and count included
+  // (1.1.148, Sol 2026-12-03 07:25:40Z).
+  _turnUnder(historyShown, turn) {
+    if (historyShown === false && turn) turn.history_off = true
+    return turn
+  }
+
+  // Whether this exchange may enter a saved snapshot: sent under an on notice, and admitted by the server for this very
+  // exchange (history_admitted: stored, or claimed for the browser's encrypted save; without the field, a conversation
+  // in the answer). Called on a successful answer only, before any snapshot is staged: it admits this exchange's exact
+  // question, which send() marked out on submission, when both hold, and leaves it out otherwise. A successful answer
+  // the server declined stays in the follow-up context only, its question too (Sol 2026-12-03 07:38:32Z: a stale on
+  // notice sent a question the server declined, and a later encrypted save carried it); a question with no answer is
+  // never admitted (07:49:12Z). Earlier, admitted or restored turns keep their standing.
+  _settleTurnEligibility(data, requestState) {
+    if (!requestState) return
+    const admitted = typeof data?.history_admitted === 'boolean' ? data.history_admitted : Boolean(data?.conversation_id)
+    requestState.historyEligible = requestState.historyShown === true && admitted
+    if (requestState.historyEligible) delete requestState.userTurn?.history_off
+    else this._turnUnder(false, requestState.userTurn)
+  }
+
+  // A confirmed expired session (401 from the History list, login_required from a question): nothing is stored without
+  // a session, so the notice says History is off and offers no History action until the visitor signs in again (Sol
+  // 2026-12-03 07:17:38Z, 07:28:05Z).
+  _onSessionExpired() {
+    const authState = document.getElementById('chatbot-auth-state')
+    if (authState) authState.dataset.loggedIn = 'false'
+    this._setConsentState?.(false)
   }
 
   // Whether the greeting offers History: only to a signed-in visitor, who can use it, and only while it is off, so the
@@ -2973,6 +3067,11 @@ class ChatbotController extends Controller {
       }
       return
     }
+    // A guest's homepage question reaches the sign-in page with its fragment (the browser keeps a fragment across the
+    // server's redirects to /chatbot and then /login), and the widget there sent it 300 ms later, only to be refused
+    // (login_required; CI-1.1.148b, test/system/hero_chatbot_model_handoff_test.rb:128). The fragment is consumed
+    // already; a guest's question is dropped, never sent and never kept.
+    if (!this._isLoggedIn()) return
 
     setTimeout(() => {
       if (!this.hasInputTarget || !this.element.isConnected) return

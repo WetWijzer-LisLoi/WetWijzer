@@ -1,20 +1,29 @@
 <%# 1.1.145 (the owner on #41347; Sol 2026-12-02 17:47:12Z and 18:24:49Z): the chat's short privacy notice. One source
     for the full page's starter card, which renders it, and for the widget's greeting and the card rebuilt after Clear,
-    which clone it from the <template> that renders it (chatbot_controller.js _privacyNoticeNode). It names the site,
-    says what answering shares and that chat history is off by default; the details stay on the AI security page it
-    links. The History invitation is its own element: rendered only for a signed-in visitor (a guest cannot use
-    History), hidden while History is on, and switched in place when that changes (_syncHistoryInvite). %>
-<% history_on = current_user&.conversation_storage_consented? %>
-<p class="chatbot-welcome-copy chatbot-privacy-notice text-xs text-gray-500 dark:text-gray-400" data-chatbot-privacy-notice>
-  <% case I18n.locale
-     when :fr %>🔒 Pour répondre, <%= site_name %> partage votre question et le contexte nécessaire avec les services d’IA qui y contribuent. Votre historique de conversation est désactivé par défaut.
-  <% when :de %>🔒 Um zu antworten, teilt <%= site_name %> Ihre Frage und den nötigen Kontext mit den beteiligten KI-Diensten. Ihr Chatverlauf ist standardmäßig ausgeschaltet.
-  <% when :en %>🔒 To answer, <%= site_name %> shares your question and the necessary context with the AI services that help produce it. Your chat history is off by default.
-  <% else %>🔒 Om te antwoorden deelt <%= site_name %> uw vraag en de nodige context met de AI-diensten die eraan meewerken. Uw chatgeschiedenis staat standaard uit.
-  <% end %>
-  <% if current_user %>
-    <span data-chatbot-history-invite<%= ' hidden' if history_on %>><% case I18n.locale
-      when :fr %>Vous voulez conserver une conversation ? Activez alors Historique.<% when :de %>Möchten Sie ein Gespräch speichern? Dann schalten Sie den Verlauf ein.<% when :en %>Want to keep a conversation? Then turn on History.<% else %>Wilt u een gesprek bewaren? Zet dan Geschiedenis aan.<% end %></span>
-  <% end %>
-  <a href="/ai-security" class="underline"><%= case I18n.locale when :fr then 'En savoir plus sur la confidentialité' when :de then 'Mehr zum Datenschutz' when :en then 'More about privacy' else 'Meer over privacy' end %></a>
-</p>
+    which clone it from the <template> that renders it (chatbot_controller.js _privacyNoticeNode); a document's greeting
+    stays above it. It names the site; the details stay on the AI security page it links.
+    1.1.148 (Sol 2026-12-03 06:56:36Z): two points, each its own paragraph. First, what sending a question shares: the
+    question goes to the AI services that produce the answer, and earlier messages of this conversation (the request's
+    context_messages) and relevant passages may go with it. Second, whether this conversation is saved: the visitor's
+    actual History state, one of two sentences, switched in place when it changes (_syncHistoryInvite). The on
+    sentence states what the setting does, not that every answer will be found again (Sol 07:15:56Z). A question sent
+    while this notice says off is never stored, whatever the account says by then (history_shown,
+    Api::ConversationPersistence#history_shown_off?). A guest, who cannot use History, gets the off sentence and no
+    action. The History invitation stays for a signed-in visitor whose History is off. Nothing here promises what the
+    providers keep or what the site's operational logs hold. %>
+<% history_on = current_user&.conversation_storage_consented? ? true : false %>
+<div class="chatbot-welcome-copy chatbot-privacy-notice text-xs text-gray-500 dark:text-gray-400" data-chatbot-privacy-notice>
+  <p><% case I18n.locale
+     when :fr %>🔒 Lorsque vous envoyez une question, <%= site_name %> la transmet aux services d’IA qui produisent la réponse. Des messages précédents de cette conversation et des extraits de texte pertinents peuvent aussi être transmis.<% when :de %>🔒 Wenn Sie eine Frage senden, teilt <%= site_name %> sie mit den KI-Diensten, die die Antwort erstellen. Auch frühere Nachrichten aus diesem Gespräch und relevante Textauszüge können mitgesendet werden.<% when :en %>🔒 When you send a question, <%= site_name %> shares it with the AI services that produce the answer. Earlier messages from this conversation and relevant passages of text may be sent with it.<% else %>🔒 Als u een vraag verstuurt, deelt <%= site_name %> die met de AI-diensten die het antwoord maken. Ook eerdere berichten uit dit gesprek en relevante stukken tekst kunnen worden meegestuurd.<% end %></p>
+  <p class="mt-1">
+    <span data-chatbot-history-state="off"<%= ' hidden' if history_on %>><% case I18n.locale
+      when :fr %>Historique est désactivé. Cette conversation n’est pas enregistrée dans votre historique de conversation.<% when :de %>Der Verlauf ist ausgeschaltet. Dieses Gespräch wird nicht in Ihrem Chatverlauf gespeichert.<% when :en %>History is off. This conversation is not saved in your chat history.<% else %>Geschiedenis staat uit. Dit gesprek wordt niet in uw chatgeschiedenis bewaard.<% end %></span>
+    <% if current_user %>
+      <span data-chatbot-history-state="on"<%= ' hidden' unless history_on %>><% case I18n.locale
+        when :fr %>Historique est activé. Avec ce réglage, vos conversations sont enregistrées dans votre historique de conversation.<% when :de %>Der Verlauf ist eingeschaltet. Mit dieser Einstellung werden Ihre Gespräche in Ihrem Chatverlauf gespeichert.<% when :en %>History is on. With this setting, your conversations are saved in your chat history.<% else %>Geschiedenis staat aan. Met deze instelling worden uw gesprekken in uw chatgeschiedenis bewaard.<% end %></span>
+      <span data-chatbot-history-invite<%= ' hidden' if history_on %>><% case I18n.locale
+        when :fr %>Vous voulez conserver une conversation ? Activez alors Historique.<% when :de %>Möchten Sie ein Gespräch speichern? Dann schalten Sie den Verlauf ein.<% when :en %>Want to keep a conversation? Then turn on History.<% else %>Wilt u een gesprek bewaren? Zet dan Geschiedenis aan.<% end %></span>
+    <% end %>
+    <a href="/ai-security" class="underline"><%= case I18n.locale when :fr then 'En savoir plus sur la confidentialité' when :de then 'Mehr zum Datenschutz' when :en then 'More about privacy' else 'Meer over privacy' end %></a>
+  </p>
+</div>

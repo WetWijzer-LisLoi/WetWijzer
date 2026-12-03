@@ -59,6 +59,11 @@ class ParliamentarySearchService
   RESOLUTION_HEADING = /\A(?:voorstel van resolutie|proposition de résolution|resolutie|résolution)\b/
   SENATE_REFERENCE = %r{\A(\d+)-(\d+)/(\d+)\z}
   RESOLUTION_COLUMNS = %w[parliament legislature dossier_number document_number language document_type title].freeze
+  # The plenary candidates. The unary plus keeps the parliament test off idx_documents_unique, which parliament leads:
+  # through it SQLite read all 25,871 Senate rows (20 to 42 ms), against the 162 plenary rows through
+  # idx_documents_type (1 ms), measured read-only on production's chamber database (Sol 2026-12-03 01:37:52Z).
+  ADOPTED_CANDIDATES = 'SELECT id, legislature, document_number, language, title FROM documents ' \
+                       "WHERE +parliament = 'senate' AND document_type IN (?, ?)"
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
   # The LIKE fallback reads the title; the index holds neither the parliament, the legislature nor the document type.
   CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|legislature|document_type|json_each/
@@ -101,15 +106,13 @@ class ParliamentarySearchService
       columns = db.execute('PRAGMA table_info(documents)').map { |row| row[1] }
       return [] unless (RESOLUTION_COLUMNS - columns).empty?
 
-      db.execute('SELECT id, legislature, document_number, language, title FROM documents ' \
-                 "WHERE parliament = 'senate' AND document_type IN (?, ?)", PLENARY_ADOPTION_TYPES)
-        .filter_map do |id, legislature, number, language, title|
-          reference = number.to_s.match(SENATE_REFERENCE)
-          next unless reference && reference[3].to_i > 1
+      db.execute(ADOPTED_CANDIDATES, PLENARY_ADOPTION_TYPES).filter_map do |id, legislature, number, language, title|
+        reference = number.to_s.match(SENATE_REFERENCE)
+        next unless reference && reference[3].to_i > 1
 
-          id if resolution_opening?(db, legislature, reference, language) ||
-                title.to_s.downcase.tr('_’', " '").match?(RESOLUTION_HEADING)
-        end
+        id if resolution_opening?(db, legislature, reference, language) ||
+              title.to_s.downcase.tr('_’', " '").match?(RESOLUTION_HEADING)
+      end
     end
 
     def resolution_opening?(db, legislature, reference, language)

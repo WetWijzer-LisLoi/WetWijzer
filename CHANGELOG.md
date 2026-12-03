@@ -8,6 +8,18 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.148] - 2026-12-03
+
+### Changed
+
+- The chat's privacy notice makes two points, each in its own paragraph. First, what sending a question shares: the question goes to the AI services that produce the answer, and earlier messages of the conversation and relevant passages may go with it. Second, whether this conversation is saved: the notice states the visitor's actual History setting, off or on, and changes at once when History is switched on or off. A guest sees that History is off and is offered no History action.
+- The resolution filter of the parliamentary search finds the Senate's adopted resolutions faster: it reads only the plenary texts instead of every Senate document.
+
+### Fixed
+
+- A question sent while the chat's notice says History is off is never saved, not even when History has meanwhile been switched on in another tab or on another device, and it stays out of any conversation saved later. So does a question that gets no answer, or whose answer the server did not keep. The notice follows the account's History setting after each answer and when you return to the tab, and says History is off once the session has expired.
+- A question a signed-out visitor types on the homepage is no longer sent by the chat on the sign-in page, where it could only be refused.
+
 ## [1.1.147] - 2026-12-03
 
 ### Fixed

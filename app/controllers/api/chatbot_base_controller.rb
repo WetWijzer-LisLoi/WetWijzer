@@ -161,6 +161,10 @@ module Api
 
     def attach_conversation_state(result, conversation, zk_claim: nil)
       result[:conversation_id] = conversation&.token
+      # 1.1.148 (Sol 2026-12-03 07:38:32Z): whether this very exchange was admitted to the history, stored or claimed
+      # for the browser's encrypted save; the page keeps a declined one out of every later snapshot.
+      result[:history_admitted] = conversation.present?
+      result[:history_on] = account_history_on?
       result[:zero_knowledge] = conversation&.zero_knowledge? || false
       result[:revision] = conversation&.lock_version&.to_i
       result[:encrypted_revision] = conversation&.lock_version&.to_i
@@ -169,6 +173,14 @@ module Api
 
       result[:claim_token] = zk_claim[:claim_token]
       result[:claim_expires_at] = zk_claim.fetch(:claim_expires_at).iso8601(3)
+    end
+
+    # 1.1.148 (Sol 2026-12-03 07:15:56Z): the account's History setting when the answer leaves, read afresh (another
+    # tab or device may have switched it during the request), so the chat's notice shows it from then on.
+    def account_history_on?
+      return false unless current_user
+
+      User.find_by(id: current_user.id)&.conversation_storage_consented? || false
     end
 
     def conversation_summary(conv)

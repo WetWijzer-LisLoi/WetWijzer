@@ -40,6 +40,7 @@ module Api
       # client-sent context_messages instead. This honors the privacy notice
       # ("without consent your conversation exists only in your browser").
       return nil unless current&.conversation_storage_consented?
+      return nil if history_shown_off?
 
       # WW-PRIV-10: the storage generation this request was admitted under,
       # from the account as it was loaded for the request. The new row and
@@ -102,6 +103,15 @@ module Api
       # storage/schema failure could charge for an answer that cannot be saved.
       Rails.logger.error("Conversation create/find failed: #{e.class}")
       raise
+    end
+
+    # 1.1.148 (Sol 2026-12-03 07:15:56Z): the chat's privacy notice tells the sender whether History is on, and the
+    # question says which state it was sent under (history_shown, 'on' or 'off'). A question sent while the notice said
+    # off is never stored, though the account's History may be on by now (switched on in another tab or on another
+    # device): this creation is the only way into a stored conversation for the ask and the deep analysis alike. The
+    # account's consent still decides every save; a page from before 1.1.148 sends no state and is left to it.
+    def history_shown_off?
+      params[:history_shown].to_s == 'off'
     end
 
     def save_to_conversation(conversation, question, result, claim:)

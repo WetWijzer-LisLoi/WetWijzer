@@ -298,7 +298,10 @@ export const encryptedPersistenceMethods = {
     const keyGeneration = explicitSnapshot?.keyGeneration || this._zkKeyGeneration
     const claimToken = explicitSnapshot?.claimToken || this._zkClaimTokens?.get(conversationId)
     const claimExpiresAt = explicitSnapshot?.claimExpiresAt || this._zkClaimExpiresAt?.get(conversationId)
-    const history = explicitSnapshot?.messages || this.conversationHistory
+    // 1.1.148 (Sol 2026-12-03 07:25:40Z, 07:28:05Z): the turns of a question sent while the notice showed History off
+    // (chatbot_controller.js _turnUnder) stay in the follow-up context but out of every saved snapshot, its title and
+    // its message count: an off exchange, then History on, then a new exchange saves the new pair alone.
+    const history = (explicitSnapshot?.messages || this.conversationHistory)?.filter?.(message => !message?.history_off)
 
     if (!masterKey || !this._validZkKeyGeneration(keyGeneration) || !ConversationCrypto.isAvailable()) {
       return explicitSnapshot

@@ -12,11 +12,14 @@ import { answerMetaOf } from './answer_meta.js'
 // Assemble the POST /api/chatbot/ask body. The conditional keys are the
 // contract: key_generation only when the ZK key is unlocked, and
 // conversation_revision only for a conversation known to be zero-knowledge
-// (a plaintext conversation must not send a revision).
+// (a plaintext conversation must not send a revision). history_shown is the
+// History state the chat's notice showed when the question was sent: the
+// server never stores a question sent under 'off' (1.1.148, Sol 2026-12-03
+// 07:15:56Z).
 export function buildAskPayload({
   question, language, source, sources, intelligence, reasoningEffort, researchDepth, linkedResearch,
   modelOverride, profile, lawNumac, lawHistory, pageContext, conversationId, zkReady, zkKeyGeneration,
-  zkConversation, conversationRevision, contextMessages
+  zkConversation, conversationRevision, contextMessages, historyShown
 }) {
   return {
     question,
@@ -39,6 +42,7 @@ export function buildAskPayload({
     ...(zkReady ? { key_generation: zkKeyGeneration } : {}),
     ...(conversationId && zkConversation ? { conversation_revision: conversationRevision ?? null } : {}),
     context_messages: contextMessages,
+    ...(typeof historyShown === 'boolean' ? { history_shown: historyShown ? 'on' : 'off' } : {}),
     stream: true
   }
 }

@@ -54,7 +54,11 @@ export const historyMethods = {
     try {
       const response = await fetch('/api/chatbot/conversations')
       if (!current()) return null
-      if (!response.ok) return []
+      if (!response.ok) {
+        // 1.1.148: a 401 confirms the session ended; the notice stops saying History is on.
+        if (response.status === 401) this._onSessionExpired?.()
+        return []
+      }
       const data = await response.json()
       if (!current()) return null
 

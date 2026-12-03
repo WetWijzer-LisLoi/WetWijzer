@@ -793,6 +793,8 @@ export const exportMethods = {
           source: this.sourceValue,
           deep_model: deepModel,
           conversation_id: requestConversationId,
+          // 1.1.148: the History state the notice showed (chatbot_controller.js _historyShownOn), as on the ask.
+          history_shown: this._historyShownOn?.() ? 'on' : 'off',
           ...(requestKeyGeneration ? { key_generation: requestKeyGeneration } : {}),
           ...(requestConversationIsZk ? { conversation_revision: requestConversationRevision } : {})
         })
