@@ -1273,6 +1273,7 @@ module ParliamentaryHelper
     'wetsvoorstel' => { nl: 'Wetsvoorstel', fr: 'Proposition de loi', de: 'Gesetzesvorschlag', en: 'Legislative proposal' },
     'amendement' => { nl: 'Amendement', fr: 'Amendement', de: 'Änderungsantrag', en: 'Amendment' },
     'verslag' => { nl: 'Verslag', fr: 'Rapport', de: 'Bericht', en: 'Report' },
+    'aangenomen tekst' => nil,
     'resolutie' => nil,
     'voorstel van resolutie' => nil,
     'voorstel van verklaring' => nil,

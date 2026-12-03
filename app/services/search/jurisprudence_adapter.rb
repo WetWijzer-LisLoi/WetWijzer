@@ -2,43 +2,51 @@
 
 module Search
   class JurisprudenceAdapter < BaseAdapter
+    RESULT_COLUMNS = 'id, case_number, court, decision_date, language_id'
+    RANK_LIMIT = 300
+
     def search(query, filters: {}, limit: 10)
-      conditions = [classification_filter, "cases.case_number <> ''"]
+      conditions = [classification_filter('c.case_number'), "c.case_number <> ''"]
       params = []
       build_filters(filters, conditions, params)
+      lang_id = language_id(filters[:lang])
+      primary = conditions.dup
+      primary << primary_language_filter(lang_id) if lang_id
 
       if query.present?
-        # FTS phrase match in a bounded rowid subquery, replacing what used to
-        # be a full_text LIKE '%…%' scan over the 6.5GB table on a PUBLIC API
-        # path (measured 3.1s per nonsense query). The cases_fts index covers
-        # case_number, court and full_text, is complete, and is kept true by
-        # the sync triggers added 2026-08-10. Quotes neutralize FTS operator
-        # syntax in user input.
         phrase = %("#{query.delete('"')}")
-        # Inner ORDER BY rank LIMIT bounds the work on very common terms:
-        # unbounded, MATCH 'arrest' streams the whole match set into the
-        # date sort (measured 2.7s live); the 300 best-ranked rows cost
-        # 143ms and the date ordering below still gets applied to them.
-        # Select eligible rows before the rank cutoff; the other group can
-        # otherwise fill all 300 slots even when this group has good matches.
-        conditions = ['id IN (SELECT cases_fts.rowid FROM cases_fts JOIN cases ON cases.id = cases_fts.rowid ' \
-                      "WHERE cases_fts MATCH ? AND #{conditions.join(' AND ')} ORDER BY cases_fts.rank LIMIT 300)"]
-        params.unshift(phrase)
+        # Rank eligible results in each FTS index before merging. An unrelated
+        # court, year, language or document group must not fill the candidate cap.
+        primary_hits = 'SELECT c.id AS id FROM cases_fts JOIN cases c ON c.id = cases_fts.rowid ' \
+                       "WHERE cases_fts MATCH ? AND #{primary.join(' AND ')} ORDER BY cases_fts.rank LIMIT #{RANK_LIMIT}"
+        primary_params = [phrase, *params]
+        editions = CaseDocumentMatches.build(
+          db,
+          expression: phrase, fields: CaseDocumentMatches::DOCUMENT_FIELDS,
+          primary_sql: primary_hits, primary_binds: primary_params, language_ids: Array(lang_id),
+          alternate_filter: conditions.join(' AND '), alternate_binds: params, rank_limit: RANK_LIMIT
+        )
+        if editions
+          sql = "#{editions.cte} SELECT #{RESULT_COLUMNS} FROM matching_cases"
+          params = editions.binds
+        else
+          sql = "SELECT #{RESULT_COLUMNS} FROM cases WHERE id IN (#{primary_hits})"
+          params = primary_params
+        end
+      else
+        sql = "SELECT #{RESULT_COLUMNS} FROM cases c WHERE #{primary.join(' AND ')}"
       end
 
-      sql = "SELECT id, case_number, court, decision_date, language_id FROM cases WHERE #{conditions.join(' AND ')} ORDER BY decision_date DESC LIMIT ?"
-      params << limit
-
-      db.execute(sql, params).filter_map do |row|
+      db.execute("#{sql} ORDER BY decision_date DESC, id ASC LIMIT ?", [*params, limit]).filter_map do |row|
         next if row[1].to_s.strip.empty?
 
-        lang_id = row[4].to_s == '2' ? 2 : 1
+        result_language = [2, 3].include?(row[4].to_i) ? row[4].to_i : 1
         {
           id: row[0],
           title: truncate(row[1], 60),
           subtitle: [decision_label(row[1]), row[2], row[3]].compact_blank.join(' - '),
           # WW-SEC-15: the imported case number is encoded as a path segment.
-          url: Rails.application.routes.url_helpers.jurisprudence_path(ecli: row[1].to_s, language_id: lang_id),
+          url: Rails.application.routes.url_helpers.jurisprudence_path(ecli: row[1].to_s, language_id: result_language),
           source: source_name,
           score: 1.0
         }
@@ -77,8 +85,8 @@ module Search
 
     private
 
-    def classification_filter
-      opinion = OpinionClassification.sql('cases.case_number')
+    def classification_filter(column = 'cases.case_number')
+      opinion = OpinionClassification.sql(column)
       source_name == :opinions ? "(#{opinion})" : "NOT (#{opinion})"
     end
 
@@ -100,33 +108,39 @@ module Search
 
     def build_filters(filters, conditions, params)
       if filters[:court].present?
-        conditions << 'cases.court LIKE ?'
+        conditions << 'c.court LIKE ?'
         params << "%#{filters[:court]}%"
       end
 
       if filters[:year].present?
-        conditions << 'cases.decision_date LIKE ?'
+        conditions << 'c.decision_date LIKE ?'
         params << "#{filters[:year]}-%"
       end
 
       if filters[:date_from].present?
-        conditions << 'cases.decision_date >= ?'
+        conditions << 'c.decision_date >= ?'
         params << filters[:date_from]
       end
 
-      if filters[:date_to].present?
-        conditions << 'cases.decision_date <= ?'
-        params << filters[:date_to]
+      return unless filters[:date_to].present?
+
+      conditions << 'c.decision_date <= ?'
+      params << filters[:date_to]
+    end
+
+    def language_id(value)
+      case value.to_s.downcase
+      when '', 'all' then nil
+      when 'fr', '2' then 2
+      when 'de', '3' then 3
+      else 1
       end
+    end
 
-      return unless filters[:lang].present?
-
-      # DB uses integer language_id: 1=NL, 2=FR. Also check ECLI suffix as fallback.
-      conditions << if filters[:lang].to_s.upcase == 'FR' || filters[:lang] == '2'
-                      "(cases.language_id = 2 OR cases.case_number LIKE '%-FR')"
-                    else
-                      "(cases.language_id = 1 OR cases.case_number LIKE '%-NL')"
-                    end
+    def primary_language_filter(id)
+      # Some older case records only identify the language in the ECLI suffix.
+      suffix = { 1 => 'NL', 2 => 'FR', 3 => 'DE' }.fetch(id)
+      "(c.language_id = #{id} OR c.case_number LIKE '%-#{suffix}')"
     end
   end
 end

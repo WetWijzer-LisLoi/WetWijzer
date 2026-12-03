@@ -21,6 +21,7 @@ class ParliamentarySearchService
     'wetsvoorstel' => ['wetsvoorstel', 'proposition de loi'],
     'amendement' => %w[amendement amendementen amendements],
     'verslag' => ['verslag', 'rapport', 'verslag (verwijzend)', 'aanvullend verslag', 'rapport complémentaire', 'informatieverslag', "rapport d'information"],
+    'aangenomen tekst' => ['aangenomen tekst', 'texte adopté'],
     'resolutie' => %w[resolutie résolution],
     'voorstel van resolutie' => ['voorstel van resolutie', 'proposition de résolution'],
     'motie' => %w[motie motion],
@@ -94,7 +95,10 @@ class ParliamentarySearchService
       end
       retyped = ParliamentaryEffectiveTypes.overrides(db, path)
       entering = retyped.filter_map { |id, effective| id if type_member?(key, effective) }
-      entering |= adopted_resolutions(db) if key == 'resolutie'
+      if key == 'resolutie'
+        entering |= adopted_resolutions(db)
+        entering |= ParliamentaryChamberResolutions.ids(db, path)
+      end
       [TYPE_CONDITION, [types.to_json, (retyped.keys - entering).to_json, entering.to_json]]
     end
 

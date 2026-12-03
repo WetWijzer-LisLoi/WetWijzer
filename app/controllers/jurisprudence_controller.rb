@@ -770,22 +770,37 @@ class JurisprudenceController < ApplicationController
         conditions << 'cases.id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)'
         params << Search::QueryTerms.tokens(query).map { |token| %("#{token}") }.join(' ')
       end
+      language_ids = listing_language_ids(filters[:lang])
+      primary_conditions = conditions.dup
+      primary_conditions << "language_id IN (#{(['?'] * language_ids.size).join(', ')})" if language_ids.any?
+      scope = Search::CaseDocumentMatches.build(
+        jurisprudence_db,
+        expression: JurisprudenceSearchService.fts_expression(query, exact: @juris_exact),
+        fields: @juris_fields, primary_sql: "SELECT id FROM cases WHERE #{primary_conditions.join(' AND ')}",
+        primary_binds: params + language_ids, language_ids: language_ids
+      )
     end
-
+    if scope
+      conditions = ["case_number NOT LIKE 'ADB:%'", JUDGMENTS_ONLY]
+      params = scope.binds.dup
+      filters = filters.except(:lang)
+    end
     build_filter_conditions(filters, conditions, params)
 
     where_clause = conditions.any? ? "WHERE #{conditions.join(' AND ')}" : ''
-
     order = @sort == 'date_asc' ? 'ASC' : 'DESC'
-    # Window function COUNT(*) OVER() returns total count in each row - no separate count query needed
-    sql = "SELECT id, case_number, court, decision_date, summary, language_id, subject_matter, appellant, COUNT(*) OVER() as total_count FROM cases #{where_clause} ORDER BY decision_date #{order} LIMIT ? OFFSET ?"
-    params += [limit, offset]
-
-    rows = jurisprudence_db.execute(sql, params)
+    source = scope ? 'matching_cases AS cases' : 'cases'
+    sql = <<~SQL
+      #{scope&.cte}
+      SELECT id, case_number, court, decision_date, summary, language_id, subject_matter, appellant,
+             COUNT(*) OVER(), #{scope ? 'document_language_id' : 'NULL'}
+      FROM #{source} #{where_clause} ORDER BY decision_date #{order}, id ASC LIMIT ? OFFSET ?
+    SQL
+    rows = jurisprudence_db.execute(sql, [*params, limit, offset])
     total = rows.first ? rows.first[8] : 0
     cases = rows.map do |row|
       { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4], language_id: row[5],
-        subject_matter: row[6], appellant: row[7] }
+        subject_matter: row[6], appellant: row[7], document_language_id: row[9] }
     end
     [cases, total]
   end

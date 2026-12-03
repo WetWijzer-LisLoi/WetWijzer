@@ -13,18 +13,23 @@ module Search
     # documents already selected for this page; the count and sort do not
     # have to read the decision text of every search match.
     def self.add_to_results(db, rows)
-      by_id = rows.select { |row| PRIVACY_CASE.match?(row[:case_number]) }.index_by { |row| row[:id] }
-      return if by_id.empty?
+      documents = rows.select { |row| PRIVACY_CASE.match?(row[:case_number]) }
+      return if documents.empty?
 
       columns = db.execute('PRAGMA table_info(cases)').map { |column| column[1] }
       return unless columns.include?('full_text')
 
       # Match the record page's choice of public, pseudonymized text.
-      document = columns.include?('pseudonymized_text') ? 'COALESCE(pseudonymized_text, full_text)' : 'full_text'
-      placeholders = Array.new(by_id.size, '?').join(', ')
-      sql = "SELECT id, substr(#{document}, 1, 3000) FROM cases WHERE id IN (#{placeholders})"
-      db.execute(sql, by_id.keys).each do |id, opening|
-        by_id[id][:title] = from_opening(opening)
+      primary_text = columns.include?('pseudonymized_text') ? 'COALESCE(c.pseudonymized_text, c.full_text)' : 'c.full_text'
+      documents.group_by { |row| row[:document_language_id] }.each do |language, group|
+        by_id = group.index_by { |row| row[:id] }
+        source = 'cases c'
+        source += " JOIN case_documents d ON d.case_number = c.case_number AND d.language_id = ? AND d.status = 'published'" if language
+        placeholders = Array.new(by_id.size, '?').join(', ')
+        sql = "SELECT c.id, substr(#{language ? 'd.full_text' : primary_text}, 1, 3000) FROM #{source} WHERE c.id IN (#{placeholders})"
+        db.execute(sql, [*Array(language), *by_id.keys]).each do |id, opening|
+          by_id[id][:title] = from_opening(opening)
+        end
       end
     end
 

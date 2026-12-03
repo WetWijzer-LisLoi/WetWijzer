@@ -54,7 +54,7 @@
             locale = case I18n.locale when :fr then :fr when :de then :nl when :en then :nl else :nl end
             court_display = c[:court].to_s.split('/').first.strip
           %>
-          <a href="<%= jurisprudence_path(c[:case_number]) %>"
+          <a href="<%= jurisprudence_path(c[:case_number], language_id: c[:document_language_id]) %>"
              data-turbo-frame="_top"
              data-source-result="jurisprudence"
              class="block px-5 py-4 hover:bg-gray-50/80 dark:hover:bg-sky/5 transition-colors duration-150 group">

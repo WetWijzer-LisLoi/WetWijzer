@@ -108,28 +108,40 @@ class UnifiedSearchController < ApplicationController
 
     db = @_jurisprudence_db ||= SQLite3::Database.new(jurisprudence_db_path)
     fts_query = query.gsub(/[^\p{L}\p{N}\s]/, ' ').squish
+    return { items: [], total: 0 } if fts_query.empty?
+
+    primary_hits = 'SELECT rowid AS id FROM cases_fts WHERE cases_fts MATCH ?'
+    editions = Search::CaseDocumentMatches.build(
+      db,
+      expression: fts_query, fields: Search::CaseDocumentMatches::DOCUMENT_FIELDS,
+      primary_sql: primary_hits, primary_binds: [fts_query]
+    )
+    bindings = editions ? editions.binds : [fts_query]
+    hit_ids = editions ? 'SELECT id FROM selected_editions' : primary_hits
     source = jurisprudence_source(db)
     # Select by indexed case number in a separate id set, so the date-index
     # scan can still count and page without reading the decisions' full text.
     opinion_ids = "SELECT id FROM cases WHERE #{Search::OpinionClassification.sql('case_number')}"
     membership = category == :opinions ? 'IN' : 'NOT IN'
-    matches = "id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?) AND id #{membership} (#{opinion_ids})"
+    matches = "id IN (#{hit_ids}) AND id #{membership} (#{opinion_ids})"
 
-    total = db.get_first_value("SELECT COUNT(*) FROM #{source} WHERE #{matches}", [fts_query])
+    total = db.get_first_value("#{editions&.cte} SELECT COUNT(*) FROM #{source} WHERE #{matches}", bindings)
     return { items: [], total: total } if offset >= total
 
-    rows = db.execute(<<~SQL, [fts_query, limit, offset])
-      WITH page_ids AS MATERIALIZED (
+    with_page = editions ? "#{editions.cte}," : 'WITH'
+    result_source = editions ? 'matching_cases' : 'cases'
+    rows = db.execute(<<~SQL, [*bindings, limit, offset])
+      #{with_page} page_ids AS MATERIALIZED (
         SELECT id FROM #{source} WHERE #{matches}
         ORDER BY decision_date DESC, id ASC LIMIT ? OFFSET ?
       )
       SELECT id, case_number, court, decision_date, language_id
-      FROM cases WHERE id IN (SELECT id FROM page_ids)
+      FROM #{result_source} WHERE id IN (SELECT id FROM page_ids)
       ORDER BY decision_date DESC, id ASC
     SQL
 
     items = rows.map do |row|
-      lang_id = row[4].to_s == '2' ? 2 : 1
+      lang_id = [2, 3].include?(row[4].to_i) ? row[4].to_i : 1
       kind = I18n.t('search_sources.decision') if Search::OpinionClassification.privacy_decision?(row[1])
       {
         id: row[0],

@@ -484,6 +484,7 @@ app/services/octopus_file_import_service.rb
 app/services/odt_generator.rb
 app/services/official_source_url.rb
 app/services/opinion_parliament_links.rb
+app/services/parliamentary_chamber_resolutions.rb
 app/services/parliamentary_context_service.rb
 app/services/parliamentary_effective_types.rb
 app/services/parliamentary_fts_query.rb
@@ -508,6 +509,7 @@ app/services/retention/log_address_redaction.rb
 app/services/retention/pii_scrub_service.rb
 app/services/search/article_lookup_service.rb
 app/services/search/base_adapter.rb
+app/services/search/case_document_matches.rb
 app/services/search/date_input.rb
 app/services/search/jurisprudence_adapter.rb
 app/services/search/jurisprudence_filters.rb

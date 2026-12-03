@@ -85,7 +85,7 @@
               </span>
             </td>
             <td role="cell" class="result-content px-4 py-3 align-top text-sm leading-5" style="width:40%">
-              <a data-turbo-frame="_top" href="<%= jurisprudence_path(result[:case_number]) %>" class="font-medium text-(--accent-700) dark:text-(--accent-400) hover:underline">
+              <a data-turbo-frame="_top" href="<%= jurisprudence_path(result[:case_number], language_id: result[:document_language_id]) %>" class="font-medium text-(--accent-700) dark:text-(--accent-400) hover:underline">
                 <%= result[:case_number] %>
               </a>
               <% if Search::OpinionClassification.privacy_decision?(result[:case_number]) %>
@@ -115,7 +115,7 @@
                 class="bookmark-btn inline-flex items-center justify-center w-6 h-6 mx-auto text-gray-400 hover:text-(--accent-500) dark:text-gray-500 dark:hover:text-(--accent-400) transition-colors duration-200"
                 data-controller="bookmark"
                 data-bookmark-numac-value="juris:<%= result[:id] %>"
-                data-bookmark-url-value="<%= jurisprudence_path(result[:case_number]) %>"
+                data-bookmark-url-value="<%= jurisprudence_path(result[:case_number], language_id: result[:document_language_id]) %>"
                 data-bookmark-title-value="<%= escape_once("#{result[:case_number]} – #{result[:court]}".truncate(200)) %>"
                 data-action="click->bookmark#toggle"
                 title="<%= t('bookmarks.add') %>"

@@ -41,27 +41,39 @@ class JurisprudenceSearchService
       return SearchResult.new(results: [], total_count: 0) if query.present? && fields.empty?
 
       db = connection
-      conditions, bind_params = build_conditions(
-        db, query, court, year,
-        subject: subject, fields: fields, exact: search_mode.to_s == 'exact',
-        date_from: date_from, date_to: date_to
-      )
+      words, word_binds = query.present? ? term_conditions(db, query, fields, exact: search_mode.to_s == 'exact') : [[], []]
       languages, language_binds = language_conditions(locale)
-      bind_params.concat(language_binds)
+      primary_conditions = words.dup
+      primary_conditions << "(#{languages.join(' OR ')})" if languages.any?
+      scope = if words.any?
+                Search::CaseDocumentMatches.build(
+                  db,
+                  expression: fts_expression(query, exact: search_mode.to_s == 'exact'), fields: fields,
+                  primary_sql: "SELECT id FROM cases WHERE #{primary_conditions.join(' AND ')}",
+                  primary_binds: word_binds + language_binds, language_ids: language_binds.grep(Integer)
+                )
+              end
+      source_table = scope ? 'matching_cases AS cases' : 'cases'
+      conditions, bind_params = build_conditions(db, court, year, subject: subject, date_from: date_from, date_to: date_to)
+      unless scope
+        conditions = words + conditions
+        bind_params = word_binds + bind_params
+      end
       opinion = Search::OpinionClassification.sql('cases.case_number')
       order = sort.to_s == 'date_asc' ? 'decision_date ASC, id ASC' : 'decision_date DESC, id ASC'
 
-      if conditions.empty? && %i[jurisprudence opinions].include?(source)
+      if !scope && conditions.empty? && %i[jurisprudence opinions].include?(source)
         count_from, page_scope = browse_scopes(db, languages, source, opinion, order)
       else
-        conditions << "(#{languages.join(' OR ')})" if languages.any?
+        conditions << "(#{languages.join(' OR ')})" if !scope && languages.any?
         conditions << opinion if source == :opinions
         conditions << "NOT (#{opinion})" if source == :jurisprudence
         where_clause = "WHERE #{conditions.join(' AND ')}" if conditions.any?
-        count_from = "cases #{where_clause}"
+        count_from = "#{source_table} #{where_clause}"
         page_scope = "#{where_clause} ORDER BY #{order} LIMIT ? OFFSET ?"
       end
-      total = db.get_first_value("SELECT COUNT(*) FROM #{count_from}", bind_params).to_i
+      bind_params = (scope&.binds || []) + bind_params + (scope ? [] : language_binds)
+      total = db.get_first_value("#{scope&.cte} SELECT COUNT(*) FROM #{count_from}", bind_params).to_i
 
       # Pagination
       safe_page = [page.to_i, 1].max
@@ -71,13 +83,17 @@ class JurisprudenceSearchService
       offset = (safe_page - 1) * safe_per_page
 
       sql = <<~SQL
-        SELECT id, case_number, court, decision_date, summary, language_id
-        FROM cases #{page_scope}
+        #{scope&.cte}
+        SELECT id, case_number, court, decision_date, summary, language_id, #{scope ? 'document_language_id' : 'NULL'}
+        FROM #{source_table} #{page_scope}
       SQL
 
-      rows = db.execute(sql, [*bind_params, safe_per_page, offset]).map do |row|
-        { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4],
-          language_id: row[5], source: source == :opinions ? :opinions : :jurisprudence }
+      # The raw SQLite reader binds the values to a prepared SELECT and closes the cursor after the block.
+      rows = db.query(sql, [*bind_params, safe_per_page, offset]) do |cursor|
+        cursor.map do |row|
+          { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4],
+            language_id: row[5], document_language_id: row[6], source: source == :opinions ? :opinions : :jurisprudence }
+        end
       end
       Search::PrivacyCaseTitle.add_to_results(db, rows)
 
@@ -87,9 +103,11 @@ class JurisprudenceSearchService
       SearchResult.new(results: [], error: :unavailable)
     end
 
-    # The condition of a search word over the chosen fields, with its bound values: an FTS phrase or token match, or the
-    # stored columns where the index does not cover them. The dedicated case-law page shares it with /laws, so the same
-    # fields and the same exact phrase select the same cases (Sol 2026-11-28 19:04:02Z). [conditions, binds].
+    def fts_expression(query, exact:)
+      exact ? Search::QueryTerms.fts_phrase(query) : Search::QueryTerms.tokens(query).map { |token| %("#{token}") }.join(' ')
+    end
+
+    # Shared by the dedicated and combined forms, including the fallback for older indexes.
     def query_condition(db, query, fields, exact:)
       term_conditions(db, query, SEARCH_FIELDS & Array(fields), exact: exact)
     end
@@ -115,11 +133,7 @@ class JurisprudenceSearchService
     def term_conditions(db, query, fields, exact:)
       return [[], []] if query.blank?
 
-      fts_query = if exact
-                    Search::QueryTerms.fts_phrase(query)
-                  else
-                    Search::QueryTerms.tokens(query).map { |token| %("#{token}") }.join(' ')
-                  end
+      fts_query = fts_expression(query, exact: exact)
       indexed = db.execute('PRAGMA table_info(cases_fts)').map { |row| row[1] }
       if fts_query.present? && (fields - indexed).empty?
         expression = "{#{fields.join(' ')}} : (#{fts_query})"
@@ -135,8 +149,9 @@ class JurisprudenceSearchService
       [[condition], binds]
     end
 
-    def build_conditions(db, query, court, year, subject: nil, fields: SEARCH_FIELDS, exact: false, date_from: nil, date_to: nil)
-      conditions, bind_params = term_conditions(db, query, fields, exact: exact)
+    def build_conditions(db, court, year, subject: nil, date_from: nil, date_to: nil)
+      conditions = []
+      bind_params = []
 
       if court.present?
         clause, values = Search::JurisprudenceFilters.court(court, db: db)

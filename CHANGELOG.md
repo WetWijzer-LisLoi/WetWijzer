@@ -8,6 +8,13 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.150] - 2026-12-03
+
+### Fixed
+
+- The parliamentary Resolution filter now includes Dutch and French Chamber documents whose cover identifies a resolution adopted in plenary. The results preserve the document's official type.
+- Case-law searches can find rulings in a published alternate-language text. Each ruling appears once, and the result opens the matching language and displays its summary or an excerpt from that text.
+
 ## [1.1.149] - 2026-12-03
 
 ### Added
