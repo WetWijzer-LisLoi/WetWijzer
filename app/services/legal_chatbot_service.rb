@@ -235,7 +235,7 @@ class LegalChatbotService
   def ask(question, source: :all, max_length: MAX_QUESTION_LENGTH)
     start_time = Time.current
     resolve_answer_language!(question)
-    dated = dated_article_pilot_answer(question)
+    dated = dated_article_answer(question, sources: [source], max_length: max_length)
     return dated if dated
 
     # Timeout wrapper to prevent hanging requests
@@ -281,7 +281,7 @@ class LegalChatbotService
   def ask_with_sources(question, sources: [:legislation])
     start_time = Time.current
     resolve_answer_language!(question)
-    dated = dated_article_pilot_answer(question)
+    dated = dated_article_answer(question, sources: sources, max_length: MAX_QUESTION_LENGTH)
     return dated if dated
 
     # Reasoning-aware timeout (matches ask() method logic, incl. the
@@ -303,6 +303,16 @@ class LegalChatbotService
       response_time: (Time.current - start_time).round(2),
       error: 'timeout'
     }
+  end
+
+  def dated_article_answer(question, sources:, max_length:)
+    if question.is_a?(String) && question.size <= max_length && @viewed_document.nil? && Array(sources).map(&:to_s).intersect?(%w[all legislation])
+      context = @law_context.symbolize_keys
+      context[:numac] ||= @selected_law_numac
+      reviewed = LegalChatbot::ReviewedArticleAnswer.call(question, language: @language, context: context)
+      return reviewed if reviewed
+    end
+    dated_article_pilot_answer(question)
   end
 
   # The article-history pilot's dated answer (Sol 2026-11-20 10:21:43Z; LegalChatbot::DatedArticleAnswer): local only,
@@ -1197,7 +1207,7 @@ class LegalChatbotService
   # evidence (build_combined_context_from_db drops them) and pass through at
   # length 0.
   def admit_statutory_sources(articles, tax_articles, regional_docs, authoritative_docs: [], facts_chars: 0)
-    articles = Array(articles)
+    articles = LegalChatbot::LegislationSearch.without_review_holds(Array(articles))
     tax_articles = Array(tax_articles)
     regional_docs = Array(regional_docs)
     authoritative_docs = Array(authoritative_docs)
@@ -1281,8 +1291,7 @@ class LegalChatbotService
     article_title = ensure_utf8(article[:article_title])
     # Build exact URL with article anchor (server-side, no LLM guessing); a
     # regional version links to its own text on the law page.
-    art_anchor = source_article_anchor(article_title)
-    link = art_anchor ? "/laws/#{numac}#{art_anchor}" : "/laws/#{numac}"
+    link = "/laws/#{numac}#{edition_language_query(numac, article[:language_id])}#{source_article_anchor(article_title)}"
     # The text is the IN-FORCE half; retrieval already removed any not-yet-applicable
     # block. Say so on the header line, so the model can tell the user a change is
     # coming instead of silently omitting it.

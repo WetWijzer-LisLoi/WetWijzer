@@ -18,6 +18,7 @@ module LawsExportActions
     return export_word_fisconet if @is_fisconet
 
     load_articles_data
+    @articles = reviewed_export_articles(@articles, @language_id, plain: false)
 
     unless @articles.present?
       SecurityLog.warn('law_export_empty', request: request, format: 'word', numac: params[:numac])
@@ -56,8 +57,8 @@ module LawsExportActions
   def export_word_compare
     law_nl = Legislation.find_by(numac: params[:numac], language_id: 1)
     law_fr = Legislation.find_by(numac: params[:numac], language_id: 2)
-    articles_nl = Article.where(content_numac: params[:numac], language_id: 1).in_document_order.to_a
-    articles_fr = Article.where(content_numac: params[:numac], language_id: 2).in_document_order.to_a
+    articles_nl = reviewed_export_articles(Article.for_language_and_content(1, params[:numac]), 1, plain: false)
+    articles_fr = reviewed_export_articles(Article.for_language_and_content(2, params[:numac]), 2, plain: false)
 
     unless articles_nl.present? || articles_fr.present?
       redirect_to root_path, alert: t('laws.no_articles_to_export', default: 'Deze wet heeft geen artikelen om te exporteren.')
@@ -106,6 +107,7 @@ module LawsExportActions
     return export_typst_fisconet if @is_fisconet
 
     load_articles_data
+    @articles = reviewed_export_articles(@articles, @language_id, plain: true)
 
     unless @articles.present?
       SecurityLog.warn('law_export_empty', request: request, format: 'typst', numac: params[:numac])
@@ -140,8 +142,8 @@ module LawsExportActions
   def export_typst_compare
     law_nl = Legislation.find_by(numac: params[:numac], language_id: 1)
     law_fr = Legislation.find_by(numac: params[:numac], language_id: 2)
-    articles_nl = Article.where(content_numac: params[:numac], language_id: 1).in_document_order.to_a
-    articles_fr = Article.where(content_numac: params[:numac], language_id: 2).in_document_order.to_a
+    articles_nl = reviewed_export_articles(Article.for_language_and_content(1, params[:numac]), 1, plain: true)
+    articles_fr = reviewed_export_articles(Article.for_language_and_content(2, params[:numac]), 2, plain: true)
 
     unless articles_nl.present? || articles_fr.present?
       redirect_to root_path, alert: t('laws.no_articles_to_export', default: 'Deze wet heeft geen artikelen om te exporteren.')
@@ -190,6 +192,7 @@ module LawsExportActions
     return export_odt_fisconet if @is_fisconet
 
     load_articles_data
+    @articles = reviewed_export_articles(@articles, @language_id, plain: true)
 
     unless @articles.present?
       SecurityLog.warn('law_export_empty', request: request, format: 'odt', numac: params[:numac])
@@ -224,8 +227,8 @@ module LawsExportActions
   def export_odt_compare
     law_nl = Legislation.find_by(numac: params[:numac], language_id: 1)
     law_fr = Legislation.find_by(numac: params[:numac], language_id: 2)
-    articles_nl = Article.where(content_numac: params[:numac], language_id: 1).in_document_order.to_a
-    articles_fr = Article.where(content_numac: params[:numac], language_id: 2).in_document_order.to_a
+    articles_nl = reviewed_export_articles(Article.for_language_and_content(1, params[:numac]), 1, plain: true)
+    articles_fr = reviewed_export_articles(Article.for_language_and_content(2, params[:numac]), 2, plain: true)
 
     unless articles_nl.present? || articles_fr.present?
       redirect_to root_path, alert: t('laws.no_articles_to_export', default: 'Deze wet heeft geen artikelen om te exporteren.')
@@ -268,6 +271,35 @@ module LawsExportActions
   end
 
   private
+
+  # Justel uses angle brackets around legislative provenance. The two plain
+  # exporters strip HTML. Escape only those verified notes before that step.
+  # The stored article, raw source pair and dated historical wording stay exact.
+  def reviewed_export_articles(articles, language_id, plain:)
+    numac = params[:numac].to_s
+    return articles unless ReviewedArticleEdition.reviewed_articles(numac, language_id)
+
+    held = ReviewedArticleEdition.held_titles(numac, language_id)
+    editions = ReviewedArticleEdition.where(content_numac: numac, language_id: language_id).pluck(:article_title, :variant_title, :current_text)
+    certified = editions.to_h { |title, _variant, text| [title, text] }
+    variants = editions.to_h { |title, variant, _text| [variant, title] }
+    articles.map do |article|
+      title = variants.fetch(article.article_title, article.article_title)
+      body = certified[title]
+      next article unless body
+
+      replacement = if held.include?(title) || body != article.article_text
+                      "#{title} #{I18n.t('reviewed_history.source_changed', locale: language_id.to_i == 1 ? :nl : :fr)}"
+                    elsif plain || article.article_type == 'LNK'
+                      escaped = ReviewedArticleEdition.escape_decree_notes(body)
+                      # The chapter exporters take the first line for their heading.
+                      article.article_type == 'LNK' ? escaped.gsub(/[[:space:]]+(?=&lt;)/, ' ') : escaped
+                    end
+      next article if replacement.nil? || replacement == article.article_text
+
+      article.dup.tap { |copy| copy.article_text = replacement }
+    end
+  end
 
   # Fisconet Word export - generates Word doc from @fisconet_articles
   def export_word_fisconet

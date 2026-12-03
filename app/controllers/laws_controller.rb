@@ -133,6 +133,7 @@ class LawsController < ApplicationController
   # Article history (ArticleHistoryPilot): on production Judicial Code Part I in Dutch and French; locally any law the
   # database covers.
   before_action :set_history_pilot, only: %i[show articles]
+  before_action :set_reviewed_article_links, only: %i[show articles]
   after_action :close_history_pilot, only: %i[show articles]
   # A dated link (?as_of=) that no archive view serves gets a notice, never the current wording silently.
   before_action :set_unsupported_as_of, only: :show
@@ -283,7 +284,7 @@ class LawsController < ApplicationController
     # produce a new body, or browsers holding the old one revalidate to 304 and
     # keep it. Same reason the fragment key below is content-keyed.
     # The pilot's Versions controls are local and per request: never cached.
-    if @history_pilot
+    if @history_pilot || params[:numac] == ReviewedArticleEdition::VCRO
       response.headers['Cache-Control'] = 'no-store'
       return render(:articles, layout: false)
     end
@@ -566,7 +567,16 @@ class LawsController < ApplicationController
     return unless request.get? && response.successful?
     return unless classic_host? || request.format.text?
 
+    return no_store if action_name == 'show' && params[:numac] == ReviewedArticleEdition::VCRO
+
     expires_in(action_name == 'show' ? 6.hours : 30.minutes, public: true)
+  end
+
+  def set_reviewed_article_links
+    scope = ReviewedArticleEdition.reviewed_articles(params[:numac], @language_id)
+    @reviewed_article_holds = ReviewedArticleEdition.held_titles(params[:numac], @language_id) if scope
+    @reviewed_article_links = scope&.order(:article_title)&.pluck(:article_title, :variant_title, :variant_id)
+                                   &.to_h { |title, variant, id| [title, [variant, id]] }
   end
 
   def redirect_to_canonical_with_language(lang_id)

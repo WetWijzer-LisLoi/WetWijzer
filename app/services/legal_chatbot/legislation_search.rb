@@ -3661,8 +3661,28 @@ module LegalChatbot
     # (Sol #2231).
     #
     # See docs/ops/future-law-in-retrieval-2026-08-07.md.
+    # Admission and citation repair can receive rows from different retrievers
+    # and languages. Consult the current review status of the cited edition.
+    def self.without_review_holds(articles)
+      held = {}
+      articles.reject do |article|
+        next false unless (article[:numac] || article[:content_numac]) == ReviewedArticleEdition::VCRO
+
+        number = article[:article_title].to_s[/\AArt\.\s*(\d+[._]\d+[._]\d+)(?:[._ ](?:TOEK\w*|DROIT\w*|FUT\w*))?\.?\z/i, 1]
+        next false unless number
+
+        title = "Art.#{number.tr('_', '.')}"
+        language = article[:language_id].to_i
+        languages = [1, 2].include?(language) ? [language] : [1, 2]
+        languages.any? do |lang|
+          held[lang] ||= ReviewedArticleEdition.held_titles(ReviewedArticleEdition::VCRO, lang)
+          held[lang].include?(title)
+        end
+      end
+    end
+
     def sanitize_future_law(articles)
-      rows = Array(articles)
+      rows = self.class.without_review_holds(Array(articles))
       as_of = Date.current
       versions = commenced_versions_for(rows, as_of: as_of)
       emitted = Set.new
@@ -3942,9 +3962,7 @@ module LegalChatbot
       sources = articles.map do |article|
         numac = article[:numac]
         article_anchor = article[:article_title].to_s.parameterize.presence
-        # A binding German original (language 3) opens the German text.
-        german = article[:language_id] == LegalChatbot::GermanArticleSearch::GERMAN_LANGUAGE_ID
-        path = german ? "/laws/#{numac}?language_id=#{article[:language_id]}" : "/laws/#{numac}"
+        path = "/laws/#{numac}#{edition_language_query(numac, article[:language_id])}"
 
         source = {
           numac: numac,
@@ -4297,7 +4315,7 @@ module LegalChatbot
                        .where(id: article_ids, language_id: CANONICAL_LANGUAGE_IDS)
                        .index_by(&:id)
 
-      data['results'].map do |result|
+      hits = data['results'].map do |result|
         article = articles_by_id[result['article_id']]
         next unless article
 
@@ -4315,7 +4333,8 @@ module LegalChatbot
           is_abolished: article.try(:is_abolished) == 1,
           is_modification: article.try(:is_modification) == 1
         }
-      end.compact.sort_by { |a| -a[:similarity] }
+      end.compact
+      self.class.without_review_holds(hits).sort_by { |a| -a[:similarity] }
     end
 
     # ------------------------------------------------------------------
@@ -4372,7 +4391,7 @@ module LegalChatbot
 
       Rails.logger.info("[Search] FTS5 keyword search found #{articles.length} articles")
 
-      articles.each_with_index.filter_map do |article, rank|
+      hits = articles.each_with_index.filter_map do |article, rank|
         {
           id: article.id,
           numac: article.content_numac,
@@ -4391,7 +4410,8 @@ module LegalChatbot
           similarity: [0.82 - (rank * 0.02), 0.65].max,
           keyword_rank: rank + 1
         }
-      end.compact.take(limit)
+      end
+      self.class.without_review_holds(hits).take(limit)
     end
 
     # Prefer an explicitly configured search DB. Without one, prefer the
@@ -4400,7 +4420,17 @@ module LegalChatbot
     # fallback and must not silently shadow the current laws database.
     def fts_search_database_paths
       configured_path = ENV.fetch('SEARCH_DB_PATH', nil).presence
-      [configured_path, primary_fts_search_database_path, default_fts_search_database_path]
+      primary_path = primary_fts_search_database_path
+      # An external FTS has no corpus generation or change ledger. After a
+      # reviewed activation only the transactionally maintained primary FTS
+      # can rank the corrected text or exclude a hit on withdrawn wording.
+      # If primary FTS is unavailable, the ordinary LIKE fallback reads the
+      # corrected primary articles.
+      if ReviewedArticleEdition.reviewed_articles(ReviewedArticleEdition::VCRO, @language_id)
+        return [primary_path].compact.select { |path| File.file?(path) }
+      end
+
+      [configured_path, primary_path, default_fts_search_database_path]
         .compact
         .map { |path| File.expand_path(path) }
         .select { |path| File.file?(path) }
@@ -4546,7 +4576,7 @@ module LegalChatbot
         return []
       end
 
-      articles.map do |article|
+      hits = articles.map do |article|
         {
           id: article.id,
           numac: article.content_numac,
@@ -4559,7 +4589,8 @@ module LegalChatbot
           is_modification: article.try(:is_modification) == 1,
           similarity: 0.75
         }
-      end.compact.take(limit)
+      end
+      self.class.without_review_holds(hits).take(limit)
     end
 
     KEYWORD_CONTENT_JOIN = 'LEFT JOIN contents ON articles.content_numac = contents.legislation_numac ' \

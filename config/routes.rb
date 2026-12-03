@@ -29,6 +29,8 @@ Rails.application.routes.draw do
     end
   end
 
+  get 'laws/:numac/article_history', to: 'reviewed_article_histories#show', as: 'reviewed_article_history'
+
   get :up, to: 'rails/health#show'
 
   # Route for domain-specific favicons

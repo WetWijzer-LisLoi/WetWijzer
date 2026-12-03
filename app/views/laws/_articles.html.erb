@@ -362,7 +362,7 @@
         <%# The article-history pilot (local only) adds per-request controls: never stored. %>
         <% cache_if @article_exdec_mapping.blank? && @history_pilot.nil?,
                     ["law_articles", "v8", content&.legislation_numac || params[:numac], @language_id, I18n.locale,
-                     @show_colors, @law&.justel.to_s,
+                     @show_colors, @law&.justel.to_s, @reviewed_article_links, @reviewed_article_holds&.to_a&.sort,
                      @articles_digest || rows_cache_version(articles), laws_links_version, render_code_version],
                     expires_in: 7.days do %>
       <%# Use short canonical article ids (e.g., "art-1") for anchors %>
@@ -414,7 +414,12 @@
           <%# Open new collapse wrapper %>
           <div data-controller="collapse" data-collapse-expanded-value="true" class="collapsible-section">
             <!-- Section Heading is fully rendered (including copy-link) by the helper -->
-            <%= print_article(article.article_text, article.article_title, article.article_type, source_numac: article.content_numac) %>
+            <% if @reviewed_article_holds&.include?(article.article_title) %>
+              <% heading_id = unique_section_heading_id(section_heading_anchor_source(article.article_text, determined_type)) %>
+              <p id="<%= heading_id %>" role="status"><%= t('reviewed_history.source_changed') %></p>
+            <% else %>
+              <%= print_article(article.article_text, article.article_title, article.article_type, source_numac: article.content_numac) %>
+            <% end %>
             
             <%# Open collapsible content container for articles under this section %>
             <div data-collapse-target="content" class="section-content">
@@ -428,6 +433,14 @@
                    class="group relative scroll-mt-24 -mx-2 px-2 sm:-mx-3 sm:px-3 <%= (index.zero? || prev_was_heading) ? '' : 'border-t border-gray-200 dark:border-(--accent-500)/40' %>">
             <%# Hidden alias anchor moved inside the article to avoid creating extra space between siblings %>
             <span id="section-<%= permalink %>" class="block h-0 overflow-hidden scroll-mt-24 mt-0!" aria-hidden="true"></span>
+            <% reviewed_variant = @reviewed_article_links&.fetch(article.article_title, nil) %>
+            <% if reviewed_variant %>
+              <% reviewed_article_aliases(reviewed_variant).each do |old_anchor| %>
+                <% if !real_article_ids.include?(old_anchor) && emitted_article_ids.add?(old_anchor) %>
+                  <span id="<%= old_anchor %>" class="block h-0 scroll-mt-24" aria-hidden="true"></span>
+                <% end %>
+              <% end %>
+            <% end %>
             <% # Add a base-ID alias anchor for variant articles so TOC links (which lack variant info) still work %>
             <% base_permalink = permalink.sub(LawsHelper::ARTICLE_VARIANT_SUFFIX, '') %>
             <% if base_permalink != permalink && !real_article_ids.include?(base_permalink) && emitted_article_ids.add?(base_permalink) %>
@@ -448,7 +461,10 @@
                  data-permalink="<%= permalink %>"
                  data-source="#article-text-<%= permalink %>">
               <div class="flex-1 min-w-0" <%= tag.attributes(id: ("article-text-#{permalink}" unless history)) %>>
-                <% if history %>
+                <% if @reviewed_article_holds&.include?(article.article_title) %>
+                  <strong><%= article.article_title %></strong>
+                  <p role="status"><%= t('reviewed_history.source_changed') %></p>
+                <% elsif history %>
                   <%# The pilot key (region included) the chat widget sends with a dated question (chatbot_controller.js). %>
                   <span hidden data-history-article="<%= history.key %>"></span>
                   <% counterpart = history_permalink(HistoryPilotHelper.history_key_for(history.key, @history_language == 'nl' ? 'fr' : 'nl'), '') %>
@@ -461,6 +477,15 @@
               </div>
             </div>
             
+            <% if reviewed_variant %>
+              <details class="my-2 text-sm" data-reviewed-history>
+                <summary class="cursor-pointer font-semibold"><%= t('reviewed_history.history') %></summary>
+                <% history_url = reviewed_article_history_path(numac: article.content_numac, language_id: @language_id, article: article.article_title) %>
+                <%= turbo_frame_tag "reviewed-history-#{article.id}", src: history_url, loading: :lazy do %>
+                  <%= link_to t('reviewed_history.open'), history_url, data: { turbo_frame: '_top' } %>
+                <% end %>
+              </details>
+            <% end %>
             <%# Show related executive decisions that reference this article %>
             <% article_id = extract_article_id_from_article(article) %>
             

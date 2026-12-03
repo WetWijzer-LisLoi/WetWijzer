@@ -287,6 +287,8 @@ module LegalChatbot
         }
       end
 
+      docs = current_vcro_documents(docs)
+
       # This source-level gate runs before stratification and before any
       # context/source-card formatting. It therefore removes irrelevant social
       # housing material from the evidence pool itself rather than merely
@@ -307,6 +309,64 @@ module LegalChatbot
     end
 
     private
+
+    # Regional vectors carry a copy of the old text. Verify the article identity
+    # and wording before either the prompt or the public card sees that copy.
+    # An obsolete hit for a repealed article does not establish relevance.
+    def current_vcro_documents(documents)
+      return documents unless documents.any? { |doc| vcro_document?(doc) }
+
+      scope = ReviewedArticleEdition.reviewed_articles(ReviewedArticleEdition::VCRO, @language_id)
+      return documents unless scope
+
+      rows = scope.joins('LEFT JOIN articles ON articles.id = reviewed_article_editions.previous_id')
+                  .select('reviewed_article_editions.article_title, previous_id, variant_id, variant_title, ' \
+                          'current_text, articles.article_text AS published_text').to_a
+      return documents.reject { |doc| vcro_document?(doc) } if rows.empty?
+
+      held = ReviewedArticleEdition.held_titles(ReviewedArticleEdition::VCRO, @language_id)
+      identities = rows.flat_map { |row| [row['previous_id'], row['variant_id']].map { |id| [id, row] } }.to_h
+      titles = rows.flat_map { |row| [row['article_title'], row['variant_title']].map { |title| [title.delete_prefix('Art.'), row] } }.to_h
+      documents.filter_map do |doc|
+        next doc unless vcro_document?(doc)
+
+        number = doc.dig(:metadata, 'article_number').to_s.sub(/\AArt\.\s*/i, '').delete_suffix('.')
+        id = doc.dig(:metadata, 'article_id').to_i
+        # Old regional sidecars also held truncated FUTUR/TOEKOMSTIG headings.
+        # Only the three complete numeric components identify a reviewed base:
+        # a fourth number or an attached legal suffix is a different article.
+        base = number[/\A(\d+[._]\d+[._]\d+)(?=\z|[._ ]+[[:alpha:]])/i, 1]&.tr('_', '.')
+        url = URI.parse(doc[:url].to_s)
+        anchor = url.fragment.to_s
+        anchor_number = anchor[/\A(?:art|section)-(\d+-\d+-\d+)(?=\z|-(?:toek|droit|futur))/i, 1]&.tr('-', '.')
+        row = titles[number] || titles[base] || identities[id] || titles[anchor_number]
+        next doc unless row || (number.blank? && id.zero?)
+        next unless row && row['article_title'] == "Art.#{number}" && (id.zero? || id == row['previous_id'])
+        next unless url.path == "/laws/#{ReviewedArticleEdition::VCRO}" && anchor == "art-#{number.tr('.', '-')}"
+        next if doc[:numac].present? && doc[:numac] != ReviewedArticleEdition::VCRO
+
+        url_languages = URI.decode_www_form(url.query.to_s).filter_map { |key, value| value if key == 'language_id' }
+        next unless url_languages.empty? || url_languages == [@language_id.to_s]
+        next if held.include?(row['article_title']) || row['published_text'] != row['current_text']
+
+        current = row['current_text'].tr('<>', ' ').squish
+        next unless current.include?(doc[:text].to_s.tr('<>', ' ').squish)
+
+        # Keep the effective-date annotation even if a sidecar's HTML-to-text
+        # conversion omitted it or supplied only a common unchanged sentence.
+        doc.merge(text: current, url: "/laws/#{ReviewedArticleEdition::VCRO}?language_id=#{@language_id}##{anchor}",
+                  metadata: doc[:metadata].except('text', 'article_text', 'content'))
+      rescue URI::InvalidURIError, ArgumentError
+        nil
+      end
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.warn("[Regional] VCRO source check unavailable: #{e.class}")
+      documents.reject { |doc| vcro_document?(doc) }
+    end
+
+    def vcro_document?(document)
+      document[:numac].to_s == '2009A35738' || document[:url].to_s.match?(%r{/laws/2009A35738(?:[?#]|$)})
+    end
 
     def result_language_matches?(result)
       result_language = result['language_id'] || result.dig('metadata', 'language_id')

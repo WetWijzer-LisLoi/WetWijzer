@@ -218,6 +218,15 @@ module LegalChatbot
       "#art-#{number}"
     end
 
+    # Reviewed VCRO editions and binding German originals must open in the
+    # language actually quoted, including when a second language ranked first.
+    def edition_language_query(numac, language_id)
+      return '?language_id=3' if language_id == GermanArticleSearch::GERMAN_LANGUAGE_ID
+      return "?language_id=#{language_id}" if numac == ReviewedArticleEdition::VCRO && [1, 2].include?(language_id)
+
+      ''
+    end
+
     # The law page gives each regional version of an article its own id
     # (#art-11-brussels_hoofdstedelijk_gewest), while extract_article_anchor
     # collapses every version to #art-11 for citation identity. A source's

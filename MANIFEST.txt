@@ -60,6 +60,7 @@ app/controllers/parliamentary_controller.rb
 app/controllers/password_resets_controller.rb
 app/controllers/pwa_controller.rb
 app/controllers/registrations_controller.rb
+app/controllers/reviewed_article_histories_controller.rb
 app/controllers/robots_controller.rb
 app/controllers/sessions_controller.rb
 app/controllers/sitemaps_controller.rb
@@ -290,6 +291,7 @@ app/models/mollie_payment_adjustment.rb
 app/models/pending_second_factor_challenge.rb
 app/models/platform_invoice.rb
 app/models/readonly_record.rb
+app/models/reviewed_article_edition.rb
 app/models/sample_question_click.rb
 app/models/saved_answer.rb
 app/models/subscription.rb
@@ -444,6 +446,7 @@ app/services/legal_chatbot/reference_sheets.rb
 app/services/legal_chatbot/regional_search.rb
 app/services/legal_chatbot/rental_indexation_grounding.rb
 app/services/legal_chatbot/rental_notice_grounding.rb
+app/services/legal_chatbot/reviewed_article_answer.rb
 app/services/legal_chatbot/road_speed_sources.rb
 app/services/legal_chatbot/salduz_minor_grounding.rb
 app/services/legal_chatbot/search_fan_out.rb
@@ -680,6 +683,7 @@ app/views/registrations/_signup_challenge.html.erb
 app/views/registrations/country_restricted.html.erb
 app/views/registrations/new.html.erb
 app/views/registrations/registered.html.erb
+app/views/reviewed_article_histories/show.html.erb
 app/views/sessions/new.html.erb
 app/views/shared/_about_card.html.erb
 app/views/shared/_clipboard_messages.html.erb
@@ -797,6 +801,7 @@ config/locales/public_navigation.yml
 config/locales/public_ui_accessibility_labels.yml
 config/locales/pwa.yml
 config/locales/research_depth.yml
+config/locales/reviewed_article_history.yml
 config/locales/search_fields.yml
 config/locales/search_sources.yml
 config/locales/site_tour.yml
@@ -976,6 +981,7 @@ public/vite/assets/application-Bie6nW7e.js
 public/vite/assets/application-BlYIKHvN.css
 public/vite/assets/application-BljTHQ0U.css
 public/vite/assets/application-BmA8L-Kj.js
+public/vite/assets/application-BnTZ8-_C.js
 public/vite/assets/application-BnqEfAFX.js
 public/vite/assets/application-Bp1eZMIJ.css
 public/vite/assets/application-BpnsFRLJ.css
@@ -1026,6 +1032,7 @@ public/vite/assets/application-CqcCHVTp.js
 public/vite/assets/application-CrzOvLdi.js
 public/vite/assets/application-CsUHHBNJ.js
 public/vite/assets/application-CtAlJz6b.js
+public/vite/assets/application-CvHCUk1I.css
 public/vite/assets/application-CzAPG3zX.js
 public/vite/assets/application-CzS3DFdH.css
 public/vite/assets/application-CzxfxDkz.js

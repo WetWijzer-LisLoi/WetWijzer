@@ -70,6 +70,34 @@ module LawsHelper
       generate_short_permalink(is_lnk ? title : text, prefer_article_id: !is_lnk)
   end
 
+  # Saved links to a formerly prospective wording still land on its current article.
+  # Classic also supported the numeric database ID of the old row.
+  def reviewed_article_aliases(variant, classic: false)
+    title, row_id = variant
+    anchor = article_id_from_toc_line(title)
+    aliases = anchor ? [anchor, "section-#{anchor}"] : []
+    aliases << "art-#{row_id}" if classic
+    aliases
+  end
+
+  # Apply a hold only to the affected edition. Escape Justel's literal decree
+  # notes before either the HTML renderer or the plain-text stripper sees them.
+  def reviewed_reader_body(article, holds)
+    return '' unless article
+
+    body = article.article_text.to_s
+    return body unless article.content_numac == ReviewedArticleEdition::VCRO
+    return ReviewedArticleEdition.escape_decree_notes(body.tr("\u00A0", ' ')) unless holds&.include?(article.article_title)
+
+    t('reviewed_history.source_changed', locale: article.language_id == 1 ? :nl : :fr)
+  end
+
+  def comparison_heading(article, holds)
+    body = reviewed_reader_body(article, holds)
+    body = body.gsub(/[[:space:]]+(?=&lt;)/, ' ') if article.content_numac == ReviewedArticleEdition::VCRO
+    html_to_plain_text(body).split(/\n|----------/).first.to_s.strip
+  end
+
   # Inbox 2026-10-08 10:49, B.1: the anchors of a law's rows, in document
   # order and exactly as the modern article frame writes them, so a #art- or
   # #section- link lands on both pages. A heading row gives { heading: true,

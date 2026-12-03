@@ -6,7 +6,7 @@
     "isDynamicEntry": true
   },
   "entrypoints/application.js": {
-    "file": "assets/application-DmGiHk5s.js",
+    "file": "assets/application-BnTZ8-_C.js",
     "name": "entrypoints\\application.js",
     "src": "entrypoints/application.js",
     "isEntry": true,
@@ -14,7 +14,7 @@
       "../../node_modules/@rails/actioncable/src/index.js"
     ],
     "css": [
-      "assets/application-pH9k0UKM.css"
+      "assets/application-CvHCUk1I.css"
     ]
   }
 }

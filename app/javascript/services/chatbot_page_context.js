@@ -13,6 +13,21 @@ const CASE_REFERENCE = /^(?:ECLI:BE:[A-Z0-9]{2,12}:\d{4}:[A-Z0-9.:]{1,40}|RVSADV
 const ROW_ID = /^[1-9]\d{0,9}$/
 const LANGUAGES = ['nl', 'fr', 'de']
 
+// A standalone history identifies its article in the page metadata. On a
+// dated whole-law page, the fragment identifies the selected article or region.
+export function lawHistoryFrom(meta, hash = globalThis.location?.hash, doc = globalThis.document) {
+  const { lawAsOf: asOf, lawArticle, lawLanguage: language } = meta?.dataset || {}
+  if (!asOf) return null
+  let article = lawArticle
+  if (!article && hash) {
+    let id = hash.replace(/^#/, '')
+    try { id = decodeURIComponent(id) } catch (_) { /* use the literal fragment */ }
+    const scope = doc.getElementById(id)?.closest('article')
+    article = scope?.dataset?.historyArticle || scope?.querySelector('[data-history-article]')?.dataset?.historyArticle
+  }
+  return { article: article || null, asOf, language: language || null }
+}
+
 export function pageContextFrom(meta) {
   const data = meta?.dataset
   if (!data) return null

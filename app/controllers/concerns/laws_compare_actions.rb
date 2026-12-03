@@ -17,6 +17,8 @@ module LawsCompareActions
   # @return [void]
   def compare
     @title = "#{t(:compare, default: 'Vergelijken')} - #{@law&.numac}"
+    @comparison_holds = [1, 2].to_h { |language| [language, ReviewedArticleEdition.held_titles(params[:numac], language)] }
+    no_store if params[:numac] == ReviewedArticleEdition::VCRO
 
     # Load legislation for both languages
     @law_nl = Legislation.find_by(numac: params[:numac], language_id: 1)

@@ -218,6 +218,16 @@ module Search
 
       # Query across all NUMACs for this abbreviation
       articles = Article.where(content_numac: numacs, language_id: @language_id)
+      if numacs == [ReviewedArticleEdition::VCRO]
+        held = ReviewedArticleEdition.held_titles(ReviewedArticleEdition::VCRO, @language_id)
+        return [] if held.include?("Art.#{article_num}")
+
+        if held.any?
+          editions = ReviewedArticleEdition.reviewed_articles(ReviewedArticleEdition::VCRO, @language_id)
+          hidden = editions.where(article_title: held.to_a).pluck(:article_title, :variant_title).flatten
+          articles = articles.where.not(article_title: hidden)
+        end
+      end
 
       # Try exact match first, then prefix match
       results = articles.where(article_title: like_patterns).limit(MAX_RESULTS)

@@ -171,22 +171,35 @@
     <% if anchor[:heading] %>
       <div class="classic-article" <%= tag.attributes(lang: text_lang) %>>
         <% if legacy_id %><span id="<%= legacy_id %>"></span><% end %>
-        <%= content_tag(:h3, html_to_plain_text(article.article_text).strip, class: 'classic-section-heading', id: anchor[:id]) %>
+        <%= content_tag(:h3, html_to_plain_text(reviewed_reader_body(article, @reviewed_article_holds)).strip, class: 'classic-section-heading', id: anchor[:id]) %>
       </div>
     <% else %>
       <% art_type = determine_article_type(article.article_title, article.article_text, article.article_type) %>
       <div class="classic-article" id="<%= anchor[:id] %>" <%= tag.attributes(lang: text_lang) %>>
         <% anchor[:aliases].each do |alias_id| %><span id="<%= alias_id %>"></span><% end %>
+        <% reviewed_variant = @reviewed_article_links&.fetch(article.article_title, nil) %>
+        <% if reviewed_variant %>
+          <% reviewed_article_aliases(reviewed_variant, classic: true).each do |old_anchor| %>
+            <% if canonical_ids.add?(old_anchor) %><span id="<%= old_anchor %>"></span><% end %>
+          <% end %>
+        <% end %>
         <% if legacy_id %><span id="<%= legacy_id %>"></span><% end %>
         <% if article.article_title.present? && article.article_title.strip != '#' &&
-              !classic_article_title_repeated_in_text?(article.article_title, article.article_text) %>
+              (@reviewed_article_holds&.include?(article.article_title) || !classic_article_title_repeated_in_text?(article.article_title, article.article_text)) %>
           <div class="classic-article-number">
             <%= article.article_title.strip %>
           </div>
         <% end %>
         <div class="classic-article-content">
-          <%= classic_contain_tables(safe_db_content(article.article_text.to_s, art_type)) %>
+          <% if @reviewed_article_holds&.include?(article.article_title) %>
+            <p role="status"><%= t('reviewed_history.source_changed') %></p>
+          <% else %>
+            <%= classic_contain_tables(safe_db_content(article.article_text.to_s, art_type)) %>
+          <% end %>
         </div>
+        <% if reviewed_variant %>
+          <%= link_to t('reviewed_history.history'), reviewed_article_history_path(numac: article.content_numac, language_id: @language_id, article: article.article_title) %>
+        <% end %>
       </div>
     <% end %>
   <% end %>

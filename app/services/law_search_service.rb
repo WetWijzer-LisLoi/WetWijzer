@@ -543,11 +543,24 @@ class LawSearchService
     result
   end
 
-  # Finds legislation numacs that have matching article text, using direct SQL
-  # to avoid ActiveRecord subquery overhead.
+  # The hold list stays small. Materialize its active row IDs once for a
+  # statement, including a reappeared variant or a replacement canonical ID.
+  def self.current_article_filter
+    return '1=1' unless Article.connection_pool.with_connection { |db| db.data_source_exists?('reviewed_article_holds') }
+
+    <<~SQL.squish
+      articles.id NOT IN (
+        SELECT a.id FROM reviewed_article_holds h
+        JOIN reviewed_article_editions e ON e.content_numac=h.content_numac AND e.language_id=h.language_id AND e.article_title=h.article_title
+        CROSS JOIN articles a
+        WHERE a.content_numac=h.content_numac AND a.language_id=h.language_id AND a.article_title IN (e.article_title,e.variant_title))
+    SQL
+  end
+  private_class_method :current_article_filter
+
   def self.find_article_text_matches(term, _scope, sqlite)
     like_pattern = "%#{sanitize_sql_like(term)}%"
-    conn = ActiveRecord::Base.connection
+    matches = Article.where('LOWER(articles.article_text) LIKE ?', like_pattern).where(current_article_filter)
 
     if sqlite
       # Narrow with the FTS index, verify with LIKE. This branch used to join
@@ -569,34 +582,9 @@ class LawSearchService
       # subquery: joining an FTS table directly lets the planner re-run the
       # search per row (measured at 26 minutes on one phrase).
       match_query = fts_phrase_query(term)
-      if match_query
-        sql = <<~SQL.squish
-          SELECT DISTINCT a.content_numac, a.language_id
-          FROM articles a
-          WHERE a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)
-            AND LOWER(a.article_text) LIKE ?
-          LIMIT 500
-        SQL
-        conn.select_rows(sql, 'ArticleTextFts', [match_query, like_pattern])
-      else
-        # No tokenizable words (punctuation-only or too short): bounded LIKE.
-        sql = <<~SQL.squish
-          SELECT DISTINCT content_numac, language_id
-          FROM articles
-          WHERE LOWER(article_text) LIKE ?
-          LIMIT 500
-        SQL
-        conn.select_rows(sql, 'ArticleTextLike', [like_pattern])
-      end
-    else
-      sql = <<~SQL.squish
-        SELECT DISTINCT content_numac, language_id
-        FROM articles
-        WHERE LOWER(article_text) LIKE ?
-        LIMIT 500
-      SQL
-      conn.select_rows(sql, 'ArticleTextLike', [like_pattern])
+      matches = matches.where('articles.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)', match_query) if match_query
     end
+    matches.distinct.limit(500).pluck(:content_numac, :language_id)
   rescue StandardError => e
     Rails.logger.warn("Article text match failed: #{e.class}: #{e.message}")
     []
@@ -623,21 +611,14 @@ class LawSearchService
     # Build AND condition for each token in article text (and optionally tags)
     # Each token must be present in either article text or tags.
     # LIMIT 1 inside EXISTS prevents scanning all 2.8M articles per outer row.
-    conditions = tokens.map do
-      if search_tags
-        '(EXISTS (SELECT 1 FROM articles WHERE articles.content_numac = legislation.numac AND articles.language_id = legislation.language_id AND LOWER(articles.article_text) LIKE ? LIMIT 1) OR LOWER(tags) LIKE ?)'
-      else
-        'EXISTS (SELECT 1 FROM articles WHERE articles.content_numac = legislation.numac AND articles.language_id = legislation.language_id AND LOWER(articles.article_text) LIKE ? LIMIT 1)'
-      end
-    end.join(' AND ')
-
-    binds = if search_tags
-              tokens.flat_map { |token| ["%#{sanitize_sql_like(token)}%", "%#{sanitize_sql_like(token)}%"] }
-            else
-              tokens.map { |token| "%#{sanitize_sql_like(token)}%" }
-            end
-
-    result = scope.where(conditions, *binds).distinct
+    articles = Article.where('articles.content_numac = legislation.numac AND articles.language_id = legislation.language_id')
+                      .where(current_article_filter).select('1').limit(1)
+    result = tokens.reduce(scope) do |relation, token|
+      pattern = "%#{sanitize_sql_like(token)}%"
+      matches = scope.where(articles.where('LOWER(articles.article_text) LIKE ?', pattern).arel.exists)
+      matches = matches.or(scope.where('LOWER(tags) LIKE ?', pattern)) if search_tags
+      relation.and(matches)
+    end.distinct
     instrument_strategy(:search_in_text_flexible, title_length: normalize_query(title).length, token_count: tokens.size)
     result
   end
@@ -803,6 +784,7 @@ class LawSearchService
       SQL
       .joins('INNER JOIN articles_fts ON articles_fts.rowid = articles.rowid')
       .where('articles_fts MATCH ?', fts_query)
+      .where(current_article_filter)
       .distinct
   end
   private_class_method :by_article_text, :execute_article_fts_search
@@ -818,6 +800,7 @@ class LawSearchService
                 AND articles.language_id = legislation.language_id
              SQL
              .where('LOWER(articles.article_text) LIKE ?', like_pattern)
+             .where(current_article_filter)
              .distinct
 
     instrument_strategy(:article_like, title_length: term.length)

@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.151] - 2026-12-03
+
+### Fixed
+
+- Once the reviewed editions are activated, the Dutch and French law pages show how 29 provisions of the Flemish Spatial Planning Code changed on 1 April 2026. The earlier texts remain available in article history and for dated chatbot questions. Current-text searches use the reviewed wording and exclude articles held for review after a source change.
+
 ## [1.1.150] - 2026-12-03
 
 ### Fixed

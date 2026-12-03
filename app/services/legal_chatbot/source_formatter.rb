@@ -52,7 +52,7 @@ module LegalChatbot
           # (including staging) and deep-links to the retrieved article. A
           # binding German original (language 3, gesetzguide only) opens the
           # German text of the page. A regional version opens its own text.
-          url: numac.present? ? "/laws/#{numac}#{german_language_query(language_id)}#{source_article_anchor(article_title)}" : nil,
+          url: numac.present? ? "/laws/#{numac}#{edition_language_query(numac, language_id)}#{source_article_anchor(article_title)}" : nil,
           language: SOURCE_LANGUAGE_LABELS[language_id.to_i]
         }.merge(source_metadata(article, source_kind: 'legislation', authority_kind: 'legislation'))
       end
@@ -183,12 +183,6 @@ module LegalChatbot
                 end
         metadata[key] = value unless value.nil?
       end
-    end
-
-    # "?language_id=3" for a binding German original, whose card opens the
-    # German text of the law page on gesetzguide; '' for NL and FR.
-    def german_language_query(language_id)
-      language_id == GermanArticleSearch::GERMAN_LANGUAGE_ID ? "?language_id=#{language_id}" : ''
     end
   end
 end

@@ -1,0 +1,39 @@
+<% source_language = @edition.language_id == 2 ? 'fr' : 'nl' %>
+<% unless turbo_frame_request? %>
+  <% law_name = source_language == 'fr' ? "Code flamand de l’aménagement du territoire" : 'Vlaamse Codex Ruimtelijke Ordening' %>
+  <% law_url = law_path(@edition.content_numac, language_id: @edition.language_id, anchor: article_id_from_toc_line(@edition.article_title)) %>
+  <meta name="chatbot-context" data-context-type="law" data-law-title="<%= law_name %>"
+        data-law-numac="<%= @edition.content_numac %>" data-law-url="<%= law_url %>"
+        data-law-article="<%= @edition.article_title %>" data-law-as-of="<%= @day.iso8601 %>" data-law-language="<%= source_language %>">
+  <%= link_to law_name, law_url, lang: source_language %>
+  <h1 class="font-bold text-xl"><%= @title %></h1>
+<% end %>
+<%= turbo_frame_tag "reviewed-history-#{@edition.previous_id}", target: ('_top' unless turbo_frame_request?) do %>
+  <section class="my-3 space-y-3" aria-label="<%= @title %>">
+    <% location = { numac: @edition.content_numac, language_id: @edition.language_id, article: @edition.article_title } %>
+    <% effective = Date.iso8601(@edition.effective_on) %>
+    <nav class="flex flex-wrap gap-3" aria-label="<%= t('reviewed_history.history') %>">
+      <% if @edition.previous_from %>
+        <%= link_to t('reviewed_history.interval', from: l(Date.iso8601(@edition.previous_from)), until: l(effective - 1)),
+                    reviewed_article_history_path(**location, as_of: (effective - 1).iso8601) %>
+      <% end %>
+      <%= link_to t('reviewed_history.change', date: l(effective)), reviewed_article_history_path(**location, as_of: effective.iso8601) %>
+    </nav>
+    <%= form_with url: reviewed_article_history_path(numac: @edition.content_numac), method: :get do |form| %>
+      <%= hidden_field_tag :article, @edition.article_title, id: nil %>
+      <%= hidden_field_tag :language_id, @edition.language_id, id: nil %>
+      <%= form.label :as_of, t('reviewed_history.date_label'), for: "reviewed-day-#{@edition.previous_id}" %>
+      <%= form.date_field :as_of, id: "reviewed-day-#{@edition.previous_id}", value: @day.iso8601, required: true %>
+      <%= form.submit t('reviewed_history.show') %>
+    <% end %>
+    <% if @wording %>
+      <div class="whitespace-pre-line" lang="<%= source_language %>" data-reviewed-wording><%= @wording %></div>
+    <% else %>
+      <p role="status"><%= t('reviewed_history.unknown', date: l(@day)) %></p>
+    <% end %>
+    <p>
+      <%= link_to t('reviewed_history.decree', article: @edition.basis_article), law_path(numac: ReviewedArticleEdition::AMENDING_DECREE, language_id: @edition.language_id, anchor: "art-#{@edition.basis_article}"), data: { turbo_frame: '_top' } %>
+      · <%= link_to t('reviewed_history.archive'), 'https://codex.vlaanderen.be/PrintDocument.ashx?id=1018245&datum=2026-03-31&geannoteerd=false&print=true', data: { turbo_frame: '_top' } %>
+    </p>
+  </section>
+<% end %>

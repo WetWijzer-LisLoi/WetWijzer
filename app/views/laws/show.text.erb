@@ -38,16 +38,17 @@ Justel: <%= @law.justel %>
 <%- end -%>
 <%- if @articles.present? -%>
 <%- @articles.each do |article| -%>
+<%- body = reviewed_reader_body(article, @reviewed_article_holds) -%>
 <%- art_type = determine_article_type(article.article_title, article.article_text, article.article_type) -%>
 <%- if art_type == :section_heading || art_type == :abolished_section -%>
 
-== <%= raw html_to_plain_text(article.article_text.to_s).squish %> ==
+== <%= raw html_to_plain_text(body).squish %> ==
 
 <%- else -%>
 <%- if article.article_title.present? && article.article_title.strip != '#' -%>
 <%= article.article_title.strip %>
 <%- end -%>
-<%= raw html_to_plain_text(article.article_text.to_s).gsub(/\r\n?/, "\n").gsub(/\n{3,}/, "\n\n").strip %>
+<%= raw html_to_plain_text(body).gsub(/\r\n?/, "\n").gsub(/\n{3,}/, "\n\n").strip %>
 
 <%- end -%>
 <%- end -%>

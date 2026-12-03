@@ -19,6 +19,7 @@ module ClassicRouting
   # and the static legal notices.
   CLASSIC_PAGES = {
     'laws' => %w[index show],
+    'reviewed_article_histories' => %w[show],
     'legal_pages' => %w[about accessibility ai_security contact faq imprint legal_changes privacy terms]
   }.freeze
 
