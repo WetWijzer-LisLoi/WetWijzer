@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-05
+
+### Fixed
+
+- The Flemish parliamentary import waits for the definitive PDF, rechecks earlier preliminary editions, and reads the filing date from current cover pages.
+
 ## [1.3.0] - 2026-12-04
 
 ### Changed
