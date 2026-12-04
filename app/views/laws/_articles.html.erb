@@ -461,7 +461,7 @@
                  data-permalink="<%= permalink %>"
                  data-source="#article-text-<%= permalink %>">
               <div class="flex-1 min-w-0" <%= tag.attributes(id: ("article-text-#{permalink}" unless history)) %>>
-                <% if @reviewed_article_holds&.include?(article.article_title) %>
+                <% if @reviewed_article_holds&.include?(article.article_title) && !(history&.chosen && history.selected.annex? && !history.selected.current?) %>
                   <strong><%= article.article_title %></strong>
                   <p role="status"><%= t('reviewed_history.source_changed') %></p>
                 <% elsif history %>

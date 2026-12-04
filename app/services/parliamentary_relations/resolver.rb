@@ -19,8 +19,10 @@ module ParliamentaryRelations
     # status: :linked or :unavailable; nil stands for no Vlaams documents
     Vlaams = Data.define(:status, :items, :count)
 
-    VLAAMS_SQL = 'SELECT id, titel, document_type, nummer, zittingsjaar, pdf_url FROM documents WHERE numac = ? ' \
-                 'ORDER BY zittingsjaar, CAST(nummer AS INTEGER), id LIMIT ?'
+    VLAAMS_FIELDS = 'id, titel, document_type, nummer, zittingsjaar, pdf_url FROM documents WHERE numac = ? ' \
+                    'ORDER BY zittingsjaar, CAST(nummer AS INTEGER), id LIMIT ?'
+    VLAAMS_SQL = "SELECT NULL, #{VLAAMS_FIELDS}".freeze
+    VLAAMS_WITH_SOURCE_SQL = "SELECT api_id, #{VLAAMS_FIELDS}".freeze
 
     def initialize(numac, locale: I18n.locale)
       @numac = numac.to_s
@@ -70,15 +72,35 @@ module ParliamentaryRelations
       count = db.execute('SELECT COUNT(*) FROM documents WHERE numac = ?', [@numac]).first.first.to_i
       return if count.zero?
 
-      items = db.execute(VLAAMS_SQL, [@numac, PREVIEW_LIMIT]).map do |id, title, type, number, session, pdf|
-        { id: id, title: title, document_type: type, label: [session, number].compact_blank.join(' nr. '),
-          pdf_url: pdf.presence }
+      # Older source stores already support external PDF links but do not carry the
+      # publisher's stable api_id. Only point into the reader for a catalogued source.
+      has_source_ids = db.execute('PRAGMA table_info(documents)').any? { |column| column[1] == 'api_id' }
+      rows = db.execute(has_source_ids ? VLAAMS_WITH_SOURCE_SQL : VLAAMS_SQL, [@numac, PREVIEW_LIMIT])
+      mapped_ids = catalogued_flemish_ids(rows.map(&:first).compact)
+      items = rows.map do |source_id, id, title, type, number, session, pdf|
+        item = { id: id, title: title, document_type: type, label: [session, number].compact_blank.join(' nr. '), pdf_url: pdf.presence }
+        item[:source_id] = source_id if mapped_ids.include?(source_id)
+        item
       end
       Vlaams.new(status: :linked, items: items, count: count)
     rescue SQLite3::Exception => e
       unavailable_vlaams(e.message)
     ensure
       db&.close
+    end
+
+    def catalogued_flemish_ids(ids)
+      return [] if ids.empty? || !File.file?(ParliamentaryRelations.chamber_db_path)
+
+      db = ParliamentaryRelations.chamber_db
+      return [] unless RegionalParliamentarySource.available?(db)
+
+      db.execute(<<~SQL, [ids.to_json]).flatten
+        SELECT r.source_id FROM regional_parliamentary_sources r JOIN documents d ON d.id=r.document_id AND d.parliament=r.parliament
+        WHERE r.parliament='vlaams' AND r.source_id IN (SELECT value FROM json_each(?))
+      SQL
+    rescue SQLite3::Exception
+      [] # The independently available source PDF remains usable.
     end
 
     def unavailable_vlaams(reason)

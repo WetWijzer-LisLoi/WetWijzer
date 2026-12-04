@@ -403,9 +403,9 @@
           [case I18n.locale when :fr then 'Tous' when :de then 'Alle' when :en then 'All' else 'Alle' end, ''],
           [case I18n.locale when :fr then 'Chambre' when :de then 'Abgeordnetenkammer' when :en then 'Chamber' else 'Kamer' end, 'chamber'],
           [case I18n.locale when :fr then 'Sénat' when :de then 'Senat' when :en then 'Senate' else 'Senaat' end, 'senate'],
-          ['Vlaams Parlement', 'vlaams'],
-          ['Brussels Parlement', 'brussels'],
-          ['Waals Parlement', 'waals']
+          [t('public_navigation.parliaments.vlaams'), 'vlaams'],
+          [t('public_navigation.parliaments.brussels'), 'brussels'],
+          [t('public_navigation.parliaments.waals'), 'waals']
           ], ParliamentarySearchService.normalize_parliament(params[:parl_parliament])),
           {},
           { class: "w-full text-sm rounded-md border-gray-300/60 dark:border-white/20 bg-white/50 dark:bg-gray-800/60 dark:text-gray-200" }

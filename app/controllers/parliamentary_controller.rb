@@ -109,6 +109,19 @@ class ParliamentaryController < ApplicationController
     @db_unavailable = true
   end
 
+  # The source's public key and the shared catalogue ID are independent identities.
+  def regional
+    return head :service_unavailable unless File.file?(chamber_db_path)
+
+    id = RegionalParliamentarySource.document_id(chamber_db, params[:source], params[:source_id])
+    return head :not_found unless id
+
+    redirect_to parliamentary_path(id, same_language: 1), allow_other_host: false
+  rescue SQLite3::Exception => e
+    Rails.logger.warn("[Parliamentary] Regional reader unavailable (#{e.class})")
+    head :service_unavailable
+  end
+
   # GET /parlement/:id
   def show
     doc = chamber_db.execute(
@@ -154,7 +167,7 @@ class ParliamentaryController < ApplicationController
       # Fetch all sibling documents in the same dossier for navigation
       @siblings = chamber_db.execute(
         "SELECT id, document_number, document_type, substr(title,1,120), #{ParliamentaryHelper::OWN_HEADING_SQL} " \
-        'FROM documents WHERE parliament = ? AND legislature = ? AND dossier_number = ? AND language = ? ORDER BY document_number',
+        "FROM documents WHERE parliament = ? AND legislature IS ? AND (legislature IS NOT NULL OR parliament = 'vlaams') AND dossier_number = ? AND language = ? ORDER BY document_number",
         [@document[:parliament], @document[:legislature], @document[:dossier_number], @document[:language]]
       ).map do |row|
         # The dossier's key goes with each row, so the timeline reads the type the page reads
@@ -165,7 +178,7 @@ class ParliamentaryController < ApplicationController
       end
 
       # Fetch enriched dossier metadata from the dossiers table (scraped from dekamer.be fiche)
-      if @document[:legislature].present? && @document[:dossier_number].present?
+      if RegionalParliamentarySource::PARLIAMENTS.exclude?(@document[:parliament]) && @document[:legislature].present? && @document[:dossier_number].present?
         dossier_num = @document[:dossier_number].to_s.gsub(/\D/, '').to_i
         dossier_row = chamber_db.execute(
           'SELECT status, commission, auteurs, eurovoc_tags, filing_date, vote_result, vote_date, type, rapporteurs, grondwet_artikel, dossier_url FROM dossiers WHERE legislature = ? AND nummer = ?',
@@ -570,7 +583,21 @@ class ParliamentaryController < ApplicationController
   end
 
   def document_source(filters)
-    covered_by_index?(filters) ? COVERING_DOCUMENT_INDEX : 'documents'
+    covered_by_index?(filters) ? covering_document_source : 'documents'
+  end
+
+  # Databases built by scrape_kamer use a different name for the same five-column index.
+  def covering_document_source
+    @covering_document_source ||= begin
+      names = chamber_db.execute('PRAGMA index_list(documents)').map { |row| row[1] }
+      if names.include?('idx_documents_unique')
+        COVERING_DOCUMENT_INDEX
+      elsif names.include?('idx_unique_doc')
+        'documents INDEXED BY idx_unique_doc'
+      else
+        'documents'
+      end
+    end
   end
 
   # Nothing in the repository builds this corpus's indexes, so a date order is given only where the index exists. Without it a
@@ -594,7 +621,7 @@ class ParliamentaryController < ApplicationController
     end
     inner = { parliament: filters[:parliament], language: filters[:lang], legislature: filters[:legislature].presence&.to_i }.compact_blank
     if filters[:parliament].present? || filters[:legislature].present?
-      conditions << "id IN (SELECT id FROM #{COVERING_DOCUMENT_INDEX} WHERE #{inner.keys.map { |column| "#{column} = ?" }.join(' AND ')})"
+      conditions << "id IN (SELECT id FROM #{covering_document_source} WHERE #{inner.keys.map { |column| "#{column} = ?" }.join(' AND ')})"
       params.concat(inner.values)
     elsif filters[:lang].present?
       conditions << 'language = ?'
@@ -676,7 +703,7 @@ class ParliamentaryController < ApplicationController
   end
 
   # order is ours, built from fixed words, never the reader's text.
-  def document_page(where_clause, params, order, limit, offset, source = COVERING_DOCUMENT_INDEX)
+  def document_page(where_clause, params, order, limit, offset, source = covering_document_source)
     sql = <<~SQL.squish
       WITH page_ids AS MATERIALIZED (
         SELECT id FROM #{source} #{where_clause} ORDER BY #{order} LIMIT ? OFFSET ?
@@ -700,10 +727,17 @@ class ParliamentaryController < ApplicationController
   end
 
   def available_parliaments
-    # Cache for 24h - parliament codes change very rarely
-    Rails.cache.fetch('parliamentary_available_parliaments', expires_in: 24.hours, race_condition_ttl: 30.seconds) do
+    # Resolve the regional registry by its primary key so its first published row appears
+    # immediately, even when the ordinary catalogue list was cached earlier today.
+    cached = Rails.cache.fetch(['parliamentary_available_parliaments', chamber_db_path], expires_in: 24.hours, race_condition_ttl: 30.seconds) do
       chamber_db.execute('SELECT DISTINCT parliament FROM documents WHERE parliament IS NOT NULL ORDER BY parliament').map(&:first)
     end
+    return cached unless RegionalParliamentarySource.available?(chamber_db)
+
+    recovered = RegionalParliamentarySource::PARLIAMENTS.select do |source|
+      chamber_db.get_first_value('SELECT 1 FROM regional_parliamentary_sources WHERE parliament=? LIMIT 1', [source])
+    end
+    (cached | recovered).sort
   end
 
   # The list the combined /laws form offers too, kept per corpus file.
@@ -714,6 +748,8 @@ class ParliamentaryController < ApplicationController
   def enrich_with_dossier_status(documents)
     return if documents.blank?
 
+    # Dossier metadata and roll-call votes come from the federal Chamber's fiches.
+    documents = documents.reject { |doc| RegionalParliamentarySource::PARLIAMENTS.include?(doc[:parliament]) }
     # Build lookup: collect unique (legislature, dossier_nummer) pairs from documents
     doc_keys = documents.filter_map do |doc|
       next unless doc[:dossier_number].present?
@@ -752,6 +788,7 @@ class ParliamentaryController < ApplicationController
   # Load roll-call vote details for a dossier (used in show action)
   def load_vote_details(db_handle:)
     @vote_details = []
+    return if @document && RegionalParliamentarySource::PARLIAMENTS.include?(@document[:parliament])
     return unless @document && @document[:dossier_number].present? && @document[:legislature].present?
 
     dossier_num = @document[:dossier_number].to_s.gsub(/\D/, '').to_i

@@ -25,7 +25,7 @@
 <div class="max-w-5xl mx-auto px-4 py-6" lang="<%= @language %>" data-article-history-pilot>
   <h1 class="text-2xl font-semibold mb-1"><%= labels[:title] %></h1>
   <p class="text-gray-600 dark:text-gray-300 mb-1">NUMAC <%= @numac %>, <%= @article.sub('Art.', 'Art. ') %></p>
-  <p class="text-sm text-gray-500 dark:text-gray-400 mb-4"><%= labels[:base] %></p>
+  <p class="text-sm text-gray-500 dark:text-gray-400 mb-4"><%= history_annex_source(@selected || @versions.first, @language) || labels[:base] %></p>
 
   <% if @variants.size > 1 %>
     <nav class="flex gap-2 mb-4" aria-label="<%= labels[:variant] %>" data-pilot-variants>
@@ -66,7 +66,7 @@
             <span class="block text-xs text-gray-600 dark:text-gray-300" data-pilot-note><%= version.note %></span>
           <% end %>
           <% if version.source_url.present? %>
-            <a href="<%= version.source_url %>" class="block text-xs underline" rel="noopener" target="_blank"><%= labels[:source] %><%= " #{format('%03d', version.first_version)}" if version.first_version %></a>
+            <a href="<%= version.source_url %>" class="block text-xs underline" rel="noopener" target="_blank"><%= history_annex_source(version, @language) || labels[:source] %><%= " #{format('%03d', version.first_version)}" if version.first_version %></a>
           <% end %>
         </li>
       <% end %>

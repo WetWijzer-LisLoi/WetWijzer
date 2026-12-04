@@ -30,6 +30,10 @@ Rails.application.routes.draw do
   end
 
   get 'laws/:numac/article_history', to: 'reviewed_article_histories#show', as: 'reviewed_article_history'
+  # Older servers have no route here. They cannot fill an already-open Annex
+  # archive page with the generic current frame after an application rollback.
+  get 'laws/2017040191/history/articles', to: 'laws#articles', as: 'logies_annex_history_articles',
+                                          defaults: { numac: '2017040191', annex_history_frame: true }
 
   get :up, to: 'rails/health#show'
 
@@ -63,6 +67,9 @@ Rails.application.routes.draw do
   # Parliamentary preparatory works
   get 'parliamentary_work', to: 'parliamentary#index', as: 'parliamentary_work'
   get 'parliamentary_work/:id', to: 'parliamentary#show', as: 'parliamentary', constraints: { id: /\d+/ }
+
+  get 'parliamentary_work/:source/:source_id', to: 'parliamentary#regional', as: 'regional_parliamentary',
+                                               constraints: { source: /vlaams|waals/, source_id: /[1-9]\d{0,17}/ }
 
   # SEO: 301 redirect old chamber URL format (e.g. /parliamentary_work/chamber/4611 → /parliamentary_work/4611)
   get 'parliamentary_work/chamber/:id', to: redirect(status: 301) { |params, _req| "/parliamentary_work/#{params[:id]}" },

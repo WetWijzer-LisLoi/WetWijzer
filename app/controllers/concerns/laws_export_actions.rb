@@ -277,6 +277,13 @@ module LawsExportActions
   # The stored article, raw source pair and dated historical wording stay exact.
   def reviewed_export_articles(articles, language_id, plain:)
     numac = params[:numac].to_s
+    if numac == LogiesAnnex6::NUMAC && LogiesAnnex6.held?(language_id)
+      return articles.map do |article|
+        next article unless article.article_title == LogiesAnnex6::KEY
+
+        article.dup.tap { |copy| copy.article_text = helpers.reviewed_reader_body(article, [LogiesAnnex6::KEY]) }
+      end
+    end
     return articles unless ReviewedArticleEdition.reviewed_articles(numac, language_id)
 
     held = ReviewedArticleEdition.held_titles(numac, language_id)

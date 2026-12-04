@@ -21,6 +21,8 @@ class ReviewedArticleEdition < ReadonlyRecord
   end
 
   def self.held_titles(numac, language_id)
+    return LogiesAnnex6.held?(language_id) ? Set[LogiesAnnex6::KEY] : Set.new if numac == LogiesAnnex6::NUMAC
+
     return Set.new unless numac == VCRO && %w[1 2].include?(language_id.to_s)
     return Set.new unless connection_pool.with_connection { |db| db.data_source_exists?(Hold.table_name) }
 

@@ -8,6 +8,19 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
+### Changed
+
+- The legislation text search can include an indexed explanatory report. A phrase found only in the report leads to its law. Exact searches preserve units such as “7 m²”.
+- Article history can display the reviewed 2017 and 2023 texts of Annex 6 to the Flemish tourist accommodation decree in Dutch and French once those editions are activated.
+- Reviewed Flemish and Walloon parliamentary documents can be searched, opened and bookmarked in their original language after import.
+
+### Fixed
+
+- A saved comparison link shows the article text when its only recorded wording matches the current text. In that case the history panel omits the comparison control.
+- The reviewed correction for Cassation judgment P.23.1086.N links it to the food-chain decrees of 22 February 2001 and 14 November 2003. After the correction is applied, subsequent imports preserve those references.
+
 ## [1.1.153] - 2026-12-03
 
 ### Fixed

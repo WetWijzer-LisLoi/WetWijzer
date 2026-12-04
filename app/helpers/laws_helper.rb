@@ -86,10 +86,10 @@ module LawsHelper
     return '' unless article
 
     body = article.article_text.to_s
+    return t('reviewed_history.source_changed', locale: article.language_id == 1 ? :nl : :fr) if holds&.include?(article.article_title)
     return body unless article.content_numac == ReviewedArticleEdition::VCRO
-    return ReviewedArticleEdition.escape_decree_notes(body.tr("\u00A0", ' ')) unless holds&.include?(article.article_title)
 
-    t('reviewed_history.source_changed', locale: article.language_id == 1 ? :nl : :fr)
+    ReviewedArticleEdition.escape_decree_notes(body.tr("\u00A0", ' '))
   end
 
   def comparison_heading(article, holds)

@@ -1,0 +1,8 @@
+<%= turbo_frame_tag frame do %>
+  <p role="status" data-annex-history-unavailable><%= t('reviewed_history.annex_unavailable') %></p>
+  <% if @reviewed_article_holds&.include?(LogiesAnnex6::KEY) && (source = @history_pilot&.annex_replacement_source(@history_language)) %>
+    <p><%= link_to t('reviewed_history.annex_replacement'), source, rel: 'noopener' %></p>
+  <% end %>
+  <%= link_to t('reviewed_history.annex_reader'), law_path(@law, language_id: @language_id),
+              data: { turbo_frame: '_top' } %>
+<% end %>

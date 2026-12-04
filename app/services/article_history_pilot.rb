@@ -3,7 +3,7 @@
 # Reads the article-history pilot database built by lib/wetwijzer_updater/article_history_pilot.py from Justel's
 # archived versions (Sol 2026-11-16 11:23:30Z: Judicial Code part I, articles 18, 19, 20 and 42, Dutch and French).
 #
-# The law reader serves it on production for Judicial Code Part I in Dutch and French only (reader_language); the
+# The production reader exposes the verified bilingual scopes in reader_language; the
 # diagnostic page stays local (available?). Each distinct wording is stored
 # once (texts); each period points at a wording or is an explicit gap (status 'unknown'). A period's start is the day
 # Justel's listing gives as the previous wording's end (exclusive), or unknown; its end is the day before the next
@@ -12,16 +12,19 @@
 class ArticleHistoryPilot
   Version = Struct.new(:id, :status, :body, :valid_from, :valid_from_basis, :valid_until, :valid_until_basis,
                        :inline_effective, :start_check, :introduced_by, :published, :first_version, :last_version,
-                       :source_url, :captured_at, :note, :text_id, :change_kind, :not_before, keyword_init: true) do
+                       :source_url, :captured_at, :note, :text_id, :change_kind, :not_before, :current_under_review, keyword_init: true) do
+    def annex? = %w[codex_annex gazette_annex].include?(valid_from_basis)
     def text? = status == 'text'
     # The sources give two entry-into-force days for the wording (note names both): not in force as a fact.
     def disputed? = status == 'disputed'
-    def current? = valid_until_basis == 'open'
+    def current? = valid_until_basis == 'open' && !current_under_review
     def start_known? = valid_from.present?
 
     # True when the period covers the ISO day. A period with an unknown start covers the days up to its end, but not
     # before its not_before bound (the previous wording's known start, or a regional variant's first day).
     def covers?(day)
+      return day == valid_from if current_under_review
+
       lower = valid_from || not_before
       (lower.nil? || lower <= day) && (valid_until.nil? || valid_until >= day)
     end
@@ -37,10 +40,8 @@ class ArticleHistoryPilot
   end
 
   # The law reader (LawsController#set_history_pilot), production included (Sol 2026-11-20 12:04:51Z and 12:06:26Z, at
-  # the owner's request): on production only Judicial Code Part I, and only its Dutch and French texts. Part II
-  # (1967101053), any other law and the German text never reach the archive there. Removing the NUMAC below turns the
-  # reader off on production; nothing else can turn on another law.
-  PRODUCTION_NUMACS = %w[1967101052].freeze
+  # the owner's request): either Judicial Code Part I or the verified Annex 6 after corpus activation.
+  PRODUCTION_NUMACS = ['1967101052', LogiesAnnex6::NUMAC].freeze
   READER_LANGUAGES = { 1 => 'nl', 2 => 'fr' }.freeze
 
   def self.production_numacs = PRODUCTION_NUMACS
@@ -65,11 +66,13 @@ class ArticleHistoryPilot
     language = READER_LANGUAGES[language_id.to_i]
     return if language.nil? || !File.file?(db_path)
     return if Rails.env.production? && !production_numacs.include?(numac.to_s)
+    return if numac.to_s == LogiesAnnex6::NUMAC && !LogiesAnnex6.published?
 
     language
   end
 
-  def initialize(path = self.class.db_path)
+  def initialize(path = self.class.db_path, withhold_annex_current: nil)
+    @withhold_annex_current = withhold_annex_current
     @db = SQLite3::Database.new(path, readonly: true)
     @db.results_as_hash = true
   end
@@ -260,7 +263,26 @@ class ArticleHistoryPilot
     end
   end
 
-  def self.version_name(version) = version.first_version ? format('%03d', version.first_version) : 'current'
+  def self.version_name(version)
+    return version.valid_from if version.annex? && !version.current?
+
+    version.first_version ? format('%03d', version.first_version) : 'current'
+  end
+
+  # A separate evidence file may provide individual annex periods without a complete snapshot of the act.
+  def annex_keys(numac, language)
+    @db.execute(<<~SQL, [numac, language]).map { |row| row['article'] }
+      SELECT DISTINCT article FROM periods WHERE numac = ? AND language = ?
+      AND valid_from_basis IN ('codex_annex', 'gazette_annex') ORDER BY article
+    SQL
+  end
+
+  def annex_replacement_source(language)
+    @db.get_first_value(<<~SQL, [LogiesAnnex6::NUMAC, language, LogiesAnnex6::KEY, LogiesAnnex6::REPLACEMENT_START])
+      SELECT s.url FROM periods p JOIN sources s ON s.id=p.source_id AND s.numac=p.numac AND s.language=p.language
+      WHERE p.numac=? AND p.language=? AND p.article=? AND p.valid_from=? AND s.full=0
+    SQL
+  end
 
   # Justel's archive of the law: the latest archived version's page, which lists every version.
   def archive_url(numac, language)
@@ -280,10 +302,16 @@ class ArticleHistoryPilot
 
   # The article's periods in time order: the stored rows are written oldest first.
   def versions(numac, language, article, variant)
-    @db.execute(<<~SQL, [numac, language, article, variant]).map { |row| version_from(row, language) }
+    rows = @db.execute(<<~SQL, [numac, language, article, variant])
       SELECT p.*, t.body FROM periods p LEFT JOIN texts t ON t.id = p.text_id
       WHERE p.numac = ? AND p.language = ? AND p.article = ? AND p.variant = ? ORDER BY p.id
     SQL
+    held = @withhold_annex_current == language && numac == LogiesAnnex6::NUMAC && article == LogiesAnnex6::KEY
+    rows.map do |row|
+      version = version_from(row, language)
+      version.current_under_review = true if held && version.current?
+      version
+    end
   end
 
   # The wording on an ISO day: a known period first, else an unknown one, else the earliest wording whose start the

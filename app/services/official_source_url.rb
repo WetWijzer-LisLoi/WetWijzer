@@ -17,9 +17,11 @@ module OfficialSourceUrl
   # WW-SEC-15 refinement: the Justel link the updater scrapes into repeal_info.
   JUSTEL_HOSTS = %w[www.ejustice.just.fgov.be ejustice.just.fgov.be].freeze
 
+  REGIONAL_PARLIAMENT_HOSTS = { 'vlaams' => %w[docs.vlaamsparlement.be], 'waals' => %w[nautilus.parlement-wallon.be] }.freeze
+
   # The URL when it is http(s) on an official parliament host, else nil.
-  def self.parliamentary(url)
-    official(url, PARLIAMENT_HOSTS)
+  def self.parliamentary(url, parliament: nil)
+    official(url, REGIONAL_PARLIAMENT_HOSTS.fetch(parliament, PARLIAMENT_HOSTS))
   end
 
   # The URL when it is http(s) on the official Justel host, else nil.

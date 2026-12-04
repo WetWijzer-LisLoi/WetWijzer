@@ -95,7 +95,9 @@
                 <div class="text-sm text-gray-900 dark:text-white"><%= ParliamentaryHelper.repair_windows1252_controls(doc[:title].presence)&.truncate(80) || doc[:label] %></div>
                 <div class="text-xs text-gray-500 dark:text-gray-400"><%= [doc[:label], parliamentary_type_label(doc[:document_type])].compact_blank.join(' · ') %></div>
               <% end %>
-              <% if doc[:pdf_url].to_s.match?(%r{\Ahttps://}i) %>
+              <% if doc[:source_id] %>
+                <%= link_to body, regional_parliamentary_path(source: 'vlaams', source_id: doc[:source_id]), class: link_class %>
+              <% elsif doc[:pdf_url].to_s.match?(%r{\Ahttps://}i) %>
                 <%= link_to body, doc[:pdf_url], class: link_class, target: '_blank', rel: 'noopener noreferrer' %>
               <% else %>
                 <div class="rounded-lg p-2"><%= body %><span class="text-xs text-gray-500 dark:text-gray-400">(<%= t('related_sources.vlaams.no_document') %>)</span></div>

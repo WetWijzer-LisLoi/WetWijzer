@@ -23,8 +23,8 @@
              elsif history.shown_body
                print_article(history.shown_body, key, 'ART', source_numac: numac)
              end %>
-<% comparing = @history_compare.include?(key) && history.shown_body %>
-<% current_body = history_current_body(history) if comparing && history.compare_base %>
+<% comparing = @history_compare.include?(key) && history.compare_base && history.shown_body %>
+<% current_body = history_current_body(history) if comparing %>
 <% plain = printed && !open && !history.chosen && !comparing && (history.live? || !history.unresolved?) %>
 <div data-history-row="<%= key %>" data-history-state="<%= history_rendered_state(key) %>" <%= tag.attributes(data: { history_return_focus: ('' if history_focus?(key, 'close')) }) %>>
   <%= render 'laws/history_link', history: history, permalink: permalink %>
@@ -37,9 +37,7 @@
     <% if history.chosen && !open %>
       <p class="not-prose mb-1 text-xs text-gray-600 dark:text-gray-300" data-history-chosen="<%= key %>"><%= history_version_label(history.selected) %><% if history.off_date %> (<%= history_label(:off_date) % { date: history_day(@history_as_of) } %>)<% end %></p>
     <% end %>
-    <% if comparing && !history.compare_base %>
-      <p class="not-prose mb-1 text-xs text-gray-600 dark:text-gray-300" data-history-no-previous><%= history_label(:no_previous) %></p>
-    <% elsif comparing && current_body.blank? %>
+    <% if comparing && current_body.blank? %>
       <p class="not-prose mb-1 text-xs text-gray-600 dark:text-gray-300"><%= history_label(:current_unavailable) %></p>
     <% end %>
     <% if comparing && current_body.present? %>

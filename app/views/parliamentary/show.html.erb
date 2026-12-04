@@ -12,14 +12,14 @@
 <% if @document[:parliament] == 'senate'
      source_url = OfficialSourceUrl.parliamentary(@document[:url]) || "https://www.senate.be/www/?MIval=index_senate&MENUID=22101&LANG=#{dekamer_lang}"
      source_label = 'senate.be'
-   else
+   elsif @document[:parliament] == 'chamber'
      source_url = @document[:legislature].present? ? "https://www.dekamer.be/kvvcr/showpage.cfm?section=/flwb&language=#{dekamer_lang}&cfm=/site/wwwcfm/flwb/flwbn.cfm?legislat=#{@document[:legislature]}&dossierID=#{@document[:dossier_number]}" : nil
      source_label = 'dekamer.be'
    end %>
 <%# WW-SEC-11: only official parliament links leave this page; an imported
     URL of another scheme or host gives no link (OfficialSourceUrl). %>
 <% source_url = OfficialSourceUrl.parliamentary(source_url) %>
-<% pdf_url = OfficialSourceUrl.parliamentary(@document[:pdf_url]) %>
+<% pdf_url = OfficialSourceUrl.parliamentary(@document[:pdf_url], parliament: @document[:parliament]) %>
 
 <%# Chatbot context: enables the floating widget to offer document analysis. The row id of this language version and
     its language go with a question about this document (page_context, LegalChatbot::ViewedDocument; Sol 2026-11-30

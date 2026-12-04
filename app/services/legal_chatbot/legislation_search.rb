@@ -3666,7 +3666,13 @@ module LegalChatbot
     def self.without_review_holds(articles)
       held = {}
       articles.reject do |article|
-        next false unless (article[:numac] || article[:content_numac]) == ReviewedArticleEdition::VCRO
+        numac = article[:numac] || article[:content_numac]
+        if numac == LogiesAnnex6::NUMAC && article[:article_title].to_s.delete(' ').delete_suffix('.') == LogiesAnnex6::KEY
+          lang = article[:language_id].to_i
+          languages = [1, 2].include?(lang) ? [lang] : [1, 2]
+          next languages.any? { |id| held.fetch([numac, id]) { held[[numac, id]] = LogiesAnnex6.held?(id) } }
+        end
+        next false unless numac == ReviewedArticleEdition::VCRO
 
         number = article[:article_title].to_s[/\AArt\.\s*(\d+[._]\d+[._]\d+)(?:[._ ](?:TOEK\w*|DROIT\w*|FUT\w*))?\.?\z/i, 1]
         next false unless number

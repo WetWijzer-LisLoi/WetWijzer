@@ -257,6 +257,7 @@ class ParliamentarySearchService
     def query_condition(db, query, fields, exact:)
       binds = []
       linked_ids = fields.include?('title') ? Search::ParliamentaryLawMatches.document_ids(query, db: db) : []
+      linked_ids |= RegionalParliamentarySource.reference_ids(db, query.to_s.strip) if fields.include?('dossier_number')
       fts_expr = exact ? Search::QueryTerms.fts_phrase(query) : ParliamentaryFtsQuery.build(query, word: /\p{Word}+/, quote_words: true)
       if fts_expr.present? && fts_covers?(db, fields)
         # Quote each token so FTS5 punctuation (covid-19, art. 7, parentheses)

@@ -474,6 +474,7 @@ app/services/legal_references/registry.rb
 app/services/legal_references/run.rb
 app/services/legal_references/store.rb
 app/services/legal_references/summary.rb
+app/services/logies_annex6.rb
 app/services/mollie_api_client.rb
 app/services/mollie_checkout_service.rb
 app/services/mollie_configuration.rb
@@ -504,6 +505,7 @@ app/services/parliamentary_search_service.rb
 app/services/pending_second_factor.rb
 app/services/rack_attack_keys.rb
 app/services/rack_attack_throttled_page.rb
+app/services/regional_parliamentary_source.rb
 app/services/registration_admission_policy.rb
 app/services/registration_country_policy.rb
 app/services/retention/account_deletion_sweep_service.rb
@@ -572,6 +574,7 @@ app/views/jurisprudence/_reference.html.erb
 app/views/jurisprudence/_results.html.erb
 app/views/jurisprudence/index.html.erb
 app/views/jurisprudence/show.html.erb
+app/views/laws/_annex_history_unavailable.html.erb
 app/views/laws/_annulment_notice.html.erb
 app/views/laws/_annulment_status.html.erb
 app/views/laws/_article_exdec_section.html.erb

@@ -83,12 +83,9 @@
     <%
       # Generic page titles (the site's search page, its refusal page) come
       # from ParliamentaryHelper::GENERIC_PARL_TITLES, the one list.
-      parliament_labels = {
-        'kamer' => 'Kamer', 'chamber' => 'Kamer',
-        'senaat' => 'Senaat', 'senate' => 'Senaat',
-        'vlaams' => 'Vlaams Parlement', 'brussels' => 'Brussels Parlement',
-        'waals' => 'Waals Parlement', 'walloon' => 'Waals Parlement'
-      }
+      parliament_labels = t('public_navigation.parliaments').stringify_keys
+      parliament_labels = parliament_labels.merge('kamer' => parliament_labels['chamber'], 'senaat' => parliament_labels['senate'],
+                                                  'walloon' => parliament_labels['waals'])
       parl_sort = params[:parl_sort] == 'date_asc' ? 'date_asc' : 'date_desc'
       date_sorts = { 'date_desc' => t(:sort_date_desc), 'date_asc' => t(:sort_date_asc) }
     %>

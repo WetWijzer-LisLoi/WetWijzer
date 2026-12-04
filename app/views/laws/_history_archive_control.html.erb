@@ -20,9 +20,16 @@
         </label>
         <button type="submit" class="rounded border px-3 py-1"><%= history_label(:show) %></button>
       <% end %>
+      <% annexes = snapshots.empty? ? @history_pilot.annex_keys(params[:numac].to_s, @history_language) : [] %>
+      <% if annexes.any? %><p class="text-xs"><%= history_label(:annex_coverage) %></p><% end %>
       <p class="text-xs"><%= history_label(:available) %>:</p>
       <ol class="space-y-1 max-h-64 overflow-y-auto" data-history-snapshots>
         <%# The dates offered are the windows on which a saved page IS the law; any other date gives a composed view. %>
+        <% annexes.each do |key| %>
+          <% @history_pilot.article_versions(params[:numac].to_s, @history_language, key).each do |edition| %>
+            <li><%= link_to "#{key} · #{history_period(edition)}", history_law_path(@law, as_of: edition.valid_from, versions: {}, compare: []), data: { turbo_frame: '_top' }, class: 'underline' %></li>
+          <% end %>
+        <% end %>
         <% snapshots.select(&:exact?).reverse_each do |snapshot| %>
           <li>
             <%= link_to history_snapshot_label(snapshot),
@@ -35,7 +42,7 @@
       <% if (archive = @history_pilot.archive_url(params[:numac].to_s, @history_language)) %>
         <a href="<%= archive %>" rel="noopener" target="_blank" class="text-xs underline"><%= history_label(:justel_archive) %></a>
       <% end %>
-      <p class="text-xs text-gray-600 dark:text-gray-300"><%= history_label(:authentic) %></p>
+      <% if annexes.empty? %><p class="text-xs text-gray-600 dark:text-gray-300"><%= history_label(:authentic) %></p><% end %>
     </div>
   </details>
 </div>

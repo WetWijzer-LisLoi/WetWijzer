@@ -130,8 +130,11 @@ class LawsController < ApplicationController
   # before_action halts (e.g. the geo challenge), since after_action callbacks
   # only run for completed chains.
   after_action :set_classic_cache_headers, only: %i[index show]
-  # Article history (ArticleHistoryPilot): on production Judicial Code Part I in Dutch and French; locally any law the
-  # database covers.
+  # The activation can change while a request is rendering. SQLite's deferred
+  # read transaction keeps the eligibility check and the legal text on one snapshot.
+  around_action :with_logies_snapshot,
+                only: %i[show articles compare export_word export_word_compare export_odt export_odt_compare export_typst export_typst_compare],
+                if: -> { params[:numac] == LogiesAnnex6::NUMAC }
   before_action :set_history_pilot, only: %i[show articles]
   before_action :set_reviewed_article_links, only: %i[show articles]
   after_action :close_history_pilot, only: %i[show articles]
@@ -243,6 +246,9 @@ class LawsController < ApplicationController
   # @note The view uses the 'laws/show' template
   # @raise [ActiveRecord::RecordNotFound] if the law is not found
   def show
+    if request.headers['Turbo-Frame'] == 'history-art-n6' && annex_frame_unavailable?
+      return render_annex_unavailable('history-art-n6')
+    end
     # A step in one covered article's history answers with that article's frame alone (render_history_frame).
     return render_history_frame if history_frame_request?
 
@@ -269,6 +275,8 @@ class LawsController < ApplicationController
   #
   # @return [void]
   def articles
+    return render_annex_unavailable('law_articles') if annex_frame_unavailable?
+
     if history_snapshot_requested?
       set_view_preferences
       response.headers['Cache-Control'] = 'no-store'
@@ -284,7 +292,7 @@ class LawsController < ApplicationController
     # produce a new body, or browsers holding the old one revalidate to 304 and
     # keep it. Same reason the fragment key below is content-keyed.
     # The pilot's Versions controls are local and per request: never cached.
-    if @history_pilot || params[:numac] == ReviewedArticleEdition::VCRO
+    if @history_pilot || [ReviewedArticleEdition::VCRO, LogiesAnnex6::NUMAC].include?(params[:numac])
       response.headers['Cache-Control'] = 'no-store'
       return render(:articles, layout: false)
     end
@@ -567,14 +575,14 @@ class LawsController < ApplicationController
     return unless request.get? && response.successful?
     return unless classic_host? || request.format.text?
 
-    return no_store if action_name == 'show' && params[:numac] == ReviewedArticleEdition::VCRO
+    return no_store if action_name == 'show' && [ReviewedArticleEdition::VCRO, LogiesAnnex6::NUMAC].include?(params[:numac])
 
     expires_in(action_name == 'show' ? 6.hours : 30.minutes, public: true)
   end
 
   def set_reviewed_article_links
     scope = ReviewedArticleEdition.reviewed_articles(params[:numac], @language_id)
-    @reviewed_article_holds = ReviewedArticleEdition.held_titles(params[:numac], @language_id) if scope
+    @reviewed_article_holds = ReviewedArticleEdition.held_titles(params[:numac], @language_id) if scope || params[:numac] == LogiesAnnex6::NUMAC
     @reviewed_article_links = scope&.order(:article_title)&.pluck(:article_title, :variant_title, :variant_id)
                                    &.to_h { |title, variant, id| [title, [variant, id]] }
   end
@@ -721,23 +729,47 @@ class LawsController < ApplicationController
   # Sets the @language_id instance variable based on the resolved law
   # @return [void]
   HISTORY_KEY = %r{\AArt\.[0-9A-Za-z/_. -]{1,60}\z}
-  HISTORY_VERSION = /\A(?:\d{3}|current)\z/
+  HISTORY_VERSION = /\A(?:\d{3}|current|\d{4}-\d{2}-\d{2})\z/
   HISTORY_DAY = /\A\d{4}-\d{2}-\d{2}\z/
   HISTORY_FOCUS = %r{\A(Art\.[0-9A-Za-z/_. -]{1,60}):(open|close|older|newer|law|compare|item)\z}
 
-  # The article-history pilot's state, from the address only (so Back and a shared link restore it):
-  # as_of=YYYY-MM-DD picks the archived snapshot of that day; art_version[Art.19]=013 one article's wording (named
-  # by the archived version that first shows it, the same in both languages); art_compare[Art.19]=1 compares it
-  # with today's text. On the live article with no explicit choice, comparison starts from the preceding saved wording.
+  def with_logies_snapshot(&)
+    no_store
+    Article.transaction(joinable: false, &)
+  end
+
+  # A dated page and its Turbo frame are independent HTTP requests. Never put
+  # the ordinary corpus wording below an archive date after activation changed.
+  def annex_frame_unavailable?
+    return false unless params[:numac] == LogiesAnnex6::NUMAC && !classic_host? && request.format.html?
+    return false unless [1, 2].include?(@language_id.to_i)
+
+    day = params[:as_of].to_s
+    dated = day.match?(HISTORY_DAY) && valid_history_day?(day)
+    selected = history_hash(params[:art_version])[LogiesAnnex6::KEY]
+    requested = dated || selected || history_hash(params[:art_compare]).key?(LogiesAnnex6::KEY) ||
+                params[:history_focus].to_s.start_with?('Art.N6:')
+    return params[:annex_history_frame] == true || requested.present? unless @history_pilot
+    return false unless @reviewed_article_holds&.include?(LogiesAnnex6::KEY)
+    return false if %w[2017-04-01 2023-01-01].include?(selected) || (dated && day <= LogiesAnnex6::REPLACEMENT_START && selected.blank?)
+
+    dated || selected.present? || request.headers['Turbo-Frame'] == 'history-art-n6'
+  end
+
+  def render_annex_unavailable(frame)
+    render partial: 'laws/annex_history_unavailable', locals: { frame: frame }
+  end
+
+  # as_of picks the archived snapshot; art_version picks the individual wording and art_compare compares it with today's text.
   def set_history_pilot
     @history_versions = {}
     @history_compare = []
-    # Checked before the database is opened: Part I in Dutch or French on production, never another law or the
-    # German text (a German page used to count as Dutch here).
+    # Check the supported language and corpus activation before opening the archive.
     language = ArticleHistoryPilot.reader_language(params[:numac], @language_id)
     return unless language
 
-    pilot = ArticleHistoryPilot.new
+    held_language = language if params[:numac] == LogiesAnnex6::NUMAC && LogiesAnnex6.held?(@language_id)
+    pilot = ArticleHistoryPilot.new(withhold_annex_current: held_language)
     return pilot.close unless pilot.covers?(params[:numac].to_s, language)
 
     @history_pilot = pilot

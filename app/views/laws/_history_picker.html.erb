@@ -22,7 +22,7 @@
 <% step = history_focus?(key) ? @history_focus[1] : nil %>
 <% to = ->(version, name) { history_law_path(@law, versions: @history_versions.merge(key => ArticleHistoryPilot.version_name(version)), anchor: permalink, focus: [key, name]) } %>
 <% comparing = @history_compare.include?(key) %>
-<% present = { 'law' => chosen.present?, 'item' => !index.nil?, 'compare' => history.compare_base.present? || comparing }[step] %>
+<% present = { 'law' => chosen.present?, 'item' => !index.nil?, 'compare' => history.compare_base.present? }[step] %>
 <% back = @history_as_of.present? ? history_label(:back_to_law) : history_label(:back_to_current) %>
 <section class="not-prose my-2 rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-sm max-w-full" data-history-picker="<%= key %>" aria-label="<%= history_label(:history) %> <%= key %>">
   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -57,7 +57,7 @@
   <% history.disputes.each do |stretch| %>
     <p class="mt-1 text-xs" data-history-disputed-stretch><strong><%= history_label(:disputed) %></strong>, <%= history_period(stretch) %>: <%= history_label(:disputed_days) %>, <%= history_dispute_days(stretch) %>.</p>
   <% end %>
-  <% if history.compare_base || comparing %>
+  <% if history.compare_base %>
     <p class="mt-2">
       <% compare_label = history.live? ? :compare : :compare_current %>
       <%= link_to history_label(comparing ? :hide_compare : compare_label),
@@ -77,7 +77,7 @@
         <% if history.live? %>
           <p data-history-shown-source><%= history_label(:shown_live) %>
             <% captured = selected&.captured_at.to_s[0, 10] %>
-            <% if history.compare_base == selected %><%= history_label(:live_differs) % { captured: history_day(captured) } %><% else %><%= history_label(:live_same) % { captured: history_day(captured) } %><% end %>
+            <%= format(history_label(history.compare_base == selected ? :live_differs : :live_same), captured: history_day(captured), source: history_annex_source(selected) || 'Justel') %>
           </p>
         <% end %>
         <% if amending %><p data-history-amended-by><%= history_amending_act(selected) %></p><% end %>
@@ -99,7 +99,7 @@
           <% end %>
         <% end %>
         <% if source&.source_url.present? %>
-          <p><a href="<%= source.source_url %>" rel="noopener" target="_blank" class="underline" data-history-source><%= history_label(:source) %><%= " (#{format('%03d', source.first_version)})" if source.first_version %></a></p>
+          <p><a href="<%= source.source_url %>" rel="noopener" target="_blank" class="underline" data-history-source><%= history_annex_source(source) || history_label(:source) %><%= " (#{format('%03d', source.first_version)})" if source.first_version %></a></p>
         <% end %>
       </div>
     </details>

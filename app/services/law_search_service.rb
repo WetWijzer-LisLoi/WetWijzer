@@ -502,14 +502,86 @@ class LawSearchService
   end
   private_class_method :search_tags_only
 
-  def self.perform_article_text_search(scope, title, params, mode)
-    if mode == :flexible
-      perform_article_text_search_flexible(scope, title, params)
+  ARTICLE_IN_EDITION = <<~SQL.squish.freeze
+    EXISTS (SELECT 1 FROM articles WHERE articles.content_numac = legislation.numac
+      AND articles.language_id = legislation.language_id AND articles.article_text
+  SQL
+
+  # The index stores character trigrams, so wording, punctuation and infixes are
+  # literal. A two-space suffix on the indexed source also exposes short terms
+  # at the very end of a report in the ordered trigram vocabulary.
+  def self.report_condition(term)
+    if term.length < 3
+      hits = 'SELECT doc FROM law_report_grams WHERE term BETWEEN ? AND ?'
+      # At most two codepoints can follow this prefix in a three-character term.
+      binds = [term, "#{term}\u{10ffff}\u{10ffff}"]
     else
-      perform_article_text_search_exact(scope, title, params)
+      hits = 'SELECT rowid FROM law_reports_fts WHERE law_reports_fts MATCH ?'
+      binds = [%("#{term.gsub('"', '""')}")]
     end
+    clause = <<~SQL.squish
+      (legislation.numac, legislation.language_id) IN (
+        SELECT legislation_numac, language_id FROM contents WHERE id IN (#{hits})
+      )
+    SQL
+    [clause, *binds]
   end
-  private_class_method :perform_article_text_search
+
+  def self.perform_article_text_search(scope, title, params, mode)
+    indexed = sqlite_adapter? && ActiveRecord::Base.connection.select_value(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'law_report_grams'"
+    )
+    if mode == :exact
+      articles = perform_article_text_search_exact(scope, title, params)
+      return articles unless indexed
+
+      term = normalize_query(title)
+      return articles if term.blank?
+
+      return articles.distinct.or(scope.where(*report_condition(term)).distinct)
+    end
+    return perform_article_text_search_flexible(scope, title, params) unless indexed
+
+    # Keep dotted references, hyphens, apostrophes, accented letters and the
+    # closing marker in legal lettering. Don't reduce 3.1 to independent digits.
+    term = normalize_query(title)
+    tokens = term.scan(/§+(?:[[:blank:]]*\d+(?:[.-]\d+)*)?|[[:alnum:]][[:alnum:]\p{M}.’'-]*[)°º]?/).uniq
+    tokens.reject! { |word| STOP_WORDS.include?(word) || word.match?(/\A[[:alpha:]]\z/) }
+    return perform_article_text_search_flexible(scope, title, params) if tokens.empty?
+
+    search_tags = !params.key?(:search_in_tags) || params[:search_in_tags] == '1'
+    instrument_strategy(:search_in_text_flexible, title_length: term.length, token_count: tokens.size)
+    current = current_article_filter
+    article_like = "#{ARTICLE_IN_EDITION} LIKE ? AND #{current})"
+    article_glob = "#{ARTICLE_IN_EDITION} GLOB ? AND #{current})"
+    result = tokens.reduce(scope) do |relation, token|
+      pattern = literal_text_pattern(token)
+      articles = scope.where(token.ascii_only? ? article_like : article_glob, pattern)
+      matches = scope.where(*report_condition(token)).or(articles)
+      matches = matches.or(scope.where(token.ascii_only? ? 'legislation.tags LIKE ?' : 'legislation.tags GLOB ?', pattern)) if search_tags
+      relation.and(matches)
+    end.distinct
+
+    # Existing article/tag searches split some punctuation (l'eau also finds l’eau).
+    # Preserve their matches without loosening the wording in report-only results.
+    article_tokens = extract_tokens(title)
+    return result if article_tokens.empty? || article_tokens == tokens
+
+    result.or(flexible_article_and_tag_matches(scope, article_tokens, search_tags))
+  end
+
+  def self.literal_text_pattern(token)
+    return "%#{token}%" if token.ascii_only?
+
+    # SQLite LIKE folds ASCII only. GLOB classes also recognize accented
+    # uppercase letters. The token alphabet excludes SQL wildcard characters.
+    literal = token.each_char.map do |character|
+      upper = character.upcase
+      upper.length == 1 && upper != character ? "[#{character}#{upper}]" : character
+    end.join
+    "*#{literal}*"
+  end
+  private_class_method :perform_article_text_search, :report_condition, :literal_text_pattern
 
   def self.perform_article_text_search_exact(scope, title, params)
     sqlite = sqlite_adapter?
@@ -546,15 +618,27 @@ class LawSearchService
   # The hold list stays small. Materialize its active row IDs once for a
   # statement, including a reappeared variant or a replacement canonical ID.
   def self.current_article_filter
-    return '1=1' unless Article.connection_pool.with_connection { |db| db.data_source_exists?('reviewed_article_holds') }
+    filters = []
+    Article.with_connection do |db|
+      annex_holds = LogiesAnnex6.held_languages_sql(db)
+      if annex_holds
+        filters << <<~SQL.squish
+          articles.id NOT IN (SELECT a.id FROM (#{annex_holds}) r CROSS JOIN articles a
+            WHERE a.content_numac='2017040191' AND a.language_id=r.language_id AND a.article_title='Art.N6')
+        SQL
+      end
+      if db.table_exists?(:reviewed_article_holds)
+        filters << <<~SQL.squish
+          articles.id NOT IN (
+            SELECT a.id FROM reviewed_article_holds h
+            JOIN reviewed_article_editions e ON e.content_numac=h.content_numac AND e.language_id=h.language_id AND e.article_title=h.article_title
+            CROSS JOIN articles a
+            WHERE a.content_numac=h.content_numac AND a.language_id=h.language_id AND a.article_title IN (e.article_title,e.variant_title))
+        SQL
+      end
+    end
 
-    <<~SQL.squish
-      articles.id NOT IN (
-        SELECT a.id FROM reviewed_article_holds h
-        JOIN reviewed_article_editions e ON e.content_numac=h.content_numac AND e.language_id=h.language_id AND e.article_title=h.article_title
-        CROSS JOIN articles a
-        WHERE a.content_numac=h.content_numac AND a.language_id=h.language_id AND a.article_title IN (e.article_title,e.variant_title))
-    SQL
+    filters.any? ? filters.join(' AND ') : '1=1'
   end
   private_class_method :current_article_filter
 
@@ -590,14 +674,12 @@ class LawSearchService
     []
   end
 
-  # A safely-quoted FTS5 phrase query for the term's words, or nil when the
-  # term has no tokenizable words. Double quotes make it a phrase (words in
-  # order) and neutralize FTS operator syntax in user input.
+  # Let the article index tokenize the literal phrase. Removing the superscript
+  # in “m²” would search for a different token. Quote embedded FTS delimiters.
   def self.fts_phrase_query(term)
-    words = term.to_s.scan(/[[:alnum:]]+/)
-    return nil if words.empty?
+    return unless term.match?(/[\p{L}\p{N}\p{Co}]/)
 
-    %("#{words.join(' ')}")
+    %("#{term.gsub('"', '""')}")
   end
   private_class_method :perform_article_text_search_exact, :find_article_text_matches,
                        :fts_phrase_query
@@ -607,22 +689,24 @@ class LawSearchService
     return scope.none if tokens.empty?
 
     search_tags = !params.key?(:search_in_tags) || params[:search_in_tags] == '1'
+    instrument_strategy(:search_in_text_flexible, title_length: normalize_query(title).length, token_count: tokens.size)
+    flexible_article_and_tag_matches(scope, tokens, search_tags)
+  end
 
+  def self.flexible_article_and_tag_matches(scope, tokens, search_tags)
     # Build AND condition for each token in article text (and optionally tags)
     # Each token must be present in either article text or tags.
     # LIMIT 1 inside EXISTS prevents scanning all 2.8M articles per outer row.
     articles = Article.where('articles.content_numac = legislation.numac AND articles.language_id = legislation.language_id')
                       .where(current_article_filter).select('1').limit(1)
-    result = tokens.reduce(scope) do |relation, token|
+    tokens.reduce(scope) do |relation, token|
       pattern = "%#{sanitize_sql_like(token)}%"
       matches = scope.where(articles.where('LOWER(articles.article_text) LIKE ?', pattern).arel.exists)
       matches = matches.or(scope.where('LOWER(tags) LIKE ?', pattern)) if search_tags
       relation.and(matches)
     end.distinct
-    instrument_strategy(:search_in_text_flexible, title_length: normalize_query(title).length, token_count: tokens.size)
-    result
   end
-  private_class_method :perform_article_text_search_flexible
+  private_class_method :perform_article_text_search_flexible, :flexible_article_and_tag_matches
 
   def self.perform_title_search(scope, title, params, mode)
     if mode == :flexible

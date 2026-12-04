@@ -27,3 +27,7 @@ test/results/quality_500/quality_500_results_20260128_094910.json
 test/results/quality_500/quality_500_results_20260128_105423.json
 test/results/quality_500/quality_500_results_20260128_122446.json
 test/results/quality_500/quality_500_results_20260128_130035.json
+
+# The article reader ships this reviewed SQLite corpus with the application.
+# It includes the Dutch and French editions of Annex 6 and their provenance.
+db/article_history/article_history_pilot.sqlite3

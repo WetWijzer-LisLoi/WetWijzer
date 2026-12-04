@@ -15,7 +15,20 @@
 <%= turbo_frame_tag "law_articles", data: { controller: 'frame-status', frame_status_completed_value: t('loading_status.completed') } do %>
   <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm" data-history-snapshot="<%= structure&.label %>" data-history-exact="<%= exact ? 'true' : 'false' %>">
     <div class="p-4 sm:p-6">
-      <% if structure.nil? %>
+      <% if structure.nil? && (keys = @history_pilot.annex_keys(numac, @history_language)).any? %>
+        <p class="mb-3 text-sm" role="note" data-history-annex-scope><%= history_label(:annex_coverage) %></p>
+        <% keys.each do |key| %>
+          <% history = history_article_state(key) %>
+          <% if history&.shown_body %>
+            <% permalink = history_permalink(key, history.shown_body) %>
+            <article id="<%= permalink %>" lang="<%= @history_language %>" data-history-article="<%= key %>" data-article-scope data-permalink="<%= permalink %>" data-source="#article-text-<%= permalink %>">
+              <%= render 'laws/history_frame', history: history, permalink: permalink, numac: numac %>
+            </article>
+          <% else %>
+            <p data-history-annex-absent><%= key %> · <%= history_label(:not_in_archive) %></p>
+          <% end %>
+        <% end %>
+      <% elsif structure.nil? %>
         <div data-history-no-snapshot>
           <p class="font-medium"><%= history_label(:archived_on) %> <%= history_day(@history_as_of) %></p>
           <p class="mt-2"><%= history_label(:no_snapshot) %></p>

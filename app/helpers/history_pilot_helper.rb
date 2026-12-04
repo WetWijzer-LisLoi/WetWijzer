@@ -11,9 +11,10 @@ module HistoryPilotHelper
       code_commencement: 'Algemene inwerkingtreding van het Wetboek op %{date}',
       limited_commencement: 'Beperkte toepassing vanaf %{date}.', original_print: 'Oorspronkelijke tekst in het Belgisch Staatsblad',
       close: 'Sluiten', details: 'Bron en wijziging', shown_live: 'Getoonde tekst: de huidige tekst van WetWijzer.',
-      live_same: 'Gelijk aan de bewaarde Justel-versie (opgehaald op %{captured}).',
-      live_differs: 'Wijkt af van de laatst bewaarde Justel-versie (opgehaald op %{captured}); de vergelijking toont het verschil.',
-      version_label: 'versie %{period}', off_date: 'gold niet op %{date}', no_previous: 'Er is geen oudere versie om mee te vergelijken.',
+      live_same: 'Gelijk aan de bewaarde %{source}-versie (opgehaald op %{captured}).',
+      live_differs: 'Wijkt af van de laatst bewaarde %{source}-versie (opgehaald op %{captured}); de vergelijking toont het verschil.',
+      gazette: 'Belgisch Staatsblad',
+      version_label: 'versie %{period}', off_date: 'gold niet op %{date}',
       undetermined: 'Inwerkingtreding niet bepaald: Justel vermeldt de wijziging, maar niet wanneer ze in werking treedt.',
       caveat_composed: 'Samengestelde weergave: geen bewaarde versie van Justel is op deze datum de volledige wet. Volgorde en opschriften komen uit %{page}.',
       caveat_unresolved: 'Onopgeloste data voor:', return_current: 'Huidige wet',
@@ -24,6 +25,7 @@ module HistoryPilotHelper
       current_unavailable: 'De huidige tekst van dit artikel is niet beschikbaar voor vergelijking.',
       from: 'van', until: 'tot en met', until_only: 'tot en met', open: 'nog van kracht',
       period_unknown: 'Periode onbekend', commencement_pending: 'Inwerkingtreding nog niet bepaald', end_unknown: 'einddatum onbekend',
+      annex_coverage: 'Voor deze wet bevat dit archief alleen afzonderlijk geverifieerde bijlagen.',
       source: 'Bekijk op Justel', version: 'gearchiveerde versie',
       current: 'huidige tekst', archived_on: 'Archiefweergave op', no_snapshot: 'Voor deze datum toont het archief geen volledige versie.',
       available: 'Beschikbare data', justel_archive: 'Archief van Justel', show: 'Toon', date: 'Datum',
@@ -49,9 +51,10 @@ module HistoryPilotHelper
       code_commencement: 'Date générale d’entrée en vigueur du Code : le %{date}',
       limited_commencement: 'Application limitée dès le %{date}.', original_print: 'Texte d’origine au Moniteur belge',
       close: 'Fermer', details: 'Source et modification', shown_live: 'Texte affiché : le texte actuel de WetWijzer.',
-      live_same: 'Identique à la version Justel conservée (relevée le %{captured}).',
-      live_differs: "Diffère de la dernière version Justel conservée (relevée le %{captured}) ; la comparaison montre l'écart.",
-      version_label: 'version %{period}', off_date: "n'était pas en vigueur le %{date}", no_previous: "Il n'y a pas de version plus ancienne à comparer.",
+      live_same: 'Identique à la version %{source} conservée (relevée le %{captured}).',
+      live_differs: "Diffère de la dernière version %{source} conservée (relevée le %{captured}) ; la comparaison montre l'écart.",
+      gazette: 'Moniteur belge',
+      version_label: 'version %{period}', off_date: "n'était pas en vigueur le %{date}",
       undetermined: "Entrée en vigueur non fixée : Justel mentionne la modification, mais pas sa date d'entrée en vigueur.",
       caveat_composed: "Vue composée : aucune version conservée de Justel n'est la loi complète à cette date. L'ordre et les intitulés viennent de %{page}.",
       caveat_unresolved: 'Dates non résolues pour :', return_current: 'Loi actuelle',
@@ -62,6 +65,7 @@ module HistoryPilotHelper
       current_unavailable: 'Le texte actuel de cet article est indisponible pour la comparaison.',
       from: 'du', until: 'au', until_only: 'jusqu’au', open: 'toujours en vigueur',
       period_unknown: 'Période inconnue', commencement_pending: 'Entrée en vigueur à déterminer', end_unknown: 'date de fin inconnue',
+      annex_coverage: 'Pour cet acte, ces archives couvrent uniquement des annexes vérifiées séparément.',
       source: 'Voir sur Justel', version: 'version archivée',
       current: 'texte actuel', archived_on: 'Vue des archives au', no_snapshot: "Pour cette date, l'archive ne montre aucune version complète.",
       available: 'Dates disponibles', justel_archive: 'Archives de Justel', show: 'Afficher', date: 'Date',
@@ -87,9 +91,10 @@ module HistoryPilotHelper
       code_commencement: 'General commencement of the Code on %{date}',
       limited_commencement: 'Limited application from %{date}.', original_print: 'Original wording in the Belgian Official Gazette',
       close: 'Close', details: 'Source and amendment', shown_live: 'Text shown: the current WetWijzer text.',
-      live_same: 'Same as the saved Justel version (captured on %{captured}).',
-      live_differs: 'Differs from the last saved Justel version (captured on %{captured}); the comparison shows the difference.',
-      version_label: 'version %{period}', off_date: 'not in force on %{date}', no_previous: 'There is no older version to compare with.',
+      live_same: 'Same as the saved %{source} version (captured on %{captured}).',
+      live_differs: 'Differs from the last saved %{source} version (captured on %{captured}); the comparison shows the difference.',
+      gazette: 'Belgian Official Gazette',
+      version_label: 'version %{period}', off_date: 'not in force on %{date}',
       undetermined: 'Commencement not fixed: Justel names the change but not when it takes effect.',
       caveat_composed: 'Composed view: no saved Justel version is the complete law on this date. Order and headings come from %{page}.',
       caveat_unresolved: 'Unresolved dates for:', return_current: 'Current law',
@@ -100,6 +105,7 @@ module HistoryPilotHelper
       current_unavailable: 'The current text of this article is unavailable for comparison.',
       from: 'from', until: 'to', until_only: 'through', open: 'still in force',
       period_unknown: 'Period unknown', commencement_pending: 'Commencement date pending', end_unknown: 'end date unknown',
+      annex_coverage: 'This archive covers individually verified annexes of this act.',
       source: 'View on Justel', version: 'archived version',
       current: 'current text', archived_on: 'Archive view for', no_snapshot: 'The archive shows no complete version for this date.',
       available: 'Available dates', justel_archive: 'Justel archive', show: 'Show', date: 'Date',
@@ -146,6 +152,13 @@ module HistoryPilotHelper
     labels.fetch(key)
   end
 
+  def history_annex_source(version, locale = I18n.locale)
+    case version&.valid_from_basis
+    when 'codex_annex' then 'Vlaamse Codex'
+    when 'gazette_annex' then HISTORY_LABELS.fetch(locale.to_sym, HISTORY_LABELS[:en]).fetch(:gazette)
+    end
+  end
+
   # The history control's name and tooltip (the owner, via Sol 2026-11-20 16:42:25Z; History since the owner's wording,
   # via Sol 2026-11-21 06:57:27Z): "Geschiedenis van artikel 20", "Historique de l'article 3 (Région wallonne)".
   def history_control_label(key)
@@ -185,6 +198,8 @@ module HistoryPilotHelper
   # In a list of dated wordings the next start can imply the preceding end. When the start is
   # unknown, keep any known end and distinguish the current text from a verified effective date.
   def history_period(version, following: nil)
+    return t('reviewed_history.annex_effective_review', date: history_long_day(version.valid_from)) if version.current_under_review
+
     if version.valid_from_basis == 'commencement' && version.current? && version.valid_from.present?
       return format(history_label(:ongoing_since), date: history_long_day(version.valid_from))
     end
@@ -271,6 +286,13 @@ module HistoryPilotHelper
     history_state_params(focus: @history_focus).except(:language_id)
   end
 
+  def reader_articles_frame_path(law)
+    options = history_frame_params.merge(language_id: @language_id, show_article_exdecs: params[:show_article_exdecs])
+    return logies_annex_history_articles_path(**options) if @history_pilot && law.numac == LogiesAnnex6::NUMAC
+
+    articles_law_path(law, **options)
+  end
+
   def history_focus?(key, step = nil)
     @history_focus.present? && @history_focus[0] == key && (step.nil? || @history_focus[1] == step)
   end
@@ -299,7 +321,7 @@ module HistoryPilotHelper
                             :undetermined, :off_date, :live_body, :shown_body, :compare_base, :date_unresolved,
                             keyword_init: true) do
     def live? = !live_body.nil? && !chosen
-    def unresolved? = dispute.present? || gap.present? || ambiguous || undetermined
+    def unresolved? = dispute.present? || gap.present? || ambiguous || undetermined || selected&.current_under_review
   end
 
   # page / page_text_id: the archive view's structure page and its wording for the key (evidence for
@@ -371,6 +393,7 @@ module HistoryPilotHelper
   # Date snapshots contain archive rows. Resolve the current side for the requested comparisons
   # from the same law, document language and article key as the normal live reader.
   def history_current_body(history)
+    return if @reviewed_article_holds&.include?(history.key)
     return history.live_body unless history.live_body.nil?
 
     @history_current_bodies ||= Article.where(content_numac: params[:numac], language_id: @language_id)
@@ -472,6 +495,10 @@ module HistoryPilotHelper
 
   def history_frame_state_on_date(numac, key)
     structure = @history_pilot.structure_on(numac, @history_language, @history_as_of)
+    if !structure && @history_pilot.annex_keys(numac, @history_language).include?(key)
+      history = history_article_state(key)
+      return [history, nil] if history && (!history.absent || history.chosen)
+    end
     entry = structure && history_snapshot_entries(structure).find { |entry_key, kind, _| entry_key == key && kind == 'article' }
     history = entry && history_article_state(key, page: structure, page_text_id: entry[3])
     [history, nil] if history && (!history.absent || history.chosen)

@@ -330,7 +330,7 @@
          data-article-preferences-show-colors-value="true"
          data-article-preferences-show-exdecs-value="true">
       <%= turbo_frame_tag "law_articles",
-            src: articles_law_path(@law, language_id: @language_id, show_article_exdecs: params[:show_article_exdecs], **history_frame_params),
+            src: reader_articles_frame_path(@law),
             loading: :eager,
             data: { toc_anchor_target: "frame" } do %>
         <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm">
