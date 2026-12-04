@@ -4,8 +4,32 @@
 // size above it was not established. For a short while after the scroll the article is put back at the top whenever it
 // drifts, until the reader scrolls, types, touches or clicks: the reader's own scrolling always wins.
 const DRIFT_PX = 4
-const STOP_EVENTS = ['wheel', 'touchstart', 'keydown', 'mousedown']
+const STOP_EVENTS = ['wheel', 'touchstart', 'keydown', 'mousedown', 'click']
 const LISTEN = { passive: true, capture: true }
+
+// Only the expanded picker belonging to the article named by this history link.
+// A section heading can contain articles with other open pickers.
+export function requestedHistoryPicker (article, win = window) {
+  if (!article?.hasAttribute?.('data-article-scope')) return null
+  const key = new URLSearchParams(win.location.search).get('history_focus')?.split(':')[0]
+  if (!key) return null
+  const picker = article.querySelector('[data-history-picker]')
+  return picker?.dataset.historyPicker === key ? picker : null
+}
+
+// Before frame-load the browser may have already positioned an actionable
+// control under the pointer. A control covered by a fixed header does not count.
+export function historyControlInView (picker, win = window) {
+  if (!picker) return false
+  for (const control of picker.querySelectorAll('[data-history-step], [data-history-autofocus]')) {
+    const box = control.getBoundingClientRect()
+    if (box.width <= 0 || box.height <= 0 || box.top < 0 || box.bottom > win.innerHeight ||
+        box.left < 0 || box.right > win.innerWidth) continue
+    const hit = picker.ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    if (control.contains(hit)) return true
+  }
+  return false
+}
 
 // Whether the reader can still see the element. A target the reader folded away, or one taken out of the page, is
 // not held: in Chrome (2026-11-11) the settling held a folded #art-3 for its whole time and moved the page back to it

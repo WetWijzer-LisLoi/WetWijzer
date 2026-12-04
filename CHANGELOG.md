@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.1.153] - 2026-12-03
+
+### Fixed
+
+- When a link opens article history, a visible history control stays under the pointer while the page finishes loading. The first click can close history or change the version without the page scrolling back to the original link.
+
 ## [1.1.152] - 2026-12-03
 
 ### Fixed

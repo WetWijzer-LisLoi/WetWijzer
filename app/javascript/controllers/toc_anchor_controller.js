@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { revealCollapsedAncestors } from "../utils/reveal_target.js"
+import { historyControlInView, readerActionSince, requestedHistoryPicker } from "../utils/settle_scroll.js"
 
 // Handles navigation to article anchors in lazy-loaded content
 // Ensures articles are loaded before attempting to navigate to fragment
@@ -21,6 +22,8 @@ export default class extends Controller {
   cancelPendingNavigation() {
     if (this.pendingLoad) this.pendingLoad.frame.removeEventListener('turbo:frame-load', this.pendingLoad.handler)
     if (this.pendingFrameId) globalThis.cancelAnimationFrame?.(this.pendingFrameId)
+    this.readerActed?.()
+    this.readerActed = null
     this.pendingLoad = null
     this.pendingFrameId = null
   }
@@ -28,16 +31,9 @@ export default class extends Controller {
   handleInitialFragment() {
     const hash = window.location.hash
     
-    // No fragment = nothing to do
-    if (!hash) return
-    
-    // Check if frame is already loaded (has content beyond loading placeholder)
-    if (this.isFrameLoaded()) {
-      // Articles already loaded, browser will handle scroll automatically
-      return
-    }
-    
-    // Articles not loaded yet - trigger load and navigate once ready
+    // Turbo owns the eager request, including the interval between inserting its HTML and frame-load.
+    if (!hash || !this.hasFrameTarget) return
+
     this.loadFrameAndNavigate(hash)
   }
   
@@ -55,6 +51,7 @@ export default class extends Controller {
     if (targetElement) {
       // Target exists, navigate immediately
       event.preventDefault()
+      this.cancelPendingNavigation()
       this.navigateToHash(hash)
       return
     }
@@ -65,27 +62,22 @@ export default class extends Controller {
     this.loadFrameAndNavigate(hash, link)
   }
   
-  isFrameLoaded() {
-    if (!this.hasFrameTarget) return false
-    
-    // Check if frame has been loaded by looking for the articles container
-    // The loading placeholder has class 'border', actual content has 'bg-white'
-    const articlesCard = this.frameTarget.querySelector('[data-controller*="collapse"]')
-    return articlesCard !== null
-  }
-  
   loadFrameAndNavigate(hash, link = null) {
     if (!this.hasFrameTarget) return
     
     const frame = this.frameTarget
-    const address = window.location.pathname + window.location.search
     this.cancelPendingNavigation()
+    const failed = frame.querySelector(':scope > [data-frame-status-error]')
+    if (!frame.src || (frame.hasAttribute('complete') && !failed)) return
+    const address = window.location.href
+    this.readerActed = readerActionSince()
 
     // First scroll to the loading section to show articles are loading
-    this.scrollToLoadingSection()
+    if (link) this.scrollToLoadingSection()
 
     // Set up one-time listener for frame load
-    const handleLoad = () => {
+    const handleLoad = (event) => {
+      if (event.target !== frame) return
       frame.removeEventListener('turbo:frame-load', handleLoad)
       this.pendingLoad = null
 
@@ -94,20 +86,22 @@ export default class extends Controller {
       // archive date or language of the same law (Sol 2026-11-21 11:28:09Z: a query, not only a path)
       this.pendingFrameId = requestAnimationFrame(() => {
         this.pendingFrameId = null
+        const acted = this.readerActed()
+        this.readerActed = null
+        if (acted) return
         if (frame.isConnected === false || this.element?.isConnected === false) return
-        if (window.location.pathname + window.location.search !== address) return
-        this.navigateToHash(this.currentHash(hash, link))
+        if (window.location.href !== address) return
+        this.navigateToHash(this.currentHash(hash, link), !link)
       })
     }
 
     this.pendingLoad = { frame, handler: handleLoad }
     frame.addEventListener('turbo:frame-load', handleLoad)
     
-    // Trigger frame load by setting src (if not already set)
-    // If src already exists, reload it
-    if (frame.src) {
-      frame.reload()
-    }
+    // An explicit retry is appropriate after a failure. Restarting a healthy eager request can
+    // repaint the original article over a history step the reader has already taken.
+    if (failed && !frame.hasAttribute('busy')) frame.reload()
+    else if (frame.loading === 'lazy') frame.loading = 'eager'
   }
   
   // Once the frame has loaded, toc-targets (WW-UI-02) may have pointed the
@@ -126,7 +120,7 @@ export default class extends Controller {
     }
   }
   
-  navigateToHash(hash) {
+  navigateToHash(hash, initial = false) {
     // The folded sections around the target open first, also when the address already names it: no hashchange
     // follows then, and the contents tracker opens them only on a hashchange (Sol, on live 1.1.25, 09:08:16Z: Book 8
     // folded at #art-8-34, then the contents link Art. 8.34-8.37 left the article hidden).
@@ -134,6 +128,7 @@ export default class extends Controller {
     try { id = decodeURIComponent(id) } catch (_) { /* the id as written */ }
     const folded = id && document.getElementById(id)
     if (folded) revealCollapsedAncestors(folded)
+    if (initial && historyControlInView(requestedHistoryPicker(folded))) return
     // Update URL hash (this will trigger browser scroll)
     window.location.hash = hash
     

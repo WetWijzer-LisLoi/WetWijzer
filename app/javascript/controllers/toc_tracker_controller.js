@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { prefs } from "../services/preferences_store"
-import { settleOnTarget, readerActionSince } from "../utils/settle_scroll.js"
+import { historyControlInView, readerActionSince, requestedHistoryPicker, settleOnTarget } from "../utils/settle_scroll.js"
 import { revealCollapsedAncestors } from "../utils/reveal_target.js"
 
 /**
@@ -258,6 +258,7 @@ export default class extends Controller {
 
     // Reinitialize when Turbo frames (articles) load to pick up dynamic content
     try {
+      if (window.location.hash && this.articlesFrameLoading()) this._initialReaderWatch = readerActionSince()
       this.handleTurboFrameLoad = (e) => {
         try {
           const target = e && e.target
@@ -267,7 +268,13 @@ export default class extends Controller {
             // One article's own history frame (laws/_history_frame) changed that article in place: the sections are
             // measured again, and the page stays where the reader has it (the owner, via Sol 2026-11-23 04:31:08Z)
             const inPlace = typeof target.id === 'string' && target.id.startsWith('history-')
-            this.refreshAfterFrameLoad({ scroll: !inPlace })
+            let scroll = !inPlace
+            if (target.id === 'law_articles' && this._initialReaderWatch) {
+              // The articles can already be visible when the reader acts, before Turbo announces frame-load.
+              scroll = !this._initialReaderWatch()
+              this._initialReaderWatch = null
+            }
+            this.refreshAfterFrameLoad({ scroll })
           }
         } catch (_) { /* noop */ }
       }
@@ -296,6 +303,8 @@ export default class extends Controller {
     this._onReady = null
     this._stopReaderWatch?.()
     this._stopReaderWatch = null
+    this._initialReaderWatch?.()
+    this._initialReaderWatch = null
     this._refreshing = false
     this.stopSettling?.()
     this.stopSettling = null
@@ -891,11 +900,11 @@ export default class extends Controller {
       }
       if (!el) return
 
-      // Perform a single programmatic scroll; anchors have scroll-margin-top for header offset
-      el.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' })
-      // and keep it there while content above still changes size, until the reader moves (utils/settle_scroll.js)
+      const picker = requestedHistoryPicker(el)
+      if (!historyControlInView(picker)) el.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' })
+      // Repeatedly aligning an open picker can move a visible link between pointer targeting and pointerdown.
       this.stopSettling?.()
-      this.stopSettling = settleOnTarget(el)
+      this.stopSettling = picker ? null : settleOnTarget(el)
 
       // Maintain hash priority so observer doesn't override immediately
       const priorityId = /^section-art-/.test(id) ? id.replace(/^section-/, '') : id
