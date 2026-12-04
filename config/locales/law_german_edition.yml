@@ -1,0 +1,20 @@
+nl:
+  law_german_edition:
+    reader: Duitse tekst lezen op GesetzGuide
+    source_link: DE (bron)
+    comparison: "Vergelijking %{pair}"
+fr:
+  law_german_edition:
+    reader: Lire le texte allemand sur GesetzGuide
+    source_link: DE (source)
+    comparison: "Comparaison %{pair}"
+de:
+  law_german_edition:
+    reader: Deutschen Text auf GesetzGuide lesen
+    source_link: DE (Quelle)
+    comparison: "Vergleich %{pair}"
+en:
+  law_german_edition:
+    reader: Read the German text on GesetzGuide
+    source_link: DE (source)
+    comparison: "Comparison %{pair}"

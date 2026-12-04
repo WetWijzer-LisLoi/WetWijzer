@@ -41,7 +41,8 @@ class ArticleHistoryPilot
 
   # The law reader (LawsController#set_history_pilot), production included (Sol 2026-11-20 12:04:51Z and 12:06:26Z, at
   # the owner's request): either Judicial Code Part I or the verified Annex 6 after corpus activation.
-  PRODUCTION_NUMACS = ['1967101052', LogiesAnnex6::NUMAC].freeze
+  JUDICIAL_CODE_PART_I = '1967101052'
+  PRODUCTION_NUMACS = [JUDICIAL_CODE_PART_I, LogiesAnnex6::NUMAC].freeze
   READER_LANGUAGES = { 1 => 'nl', 2 => 'fr' }.freeze
 
   def self.production_numacs = PRODUCTION_NUMACS

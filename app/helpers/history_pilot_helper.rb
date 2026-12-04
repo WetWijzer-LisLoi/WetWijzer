@@ -271,6 +271,10 @@ module HistoryPilotHelper
   end
 
   def history_state_params(as_of: @history_as_of, versions: @history_versions, compare: @history_compare, focus: nil)
+    if focus&.last == 'close'
+      versions = versions.except(focus.first)
+      compare -= [focus.first]
+    end
     state = { language_id: @language_id }
     state[:as_of] = as_of if as_of.present?
     state[:art_version] = versions if versions.present?
@@ -290,7 +294,9 @@ module HistoryPilotHelper
     options = history_frame_params.merge(language_id: @language_id, show_article_exdecs: params[:show_article_exdecs])
     return logies_annex_history_articles_path(**options) if @history_pilot && law.numac == LogiesAnnex6::NUMAC
 
-    articles_law_path(law, **options)
+    # A browser can reuse this frame for an hour without revalidating its ETag.
+    # Change its address when the rendered reader changes, keeping law permalinks stable.
+    articles_law_path(law, **options, v: CacheVersionHelper.render_code_version)
   end
 
   def history_focus?(key, step = nil)

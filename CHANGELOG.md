@@ -8,6 +8,18 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-04
+
+### Changed
+
+- In Part I of the Judicial Code, hover over or tap a passage to see its article and subdivisions. Paragraph numbers appear when there are several paragraphs in the same section. Keyboard readers can focus the article number and move between passages with the left and right arrows.
+- The Display menu can turn off both the passage highlight and its article reference in current and archived editions. When hovering over an amendment, its own highlight takes precedence.
+- Law and comparison pages link to a sourced German edition when one is available. Readers can compare Dutch or French with German when both editions contain article text.
+
+### Fixed
+
+- Closing an article’s history restores the wording for the date of the page and clears that article’s comparison. Other articles keep their selected versions.
+
 ## [1.2.0] - 2026-12-04
 
 ### Changed

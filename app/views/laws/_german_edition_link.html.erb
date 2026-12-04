@@ -1,0 +1,8 @@
+<% if @german_edition %>
+  <% url = @german_articles_available ? german_edition_url(@german_edition.numac) : (http_url(@german_edition.mon_pdf) || http_url(@german_edition.mon)) %>
+  <% if url %>
+    <%= link_to(@german_articles_available ? 'DE' : t('law_german_edition.source_link'), url,
+                class: 'btn-toggle-active', hreflang: 'de', data: { german_edition_link: true },
+                title: t(@german_articles_available ? 'law_german_edition.reader' : 'law_german_edition.source_link')) %>
+  <% end %>
+<% end %>

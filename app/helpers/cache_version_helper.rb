@@ -143,6 +143,9 @@ module CacheVersionHelper
   # request. Deliberately a fixed list rather than all of app/: a coarser
   # signal would cold-start every law page on deploys that cannot affect them.
   RENDER_CODE_FILES = %w[
+    app/views/laws/articles.html.erb
+    app/views/laws/_articles.html.erb
+    app/views/laws/_article_display_menu.html.erb
     app/helpers/references_helper.rb
     app/helpers/references/document_linking.rb
     app/helpers/references/tax_cross_linking.rb

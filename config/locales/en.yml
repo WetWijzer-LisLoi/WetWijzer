@@ -158,6 +158,7 @@ en:
     view_articles: "Click here to view articles"
     load_anyway: "Load"
     view_menu: "Display"
+    passage_location: "Highlight the passage and show its article reference"
     view_options: "Display options"
     loading_references: "Loading implementing decisions..."
     please_wait: "Please wait, this may take a moment"

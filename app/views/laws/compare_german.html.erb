@@ -1,0 +1,27 @@
+<div class="container mx-auto px-4 py-8">
+  <h1 class="text-2xl font-bold"><%= t('law_german_edition.comparison', pair: @comparison_editions.map { |law| law_language_label(law.language_id) }.join(' / ')) %></h1>
+  <div class="my-4 flex flex-wrap items-center gap-2">
+    <%= link_to 'NL / FR', compare_law_path(@law), class: 'btn-toggle-active' if @law_nl && @law_fr %>
+    <%= render 'laws/german_comparison_controls' %>
+  </div>
+  <div class="grid gap-6 md:grid-cols-2">
+    <% @comparison_editions.each do |law| %>
+      <% language = law_language_label(law.language_id) %>
+      <section lang="<%= language.downcase %>" aria-labelledby="edition-<%= language %>" class="min-w-0" data-comparison-edition="<%= language %>">
+        <h2 id="edition-<%= language %>" class="mb-2 text-xl font-bold"><%= language %> · <%= html_to_plain_text(law.title) %></h2>
+        <% if law.language_id == HasLanguage::GERMAN_LANGUAGE_ID %>
+          <p class="mb-2"><%= @german_notice.fetch(:label) %></p>
+          <p class="mb-4"><%= @german_notice[:source_url] ? link_to(@german_notice.fetch(:source_name), @german_notice[:source_url]) : @german_notice.fetch(:source_name) %></p>
+        <% else %>
+          <%= link_to 'Justel', http_url(law.justel), class: 'mb-4 inline-block' if http_url(law.justel) %>
+        <% end %>
+        <% @comparison_articles.fetch(law.language_id).each do |article| %>
+          <div class="mb-4" data-edition-article="<%= article.article_title %>">
+            <%= print_article(reviewed_reader_body(article, @comparison_holds[law.language_id]), article.article_title,
+                              article.article_type, source_numac: law.numac) %>
+          </div>
+        <% end %>
+      </section>
+    <% end %>
+  </div>
+</div>

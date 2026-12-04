@@ -14,7 +14,13 @@
 <% exact = structure&.covers?(@history_as_of) %>
 <%= turbo_frame_tag "law_articles", data: { controller: 'frame-status', frame_status_completed_value: t('loading_status.completed') } do %>
   <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm" data-history-snapshot="<%= structure&.label %>" data-history-exact="<%= exact ? 'true' : 'false' %>">
-    <div class="p-4 sm:p-6">
+    <% passage_location = numac == ArticleHistoryPilot::JUDICIAL_CODE_PART_I %>
+    <div class="p-4 sm:p-6" <%= tag.attributes(data: { controller: 'passage-location' }) if passage_location %>>
+      <% if structure && passage_location %>
+        <div class="source-detail-toolbar source-detail-toolbar--article flex mb-4">
+          <%= render 'laws/article_display_menu', passage_location: true, width_only: false %>
+        </div>
+      <% end %>
       <% if structure.nil? && (keys = @history_pilot.annex_keys(numac, @history_language)).any? %>
         <p class="mb-3 text-sm" role="note" data-history-annex-scope><%= history_label(:annex_coverage) %></p>
         <% keys.each do |key| %>

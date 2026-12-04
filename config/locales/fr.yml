@@ -181,6 +181,7 @@ fr:
     view_articles: "Cliquez ici pour voir les articles"
     load_anyway: "Charger"
     view_menu: "Affichage"
+    passage_location: "Surligner le passage et afficher sa référence"
     view_options: "Options d'affichage"
     loading_references: "Chargement des arrêtés d'exécution..."
     please_wait: "Veuillez patienter, cela peut prendre un moment"

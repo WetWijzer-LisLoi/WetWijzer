@@ -239,3 +239,33 @@ div[data-controller="collapse"]:has(.badge-exdec-count):hover {
   display: inline-block;
   width: 1.5em;
 }
+
+::highlight(law-reader-passage) {
+  background-color: color-mix(in srgb, var(--accent-500) 16%, transparent);
+}
+
+// A keyboard-selected passage may cross a reference still highlighted under
+// the pointer. Preserve the amendment background on its own words and markers.
+body:not(.ww-hide-highlight) :is(.reference-inline-highlighted, .reference-highlighted, .modification-marker),
+body:not(.ww-hide-highlight) :is(.reference-inline-highlighted, .reference-highlighted, .modification-marker) * {
+  &::highlight(law-reader-passage) { background-color: transparent; }
+}
+
+.passage-location {
+  position: fixed;
+  z-index: 45;
+  pointer-events: none;
+  max-width: min(34rem, calc(100vw - 12px));
+  overflow-wrap: anywhere;
+  padding: .3rem .6rem;
+  border-radius: .375rem;
+  background: #172033;
+  color: #fff;
+  font: 600 .8rem/1.4 system-ui, sans-serif;
+  box-shadow: 0 2px 6px #0003;
+}
+
+.dark .passage-location {
+  background: #e6eef7;
+  color: #182332;
+}

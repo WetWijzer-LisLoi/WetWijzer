@@ -98,6 +98,7 @@
           </svg>
           <span class="source-detail-label hidden sm:inline"><%= @language_id == 1 ? 'FR' : 'NL' %></span>
         <% end %>
+        <%= render 'laws/german_edition_link' %>
         <% end %>
         <%# Side by side comparison link: NL against FR, so not for a law the
             German site holds in German only %>

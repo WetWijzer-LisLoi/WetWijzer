@@ -143,7 +143,7 @@ export default class extends Controller {
 
   items() {
     return Array.from(
-      this.menuTarget.querySelectorAll("a[href], button:not([disabled])")
+      this.menuTarget.querySelectorAll("a[href], button:not([disabled]), input[type=checkbox]:not([disabled])")
     ).filter((el) => el.offsetParent !== null)
   }
 }

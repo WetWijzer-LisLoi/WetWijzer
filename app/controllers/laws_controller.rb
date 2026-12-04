@@ -246,6 +246,8 @@ class LawsController < ApplicationController
   # @note The view uses the 'laws/show' template
   # @raise [ActiveRecord::RecordNotFound] if the law is not found
   def show
+    return redirect_to @closed_history_location if @closed_history_location
+
     if request.headers['Turbo-Frame'] == 'history-art-n6' && annex_frame_unavailable?
       return render_annex_unavailable('history-art-n6')
     end
@@ -265,6 +267,7 @@ class LawsController < ApplicationController
 
     load_related_data
     load_language_versions if german_site?
+    load_german_edition unless german_site?
   end
 
   # GET /laws/:numac/articles
@@ -298,7 +301,7 @@ class LawsController < ApplicationController
     end
 
     expires_in 1.hour, public: true
-    return unless stale?(etag: ['law_articles_v3', params[:numac], @language_id, @articles_digest,
+    return unless stale?(etag: ['law_articles_v3', CacheVersionHelper.render_code_version, params[:numac], @language_id, @articles_digest,
                                 @exdec_count.to_i, CacheVersionHelper.laws_links_version,
                                 # the abolished / no-articles branch renders these from the law row
                                 CacheVersionHelper.text_cache_version(@law&.justel, @law&.is_abolished, @law&.repeal_info)])
@@ -783,6 +786,25 @@ class LawsController < ApplicationController
     # history_focus=Art.19:older keeps that article's Versions control open with the focus on the step just taken.
     focus = params[:history_focus].to_s.match(HISTORY_FOCUS)
     @history_focus = [to_page.call(focus[1]), focus[2]] if focus
+    reset_closed_article if @history_focus&.last == 'close'
+  end
+
+  def reset_closed_article
+    key = @history_focus.first
+    version = @history_versions.delete(key)
+    comparison = @history_compare.delete(key)
+    return unless (version || comparison) && action_name == 'show' && request.format.html? && !turbo_frame_request?
+
+    # Older saved links kept the closed article's wording and comparison. Preserve the rest of the address.
+    query = request.query_parameters.deep_dup
+    %w[art_version art_compare].each do |field|
+      choices = query[field]
+      next unless choices.is_a?(Hash)
+
+      choices.delete_if { |name, _| HistoryPilotHelper.history_key_for(name, @history_language) == key }
+      query.delete(field) if choices.empty?
+    end
+    @closed_history_location = "#{request.path}?#{query.to_query}"
   end
 
   def close_history_pilot

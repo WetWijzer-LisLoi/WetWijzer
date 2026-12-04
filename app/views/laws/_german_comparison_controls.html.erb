@@ -1,0 +1,8 @@
+<%= render 'laws/german_edition_link' %>
+<% Array(@german_comparison_laws).each do |law| %>
+  <% pair = law.language_id == 1 ? 'nl-de' : 'fr-de' %>
+  <% unless params[:pair] == pair %>
+    <%= link_to "#{law_language_label(law.language_id)} / DE", german_edition_url(law.numac, pair: pair),
+                class: 'btn-toggle-active', data: { german_comparison_pair: pair } %>
+  <% end %>
+<% end %>

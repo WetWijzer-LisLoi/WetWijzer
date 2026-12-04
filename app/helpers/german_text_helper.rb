@@ -42,6 +42,16 @@ module GermanTextHelper
     JurisprudenceHelper::CASE_LANGUAGE_LABELS[language_id.to_i]
   end
 
+  def german_edition_url(numac, pair: nil)
+    path = pair ? compare_law_path(numac, pair: pair) : law_path(numac, language_id: HasLanguage::GERMAN_LANGUAGE_ID)
+    return path if german_site? && !classic_host?
+
+    domain = SiteBrand.canonical_domain_for('gesetzguide')
+    return "https://staging.#{domain}#{path}" if request.host == "staging.#{SiteBrand.canonical_domain_for(site_brand)}"
+
+    "#{classic_brand_origin(domain, classic: !pair && classic_host?)}#{path}"
+  end
+
   # @param value [String, Date, Time, nil] an ISO date or timestamp
   # @return [String, nil] "9. Juli 2026", nil when the value is no date
   def german_date(value)

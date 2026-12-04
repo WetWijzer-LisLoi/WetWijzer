@@ -47,6 +47,7 @@
     <%= safe_join(version_links + [link_to(t(:back_to_list), laws_path)], ' · ') %>
   <% else %>
   <a href="<%= law_path(@law.numac, language_id: other_language_id) %>"><%= @language_id == 1 ? 'FR' : 'NL' %></a>
+  <%= render 'laws/german_edition_link' %>
   · <a href="<%= laws_path %>"><%= t(:back_to_list) %></a>
   <% end %>
   <% if @law.respond_to?(:numac) %>
