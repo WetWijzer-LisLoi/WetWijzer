@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-05
+
+### Fixed
+
+- Parliamentary reports list each speaker once when the source text varies the spacing or capitalization of their name.
+
 ## [1.3.1] - 2026-12-05
 
 ### Fixed

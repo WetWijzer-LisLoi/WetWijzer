@@ -202,14 +202,14 @@ module ParliamentaryHelper
       content.scan(%r{(?:M\.|Mme|Mlle)\s+([A-Z][a-zéèêëàâïîôùûüç]+(?:\s+[A-Z][a-zéèêëàâïîôùûüç]+)*)\s+\(([A-Z][A-Za-z\-/+&]+(?:-[A-Z]+)?)\)}i).each do |name, party|
         next if name.length > 40  # skip OCR noise
 
-        members << { name: name.strip, party: party.strip }
+        members << { name: name.squish, party: party.strip }
         parties << party.strip if party.strip.match?(party_pattern)
       end
     else
       content.scan(%r{(?:De\s+heer|Mevrouw|Mevr\.)\s+([A-Z][a-zéèêëàâïîôùûüç']+(?:\s+(?:Van\s+|De\s+|D')?[A-Z][a-zéèêëàâïîôùûüç']+)*)\s+\(([A-Z][A-Za-z\-/+&]+(?:-[A-Z]+)?)\)}i).each do |name, party|
         next if name.length > 40  # skip OCR noise
 
-        members << { name: name.strip, party: party.strip }
+        members << { name: name.squish, party: party.strip }
         parties << party.strip if party.strip.match?(party_pattern)
       end
     end
@@ -248,8 +248,8 @@ module ParliamentaryHelper
       final_result = 'verworpen'
     end
 
-    # Deduplicate members, keeping unique name+party combos
-    members = members.uniq { |m| "#{m[:name]}|#{m[:party]}" }
+    # A name may wrap or change capitalization between mentions in the extracted text.
+    members = members.uniq { |member| [member[:name].downcase, member[:party].downcase] }
 
     return nil if votes.empty? && parties.empty? && members.empty?
 
