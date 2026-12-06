@@ -19,6 +19,11 @@ module ParliamentaryRelations
     # status: :linked or :unavailable; nil stands for no Vlaams documents
     Vlaams = Data.define(:status, :items, :count)
 
+    # The Vlaams store is asked by NUMAC on every view of a law's panel, and nearly every law has no document there.
+    # Its writer keeps idx_docs_numac for that (lib/tasks/scrape_vlaams_parlement.py): numac stands after content in
+    # a row, so a statement that cannot use the index reads the text of every document. The count and the listing
+    # compare the bare column, and the listing reads only columns that stand before content.
+    VLAAMS_COUNT_SQL = 'SELECT COUNT(*) FROM documents WHERE numac = ?'
     VLAAMS_FIELDS = 'id, titel, document_type, nummer, zittingsjaar, pdf_url FROM documents WHERE numac = ? ' \
                     'ORDER BY zittingsjaar, CAST(nummer AS INTEGER), id LIMIT ?'
     VLAAMS_SQL = "SELECT NULL, #{VLAAMS_FIELDS}".freeze
@@ -69,7 +74,7 @@ module ParliamentaryRelations
 
       db = SQLite3::Database.new(path, readonly: true)
       db.busy_timeout = 5000
-      count = db.execute('SELECT COUNT(*) FROM documents WHERE numac = ?', [@numac]).first.first.to_i
+      count = db.execute(VLAAMS_COUNT_SQL, [@numac]).first.first.to_i
       return if count.zero?
 
       # Older source stores already support external PDF links but do not carry the

@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-06
+
+### Changed
+
+- The related-sources panel of a law page finds the law's Flemish Parliament documents through an index on the law number. The Flemish document store had none, so every view of that panel read the text of all its 64,383 documents to learn that the law has none there: 137 ms a request on production, with the whole store of 1 GiB kept in the server's memory by it. On a test store of the same shape the panel's Flemish part takes 0.7 ms with the index against 29.5 ms without, and 1 ms against 1.9 s with an empty cache. The store's own writer creates the index the next time it runs.
+
 ## [1.3.3] - 2026-12-06
 
 ### Changed
