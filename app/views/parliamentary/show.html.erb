@@ -677,6 +677,14 @@
       </a>
     </div>
   </div>
+
+  <p class="px-1 text-sm text-gray-600 dark:text-gray-300">
+    <%= t('parliamentary_feedback.question') %>
+    <%= mail_to contact_email, t('parliamentary_feedback.link'),
+                subject: t('parliamentary_feedback.subject', reference: parliamentary_reference(@document).presence || @document[:id]),
+                body: parliamentary_url(@document[:id], same_language: 1),
+                class: 'font-medium text-(--accent-700) dark:text-(--accent-400) underline' %>
+  </p>
 </div>
 
 <%# Schema.org Structured Data (JSON-LD) %>

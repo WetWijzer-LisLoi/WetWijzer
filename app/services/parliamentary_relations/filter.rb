@@ -16,6 +16,7 @@ module ParliamentaryRelations
     # 08/01/2013, is dated 2008-04-03 in French and 2003-04-03 in Dutch.
     ORDER = 'legislature, CAST(dossier_number AS INTEGER), document_number, id'
     COLUMNS = 'id, parliament, legislature, dossier_number, document_number, title, document_type'
+    LANGUAGE_INDEX = 'idx_documents_date_language'
     # the dossier part of "K:55-1234" or "K:55 1234", as Content#parse_chamber_pair reads it
     DOSSIER = /\A\s*(\d{1,3})[ \t\u00A0\u202F\-‑–]+(\d{1,7})\s*\z/
 
@@ -74,20 +75,34 @@ module ParliamentaryRelations
       ["(#{clauses.join(' OR ')})", dossiers.flat_map { |d| [d.parliament, d.legislature, *d.number_variants] }]
     end
 
+    # The test of a document's language, with one bound value. `language` stands after `content` in a row, so testing
+    # it on the row reads the whole document: on a staging copy, counting the Dutch documents of the law with the most
+    # of them read 592 MiB and took 10 s with a cold cache (2026-12-06). idx_documents_date_language holds the language
+    # beside the row id: where that index exists, the documents of a language are a list of ids read from it alone
+    # (3 MiB, 0.1 s, the same rows). The unary plus keeps the list a test, so the way into the table stays the
+    # filter's own index.
+    def self.language_condition(db)
+      indexed = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?", [LANGUAGE_INDEX]).any?
+      indexed ? "+id IN (SELECT id FROM documents INDEXED BY #{LANGUAGE_INDEX} WHERE language = ?)" : 'language = ?'
+    end
+
     def count(db, language:)
       @counts[language] ||= begin
         sql, binds = where
-        db.execute("SELECT COUNT(*) FROM documents WHERE #{sql} AND language = ?", binds + [language]).first.first.to_i
+        db.execute("SELECT COUNT(*) FROM documents WHERE #{sql} AND #{self.class.language_condition(db)}",
+                   binds + [language]).first.first.to_i
       end
     end
 
     # With the opening of a document the own-heading rule can apply to (ParliamentaryHelper::OWN_HEADING_SQL), so the
     # panel's badge reads the type the document's page reads, and with the language selected, so a record whose stored
-    # title is not its own shows its fiche's (ParliamentaryHelper.document_title).
+    # title is not its own shows its fiche's (ParliamentaryHelper.document_title). The rows of the preview are chosen
+    # first, on columns that stand before content; the opening is read for those rows only.
     def preview(db, language:, limit: PREVIEW_LIMIT)
       sql, binds = where
-      db.execute("SELECT #{COLUMNS}, #{ParliamentaryHelper::OWN_HEADING_SQL} FROM documents WHERE #{sql} AND language = ? " \
-                 "ORDER BY #{ORDER} LIMIT ?",
+      chosen = "SELECT id FROM documents WHERE #{sql} AND #{self.class.language_condition(db)} ORDER BY #{ORDER} LIMIT ?"
+      db.execute("SELECT #{COLUMNS}, #{ParliamentaryHelper::OWN_HEADING_SQL} FROM documents WHERE id IN (#{chosen}) " \
+                 "ORDER BY #{ORDER}",
                  binds + [language, limit]).map do |id, parliament, legislature, dossier, number, title, type, opening|
         { id: id, parliament: parliament, legislature: legislature, dossier_number: dossier, document_number: number,
           title: title, document_type: type, opening: opening, language: language }

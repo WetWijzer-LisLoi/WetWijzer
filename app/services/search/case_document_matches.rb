@@ -4,7 +4,9 @@ module Search
   # The public reader displays a decision's primary text or one published translation.
   # Select the matching edition before counting or paging, keeping one row per case.
   class CaseDocumentMatches
-    Scope = Data.define(:cte, :binds)
+    # summary: the SQL of an edition's summary over a case `c` and its chosen document `d` (NULL for the primary
+    # text), for a caller that reads the rows of one page itself (JurisprudenceSearchService#index_listing).
+    Scope = Data.define(:cte, :binds, :summary)
     DOCUMENT_FIELDS = %w[summary full_text].freeze
 
     def self.build(db, expression:, fields:, primary_sql:, primary_binds:, language_ids: [],
@@ -37,6 +39,11 @@ module Search
       subject, appellant, primary_summary = %w[subject_matter appellant summary].map do |field|
         columns.include?(field) ? "c.#{field}" : 'NULL'
       end
+      summary = <<~SQL.squish
+        CASE WHEN d.id IS NULL THEN #{primary_summary}
+             WHEN trim(d.summary, char(9, 10, 11, 12, 13, 32, 160)) != '' THEN d.summary
+             ELSE substr(d.full_text, 1, 480) END
+      SQL
       # A primary hit wins a tie. Group only the alternate hits, so a common word
       # need not group tens of thousands of distinct primary IDs on every page.
       cte = <<~SQL
@@ -47,13 +54,11 @@ module Search
         ), matching_cases AS (
           SELECT c.id, c.case_number, c.court, c.decision_date, #{subject} AS subject_matter, #{appellant} AS appellant,
                  COALESCE(d.language_id, c.language_id) AS language_id, d.language_id AS document_language_id,
-                 CASE WHEN d.id IS NULL THEN #{primary_summary}
-                      WHEN trim(d.summary, char(9, 10, 11, 12, 13, 32, 160)) != '' THEN d.summary
-                      ELSE substr(d.full_text, 1, 480) END AS summary
+                 #{summary} AS summary
           FROM selected_editions h JOIN cases c ON c.id = h.id LEFT JOIN case_documents d ON d.id = h.document_id
         )
       SQL
-      Scope.new(cte, [*primary_binds, *alternate_params, *Array(rank_limit)])
+      Scope.new(cte, [*primary_binds, *alternate_params, *Array(rank_limit)], summary)
     end
   end
 end

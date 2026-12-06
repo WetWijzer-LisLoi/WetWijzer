@@ -1,0 +1,20 @@
+nl:
+  parliamentary_feedback:
+    question: "Klopt er iets niet in dit document?"
+    link: "Meld het per e-mail."
+    subject: "Fout in parlementair stuk %{reference}"
+fr:
+  parliamentary_feedback:
+    question: "Vous avez repéré une erreur dans ce document ?"
+    link: "Signalez-la par e-mail."
+    subject: "Erreur dans le document parlementaire %{reference}"
+de:
+  parliamentary_feedback:
+    question: "Haben Sie einen Fehler in diesem Dokument entdeckt?"
+    link: "Melden Sie ihn per E-Mail."
+    subject: "Fehler im Parlamentsdokument %{reference}"
+en:
+  parliamentary_feedback:
+    question: "Spotted an error in this document?"
+    link: "Report it by email."
+    subject: "Error in parliamentary document %{reference}"

@@ -8,6 +8,20 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-06
+
+### Changed
+
+- A search of case law or Council of State opinions for a word builds its list from the search indexes and reads only the decisions on the page. On a test copy with an empty cache a common word took 13.6 s and now takes 0.2 s; the count and the list are the same.
+- A search that names a law by its common name, and the parliamentary panel of a law page, find that law's parliamentary documents through an index and no longer read each document in full. On a test copy with an empty cache, counting the documents of one law took 10 s and now takes 0.1 s.
+- Each parliamentary document offers a link below its chatbot links to report an error by e-mail. The message names the document and carries its address.
+
+### Fixed
+
+- A search stops at its time limit and says that the source did not finish. The limit was only checked once the work was done, so one search could keep a visitor waiting for more than a minute.
+- The weekly rebuild of the links from dossier numbers to laws runs again. It had stopped on 29 November 2026 on five dossier numbers that two acts share; each is now assigned to one of them.
+- Walloon parliamentary documents open with the heading of their cover page in normal spacing, and a document number printed twice on that page is shown once.
+
 ## [1.3.2] - 2026-12-05
 
 ### Fixed

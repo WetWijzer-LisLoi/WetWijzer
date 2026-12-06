@@ -527,6 +527,7 @@ app/services/search/parliamentary_adapter.rb
 app/services/search/parliamentary_law_matches.rb
 app/services/search/privacy_case_title.rb
 app/services/search/query_terms.rb
+app/services/search/time_budget.rb
 app/services/search/unified_search_service.rb
 app/services/security_log.rb
 app/services/signup_network_discriminator.rb
@@ -807,6 +808,7 @@ config/locales/legal_tables.yml
 config/locales/localization_release.yml
 config/locales/mobile_dock.yml
 config/locales/nl.yml
+config/locales/parliamentary_feedback.yml
 config/locales/public_navigation.yml
 config/locales/public_ui_accessibility_labels.yml
 config/locales/pwa.yml

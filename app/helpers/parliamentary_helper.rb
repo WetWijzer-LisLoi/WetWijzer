@@ -1725,6 +1725,17 @@ module ParliamentaryHelper
     type
   end
 
+  # Walloon PDF covers print the same docket on both sides. Extractors also
+  # insert spaces between arbitrary groups of letters in the masthead.
+  WALLOON_COVER_DOCKET = /\d+[[:blank:]]+\(\d{4}[-–]\d{4}\)[[:blank:]]+[–—-][[:blank:]]+N[°º][[:blank:]]*\d+/
+  WALLOON_COVER_PREFIX = /
+    \A[[:space:]]*
+    (?<dockets>(?:#{WALLOON_COVER_DOCKET}[[:space:]]+){0,2})
+    #{'PARLEMENTWALLON'.chars.join('[[:blank:]]*')}[[:blank:]]*$
+    (?:\n[[:space:]]*#{'SESSION'.chars.join('[[:blank:]]*')}
+       [[:blank:]]+(?<session>\d{4}[[:blank:]]*[-–][[:blank:]]*\d{4})[[:blank:]]*$)?
+  /x
+
   # Clean parliamentary document content for the show page.
   def clean_parliamentary_content(content, target_language: nil)
     return '' if content.blank?
@@ -1735,6 +1746,13 @@ module ParliamentaryHelper
     # and the page-2 party legend the extraction's column clip left in stored
     # rows ("N-VA\b" / ":" / "Nieuw-Vlaamse Alliantie", DOC 56 1817/001).
     content = strip_party_legend(content.gsub(CONTROL_CHARACTERS, '').split("\n")).join("\n")
+    content = content.sub(WALLOON_COVER_PREFIX) do
+      cover = ::Regexp.last_match
+      headings = cover[:dockets].scan(WALLOON_COVER_DOCKET).uniq { |reference| reference.scan(/\d+/) }
+      headings << 'PARLEMENT WALLON'
+      headings << "SESSION #{cover[:session]}" if cover[:session]
+      headings.join("\n\n")
+    end
     # A commentary heading the column wrapped ("TOELICHTING" / "BIJ DE
     # ARTIKELEN") is one line again, so the duplicate-line rule below cannot
     # take its first word for a repeated running header.

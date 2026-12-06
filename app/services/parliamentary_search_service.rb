@@ -67,7 +67,11 @@ class ParliamentarySearchService
                        "WHERE +parliament = 'senate' AND document_type IN (?, ?)"
   DATE_LANGUAGE_INDEX = 'idx_documents_date_language'
   # The LIKE fallback reads the title; the index holds neither the parliament, the legislature nor the document type.
-  CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|legislature|document_type|json_each/
+  # The documents a catalogue name links to are a list of ids (json_each), which any index can test: until 2026-12-06
+  # that list also sent the search to the rows, where a page of 50 read 588 MiB on a staging copy (9.8 s with a cold
+  # cache, against 2 MiB and 0.1 s through the index, the same rows). The type condition holds json_each too, and
+  # stays out by its own column.
+  CONDITIONS_OUTSIDE_DATE_INDEX = /LIKE|parliament|legislature|document_type/
   # A stored type of the group unless the document reads otherwise, or a document that reads as the group's type.
   TYPE_CONDITION = '((document_type IN (SELECT value FROM json_each(?)) AND id NOT IN (SELECT value FROM json_each(?))) ' \
                    'OR id IN (SELECT value FROM json_each(?)))'
@@ -180,17 +184,18 @@ class ParliamentarySearchService
     # @param page [Integer] Current page (1-indexed)
     # @param per_page [Integer] Results per page
     # @param sort [String] Sort order: date_desc, date_asc
+    # @param time_limit [Numeric, nil] seconds for all statements of this search together (Search::TimeBudget)
     # @return [SearchResult] Struct with :results array and :total_count
     def search(query: nil, parliament: nil, year: nil, doc_type: nil, lang: nil,
                search_body: false, fields: nil, exact: false, date_from: nil, date_to: nil, legislature: nil,
-               page: 1, per_page: DEFAULT_PER_PAGE, sort: 'date_desc')
+               page: 1, per_page: DEFAULT_PER_PAGE, sort: 'date_desc', time_limit: nil)
       return SearchResult.new(results: [], error: :unavailable) unless db_path_exists?
 
       fields ||= search_body ? SEARCH_FIELDS : DEFAULT_FIELDS
       fields = SEARCH_FIELDS & Array(fields)
       return SearchResult.new(results: [], total_count: 0) if query.present? && fields.empty?
 
-      db = connection
+      db = time_limit ? Search::TimeBudget.new(connection, time_limit) : connection
       conditions, bind_params = build_conditions(db, query, parliament, year, doc_type: doc_type,
                                                                               lang: lang, fields: fields, exact: exact,
                                                                               date_from: date_from, date_to: date_to,
@@ -245,6 +250,9 @@ class ParliamentarySearchService
       end
 
       SearchResult.new(results: rows, total_count: total)
+    rescue SQLite3::InterruptException
+      # The time budget ran out: the page says the source did not finish, as for the controller's own limit.
+      SearchResult.new(results: [], error: :timeout)
     rescue StandardError => e
       Rails.logger.error("[ParliamentarySearch] source unavailable (#{e.class})")
       SearchResult.new(results: [], error: :unavailable)

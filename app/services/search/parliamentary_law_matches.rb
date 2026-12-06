@@ -12,7 +12,9 @@ module Search
           next [] unless filter
 
           where, binds = filter.where
-          db.execute("SELECT id FROM documents WHERE #{where} AND language = ?", [*binds, language]).flatten
+          # The language from its index, not from each row (ParliamentaryRelations::Filter.language_condition).
+          db.execute("SELECT id FROM documents WHERE #{where} AND #{ParliamentaryRelations::Filter.language_condition(db)}",
+                     [*binds, language]).flatten
         end
       end.uniq
     rescue SQLite3::Exception, ActiveRecord::ActiveRecordError => e

@@ -11,6 +11,12 @@ module LawsFiltering
 
   CLASSIC_FILTER_KEYS = %w[constitution law decree ordinance decision misc lang_nl lang_fr lang_de].freeze
   LANGUAGE_FILTER_KEYS = %w[lang_nl lang_fr lang_de].freeze
+  # How long a search may take, in seconds: each legislation statement, and all statements of one other source
+  # together. SQLite enforces both (Search::TimeBudget); Timeout.timeout alone cannot stop a running statement.
+  LEGISLATION_STATEMENT_SECONDS = 10
+  SOURCE_SEARCH_SECONDS = 8
+  # Timeout.timeout stays around a source search as a backstop for whatever is not a statement.
+  SOURCE_BACKSTOP_SECONDS = 12
 
   # Returns true only if the form was explicitly submitted by the user.
   # The hidden languages_present flag should NOT count as submission.
@@ -83,7 +89,6 @@ module LawsFiltering
     search_parliamentary =
       search_other_sources && params[:source_parliamentary] != '0' && (browse_selected || parliamentary_query_present?)
 
-    all_results = nil
     @jurisprudence_results = []
     @jurisprudence_total_count = 0
     @opinions_results = []
@@ -108,10 +113,16 @@ module LawsFiltering
         )
       end
 
-      # Guard against runaway queries (ngram joins on broad terms can exceed 15s)
+      # Guard against runaway queries (ngram joins on broad terms can exceed 15s). The relation is lazy: its
+      # statements run when the list is merged, counted and read. They run here, each under SQLite's own limit, so
+      # that a statement over the limit takes the fallback below as well. Until 2026-12-06 they ran after this guard,
+      # with no limit: a text search held its worker for 40 s (measured live).
       begin
-        legislation_scope = Timeout.timeout(10) do
+        legislation_scope = Timeout.timeout(LEGISLATION_STATEMENT_SECONDS) do
           LawSearchService.search(effective_params, german_site: german_site?)
+        end
+        Search::TimeBudget.for_records(Legislation, LEGISLATION_STATEMENT_SECONDS) do
+          paginate_legislation(with_tax_legislation(legislation_scope))
         end
       rescue Timeout::Error
         @search_incomplete = true
@@ -136,21 +147,8 @@ module LawsFiltering
                             else
                               canonical_scope.none
                             end
+        paginate_legislation(with_tax_legislation(legislation_scope))
       end
-
-      # Merge FiscoNet tax legislation, with the same language/scope switches.
-      # Classic keeps its existing Justel-only result contract.
-      if FisconetSearchService.available? && !classic_host?
-        fisconet_results = FisconetSearchService.search(search_params.to_h)
-        if fisconet_results.any?
-          # Merge tax laws at top, then regular legislation - must use .to_a
-          # because we're mixing OpenStructs (FiscoNet) with AR records
-          all_results = fisconet_results + legislation_scope.to_a
-        end
-      end
-
-      # If no FiscoNet merge happened, keep the AR relation for efficient pagination
-      all_results ||= legislation_scope
     end
 
     if search_jurisprudence
@@ -168,20 +166,31 @@ module LawsFiltering
         source_results_page(:parliamentary, 'parl_page', 'parl_sort')
     end
 
-    # Paginate legislation results
-    if all_results.is_a?(Array) && all_results.any?
-      # Array pagination (mixed AR + FiscoNet OpenStruct results)
-      @pagy, @laws = pagy(all_results, limit: @per_page)
-    elsif all_results.is_a?(ActiveRecord::Relation)
-      # AR relation - efficient SQL LIMIT/OFFSET pagination
-      @pagy, @laws = pagy(all_results, limit: @per_page)
-    elsif search_legislation
-      @pagy, @laws = pagy(Legislation.none, limit: @per_page)
-    else
+    unless search_legislation
       @pagy = nil
       @laws = []
     end
     @legislation_inline = prepare_inline_legislation_list
+  end
+
+  # FiscoNet tax legislation first, with the same language/scope switches, then the regular legislation. Classic
+  # keeps its existing Justel-only result contract. The merged list is an array (.to_a: FiscoNet rows are OpenStructs,
+  # the others records); without a tax match the relation stays a relation, for SQL LIMIT/OFFSET pagination.
+  def with_tax_legislation(legislation_scope)
+    return legislation_scope unless FisconetSearchService.available? && !classic_host?
+
+    fisconet_results = FisconetSearchService.search(search_params.to_h)
+    fisconet_results.any? ? fisconet_results + legislation_scope.to_a : legislation_scope
+  end
+
+  # The count and the rows of the requested page. The rows are read here, where the caller's statement limit still
+  # holds, and not later in the view. Only that limit leaves this method: any other failure to read the rows is left
+  # to prepare_inline_legislation_list and the lazy frame, as before.
+  def paginate_legislation(results)
+    @pagy, @laws = pagy(results, limit: @per_page)
+    @laws.load if @laws.respond_to?(:load)
+  rescue ActiveRecord::StatementInvalid => e
+    raise if @laws.nil? || e.cause.is_a?(SQLite3::InterruptException)
   end
 
   # Sol 2026-11-28 13:23:39Z: a full-page search already holds its first legislation page here, yet the page asked for
@@ -207,13 +216,14 @@ module LawsFiltering
   def source_results_page(source, page_key, sort_key)
     page = [params[page_key].to_i, 1].max
     sort = params[sort_key].presence || 'date_desc'
-    result = Timeout.timeout(8) do
+    result = Timeout.timeout(SOURCE_BACKSTOP_SECONDS) do
       if source == :parliamentary
         search_parliamentary_source(page: page, per_page: @per_page, sort: sort)
       else
         search_jurisprudence_source(source: source, page: page, per_page: @per_page, sort: sort)
       end
     end
+    Rails.logger.warn("[SEARCH TIMEOUT] #{source} search timed out") if result.error == :timeout
     @search_incomplete = true if result.error
     pager = Pagy::Offset.new(count: result.total_count, page: page, limit: @per_page, page_key: page_key, request: request) if result.total_count&.positive?
     [result.results, result.total_count, pager, result.error]
@@ -244,7 +254,8 @@ module LawsFiltering
       date_to: params[:juris_date_to],
       page: page,
       per_page: per_page,
-      sort: sort
+      sort: sort,
+      time_limit: SOURCE_SEARCH_SECONDS
     )
   end
 
@@ -275,7 +286,8 @@ module LawsFiltering
       date_to: params[:parl_date_to],
       page: page,
       per_page: per_page,
-      sort: sort
+      sort: sort,
+      time_limit: SOURCE_SEARCH_SECONDS
     )
   end
 
