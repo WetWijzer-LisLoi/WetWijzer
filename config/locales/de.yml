@@ -1035,6 +1035,7 @@ de:
     search: "Suchen"
     no_results: "Keine Urteile gefunden"
     search_failed: "Die Rechtsprechung konnte gerade nicht durchsucht werden. Bitte versuchen Sie es später erneut."
+    search_timed_out: "Die Suche wurde am Zeitlimit abgebrochen. Versuchen Sie es erneut oder grenzen Sie Ihre Suche ein."
     listing_limit: "Die Liste der neuesten Entscheidungen endet hier. Nutzen Sie die Suche oder die Filter, um ältere Entscheidungen zu finden."
     back_to_list: "Zurück zur Übersicht"
     full_text: "Volltext"

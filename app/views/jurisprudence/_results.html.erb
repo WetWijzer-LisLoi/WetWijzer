@@ -3,11 +3,15 @@
         turbo_action: 'advance'
       } do %>
   <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
-    <%# A failed search and the end of the bounded listing say so; neither is
-        "no cases found" (10:49 no-JS plan, C.2). %>
+    <%# A failed search, one stopped at its time limit and the end of the bounded
+        listing say so; none is "no cases found" (10:49 no-JS plan, C.2). %>
     <% if @search_failed %>
       <div class="p-12 text-center" role="alert">
         <p class="text-lg text-gray-700 dark:text-gray-200"><%= t('jurisprudence.search_failed') %></p>
+      </div>
+    <% elsif @search_timed_out %>
+      <div class="p-12 text-center" role="alert" data-search-timed-out="true">
+        <p class="text-lg text-gray-700 dark:text-gray-200"><%= t('jurisprudence.search_timed_out') %></p>
       </div>
     <% elsif @listing_limit_reached %>
       <div class="p-12 text-center">

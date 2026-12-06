@@ -1013,6 +1013,7 @@ fr:
     search: "Rechercher"
     no_results: "Aucun arrêt trouvé"
     search_failed: "La jurisprudence n'a pas pu être consultée pour le moment. Réessayez plus tard."
+    search_timed_out: "La recherche a été interrompue à la limite de temps. Réessayez ou affinez votre recherche."
     listing_limit: "La liste des décisions récentes s'arrête ici. Utilisez la recherche ou les filtres pour trouver des décisions plus anciennes."
     back_to_list: "Retour à la liste"
     full_text: "Texte intégral"

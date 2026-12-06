@@ -1001,6 +1001,7 @@ en:
     search: "Search"
     no_results: "No judgments found"
     search_failed: "Case law could not be searched just now. Please try again later."
+    search_timed_out: "The search was stopped at its time limit. Try again or narrow your search."
     listing_limit: "The list of recent decisions ends here. Use the search or the filters to find older decisions."
     back_to_list: "Back to overview"
     full_text: "Full text"

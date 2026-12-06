@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-06
+
+### Changed
+
+- The case-law page builds its list from the search indexes, for a search word, a court, a year or dates in any combination, and reads only the judgments on the page shown. It read every judgment that matched in full to count and order them: on production a search for one law name took 35.6 s, and 0.6 s when asked again. On a test copy with an empty cache that search took 14.3 s and now takes 0.26 s, and the list of one court 10.2 s against 0.22 s; the count and the list are the same. A list filtered by subject is still read judgment by judgment.
+
+### Fixed
+
+- A search on the case-law page stops after 10 seconds and says so. It had no limit, and a long search kept a web worker busy for as long as it ran.
+- In the combined search, case law in every language with more than 2,000 results is counted from an index. Since 1.3.3 that count read the first page of every case: 11.8 s on a test copy with an empty cache, 0.09 s now.
+
 ## [1.3.4] - 2026-12-06
 
 ### Changed

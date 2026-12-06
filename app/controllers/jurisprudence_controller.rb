@@ -68,6 +68,10 @@ class JurisprudenceController < ApplicationController
   # its offset).
   MAX_RECENT_OFFSET = 5_000
   LISTING_COLUMNS = 'id, case_number, court, decision_date, summary, language_id, subject_matter, appellant'
+  # The statements of one listing together get this long, and SQLite itself stops the one that runs past it
+  # (Search::TimeBudget): a statement holds the Puma worker it runs in, with every other request of that worker. On
+  # production on 2026-12-06 a search on this page ran for 35.6 s. The page then says the search was stopped.
+  LISTING_SECONDS = 10
 
   # A query without the full-text index: the LIKE fallback that stood in for
   # it scanned every case.
@@ -541,6 +545,11 @@ class JurisprudenceController < ApplicationController
     @jurisprudence_db ||= SQLite3::Database.new(@jurisprudence_db_path)
   end
 
+  # The same handle for the statements of the listing, which share LISTING_SECONDS.
+  def listing_db
+    @listing_db ||= Search::TimeBudget.new(jurisprudence_db, LISTING_SECONDS)
+  end
+
   # Whether `cases` holds this exact key: one point lookup on its unique
   # index. Any error reads as "no", so an image is never served on a guess.
   def published_case?(ecli)
@@ -736,7 +745,7 @@ class JurisprudenceController < ApplicationController
     LISTING_LANGUAGE_IDS.fetch(lang.to_s.upcase, LISTING_LANGUAGE_IDS['FR'])
   end
 
-  # Combined search + count using window function - eliminates separate COUNT query
+  # A search or a filtered listing with its count: [cases, total].
   def search_cases_with_count(query, filters, limit, offset)
     fts_query = query.to_s.gsub(/[^\p{L}\p{N}\s]/, ' ').squish
     # A submitted query containing only punctuation has no searchable terms.
@@ -744,37 +753,19 @@ class JurisprudenceController < ApplicationController
     # the recent-listing limit.
     return [[], 0] if query.present? && (fts_query.blank? || @juris_fields.empty?)
 
-    conditions = []
-    params = []
+    word_conditions, word_binds = fts_query.present? ? word_condition(query) : [[], []]
+    return index_listing(query, word_conditions, word_binds, filters, limit, offset) if index_listing?(word_conditions, filters)
 
     # Exclude ADB (Arrestendatabank) legacy entries - they have no text and cause errors
-    conditions << "case_number NOT LIKE 'ADB:%'"
-    conditions << JUDGMENTS_ONLY
+    conditions = ["case_number NOT LIKE 'ADB:%'", JUDGMENTS_ONLY, *word_conditions]
+    params = word_binds.dup
 
     if fts_query.present?
-      # Without the full-text index a query is unavailable. The LIKE fallback
-      # that stood here scanned every case, and a transient error could make
-      # fts_available? answer no (10:49 no-JS plan, C.2).
-      raise SearchUnavailable, 'cases_fts is not available' unless fts_available?
-
-      if search_choice_params.any?
-        # The chosen fields and the exact phrase, as /laws selects them.
-        word_conditions, word_binds = JurisprudenceSearchService.query_condition(jurisprudence_db, query, @juris_fields,
-                                                                                 exact: @juris_exact)
-        conditions.concat(word_conditions)
-        params.concat(word_binds)
-      else
-        # No choice is every field: the whole index, as before. On production it holds exactly the six fields of the
-        # choice; a smaller index (older corpora, the test fixtures) keeps its full-text search, never a LIKE scan. The
-        # words are quoted as the choice path quotes them, so "OR" is a word here too, never an operator or an error.
-        conditions << 'cases.id IN (SELECT rowid FROM cases_fts WHERE cases_fts MATCH ?)'
-        params << Search::QueryTerms.tokens(query).map { |token| %("#{token}") }.join(' ')
-      end
       language_ids = listing_language_ids(filters[:lang])
       primary_conditions = conditions.dup
       primary_conditions << "language_id IN (#{(['?'] * language_ids.size).join(', ')})" if language_ids.any?
       scope = Search::CaseDocumentMatches.build(
-        jurisprudence_db,
+        listing_db,
         expression: JurisprudenceSearchService.fts_expression(query, exact: @juris_exact),
         fields: @juris_fields, primary_sql: "SELECT id FROM cases WHERE #{primary_conditions.join(' AND ')}",
         primary_binds: params + language_ids, language_ids: language_ids
@@ -790,19 +781,69 @@ class JurisprudenceController < ApplicationController
     where_clause = conditions.any? ? "WHERE #{conditions.join(' AND ')}" : ''
     order = @sort == 'date_asc' ? 'ASC' : 'DESC'
     source = scope ? 'matching_cases AS cases' : 'cases'
+    # COUNT(*) OVER() reads the row of every case the conditions keep, to count and to order them. That is left for a
+    # listing no index can give: one with a subject, and one on a corpus whose full-text index lacks a chosen field.
     sql = <<~SQL
       #{scope&.cte}
       SELECT id, case_number, court, decision_date, summary, language_id, subject_matter, appellant,
              COUNT(*) OVER(), #{scope ? 'document_language_id' : 'NULL'}
       FROM #{source} #{where_clause} ORDER BY decision_date #{order}, id ASC LIMIT ? OFFSET ?
     SQL
-    rows = jurisprudence_db.execute(sql, [*params, limit, offset])
+    rows = listing_db.execute(sql, [*params, limit, offset])
     total = rows.first ? rows.first[8] : 0
     cases = rows.map do |row|
       { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4], language_id: row[5],
         subject_matter: row[6], appellant: row[7], document_language_id: row[9] }
     end
     [cases, total]
+  end
+
+  # The words of a search as a condition on `cases`, with its bound values.
+  def word_condition(query)
+    # Without the full-text index a query is unavailable. The LIKE fallback
+    # that stood here scanned every case, and a transient error could make
+    # fts_available? answer no (10:49 no-JS plan, C.2).
+    raise SearchUnavailable, 'cases_fts is not available' unless fts_available?
+
+    # The chosen fields and the exact phrase, as /laws selects them.
+    return JurisprudenceSearchService.query_condition(listing_db, query, @juris_fields, exact: @juris_exact) if search_choice_params.any?
+
+    # No choice is every field: the whole index, as before. On production it holds exactly the six fields of the
+    # choice; a smaller index (older corpora, the test fixtures) keeps its full-text search, never a LIKE scan. The
+    # words are quoted as the choice path quotes them, so "OR" is a word here too, never an operator or an error.
+    [[JurisprudenceSearchService::WORDS_BY_INDEX], [Search::QueryTerms.tokens(query).map { |token| %("#{token}") }.join(' ')]]
+  end
+
+  # Whether index entries alone can list a search: its words through the full-text index, or none, and no subject, the
+  # one filter whose column no index holds.
+  def index_listing?(word_conditions, filters)
+    filters[:subject].blank? && (word_conditions.empty? || word_conditions == [JurisprudenceSearchService::WORDS_BY_INDEX])
+  end
+
+  # The listing from index entries (JurisprudenceSearchService.judgment_listing), so that only the rows of the page are
+  # read. The statement it replaces for these searches read the row of every case its conditions kept: on production
+  # on 2026-12-06 one law name took 35.6 s on this page and 0.6 s when asked again. The same cases in the same order;
+  # a page past the last one has no count, as the window count of that statement had none.
+  def index_listing(query, word_conditions, word_binds, filters, limit, offset)
+    total, rows = JurisprudenceSearchService.judgment_listing(
+      listing_db,
+      match: word_binds.first,
+      expression: (JurisprudenceSearchService.fts_expression(query, exact: @juris_exact) if word_conditions.any?),
+      fields: @juris_fields, language_ids: listing_language_ids(filters[:lang]), only: index_filters(filters),
+      descending: @sort != 'date_asc', limit: limit, offset: offset
+    )
+    [rows.map { |row| row.except(:source) }, rows.empty? ? 0 : total]
+  end
+
+  # The court and the dates of a listing, each as the conditions on its own column with the index of `cases` that
+  # holds that column: [index, conditions, bound values]. The conditions are those of the row statement.
+  def index_filters(filters)
+    { 'idx_court' => %i[court], 'idx_date' => %i[year date_from date_to] }.filter_map do |index, keys|
+      conditions = []
+      values = []
+      build_filter_conditions(filters.slice(*keys), conditions, values)
+      [index, conditions.join(' AND '), values] if conditions.any?
+    end
   end
 
   def build_filter_conditions(filters, conditions, params)
@@ -870,8 +911,8 @@ class JurisprudenceController < ApplicationController
 
   def recent_cases(limit, offset)
     language_ids = listing_language_ids(@lang)
-    rows = jurisprudence_db.execute(self.class.recent_listing_sql(language_ids.size, @sort == 'date_asc' ? 'ASC' : 'DESC'),
-                                    language_ids + [limit + 1, offset])
+    rows = listing_db.execute(self.class.recent_listing_sql(language_ids.size, @sort == 'date_asc' ? 'ASC' : 'DESC'),
+                              language_ids + [limit + 1, offset])
     [rows.first(limit).map { |row| listing_row(row) }, rows.size > limit]
   end
 
@@ -895,6 +936,13 @@ class JurisprudenceController < ApplicationController
       @cases, more = recent_cases(@per_page, offset)
       @total_pages = @page + (more ? 1 : 0)
     end
+  rescue SQLite3::InterruptException
+    # LISTING_SECONDS are used up. What the statements read stays in memory, so the same search again gets further.
+    Rails.logger.warn("Jurisprudence listing stopped at its time limit of #{LISTING_SECONDS} s")
+    @cases = []
+    @total_count = nil
+    @total_pages = 0
+    @search_timed_out = true
   rescue StandardError => e
     # Name the database file: "no such table" here almost always means the
     # handle opened a stub or freshly created empty file, and the message

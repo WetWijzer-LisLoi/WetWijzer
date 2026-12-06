@@ -1015,6 +1015,7 @@ nl:
     search: "Zoeken"
     no_results: "Geen arresten gevonden"
     search_failed: "De rechtspraak kon nu niet worden doorzocht. Probeer het later opnieuw."
+    search_timed_out: "De zoekopdracht is gestopt bij de tijdslimiet. Probeer het opnieuw of verfijn uw zoekopdracht."
     listing_limit: "De lijst van recente uitspraken stopt hier. Gebruik de zoekfunctie of de filters om oudere uitspraken te vinden."
     back_to_list: "Terug naar overzicht"
     full_text: "Volledige tekst"

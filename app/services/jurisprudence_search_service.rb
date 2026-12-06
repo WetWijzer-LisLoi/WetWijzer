@@ -86,6 +86,22 @@ class JurisprudenceSearchService
       term_conditions(db, query, SEARCH_FIELDS & Array(fields), exact: exact)
     end
 
+    # The listing of the dedicated case-law page (JurisprudenceController#search_cases_with_count) from index entries:
+    # its judgments, so without the opinions and the legacy ADB entries, in the languages it lists.
+    # - match: the words as the full-text index answers them, nil for a listing by filters alone;
+    # - only: its court and date filters, each as [the index of `cases` that holds the column, the condition on that
+    #   column, the bound values]; a filter on a column no index holds (the subject) cannot be listed this way.
+    # Returns [total, rows]; a row also holds its subject and its appellant, which that page shows.
+    #
+    # Measured on production on 2026-12-06, before this: /jurisprudence?q= with one law name took 35.6 s, because its
+    # statement read the whole row of every hit to count and order them (see index_listing).
+    def judgment_listing(db, match:, expression:, fields:, language_ids:, descending:, limit:, offset:, only: [])
+      languages = language_ids.any? ? ["language_id IN (#{(['?'] * language_ids.size).join(', ')})"] : []
+      index_listing(db, match: match, expression: expression, fields: fields, languages: languages,
+                        language_binds: language_ids, source: :judgments, descending: descending, limit: limit,
+                        offset: offset, only: only, extra_columns: %w[subject_matter appellant])
+    end
+
     private
 
     def db_path
@@ -164,18 +180,28 @@ class JurisprudenceSearchService
     # - beyond that, whole indexes are intersected instead (idx_lang, idx_cn), a cost that does not grow with the hits;
     # - the order comes from idx_date.
     # Both ways list the cases the row statements list (the same run: the same count, ids and rows, in 0.3 s cold).
-    def index_listing(db, match:, expression:, fields:, languages:, language_binds:, source:, descending:, limit:, offset:)
+    #
+    # The dedicated page's listing (judgment_listing) adds two things. Without words (match nil) the hits are the cases
+    # of the listing's languages, as ids from idx_lang. And each of its filters (only) is the list of ids its own index
+    # gives, intersected with the hits: a court from idx_court, a year or a period from idx_date.
+    def index_listing(db, match:, expression:, fields:, languages:, language_binds:, source:, descending:, limit:, offset:,
+                      only: [], extra_columns: [])
       indexes = db.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'cases'").flatten
-      few = db.get_first_value("SELECT COUNT(*) FROM (#{WORD_HITS} LIMIT ?)", [match, FEW_HITS + 1]).to_i <= FEW_HITS
-      hits, hit_binds = few ? hits_by_row(match, language_binds, indexes) : hits_by_index(match, languages, language_binds)
+      few = match.present? &&
+            db.get_first_value("SELECT COUNT(*) FROM (#{WORD_HITS} LIMIT ?)", [match, FEW_HITS + 1]).to_i <= FEW_HITS
+      hits, hit_binds = if match.blank? then [languages.any? ? language_ids_sql(languages) : all_ids_sql(indexes), language_binds]
+                        elsif few then hits_by_row(match, language_binds, indexes)
+                        else hits_by_index(match, languages, language_binds, indexes)
+                        end
       editions = Search::CaseDocumentMatches.build(
         db,
         expression: expression, fields: fields, primary_sql: hits, primary_binds: hit_binds,
         language_ids: language_binds.grep(Integer)
       )
-      listed = listed_sql(hits, editions: editions, few: few, source: source)
+      filtered = only.map { |index, condition, _values| filter_ids_sql(index, condition, indexes) }
+      listed = [listed_sql(hits, editions: editions, few: few, source: source, indexes: indexes), *filtered].join(' INTERSECT ')
       with = editions ? "#{editions.cte.rstrip}, listed AS MATERIALIZED (#{listed})" : "WITH listed AS MATERIALIZED (#{listed})"
-      binds = editions ? editions.binds : hit_binds
+      binds = (editions ? editions.binds : hit_binds) + only.flat_map(&:last)
       total = db.get_first_value("#{with} SELECT COUNT(*) FROM listed", binds).to_i
       return [0, []] if total.zero?
 
@@ -191,10 +217,31 @@ class JurisprudenceSearchService
         else
           [page_ids, 'c.summary, c.language_id, NULL', '']
         end
+      columns += extra_columns_sql(db, extra_columns)
       # CROSS JOIN keeps the page first: its rows are the only ones read in full.
       sql = "#{with}, page AS MATERIALIZED (#{page}) SELECT c.id, c.case_number, c.court, c.decision_date, #{columns} " \
             "FROM page p CROSS JOIN cases c ON c.id = p.id#{documents} ORDER BY c.decision_date #{direction}, c.id ASC"
-      [total, result_rows(db, sql, [*binds, limit, offset], source)]
+      [total, result_rows(db, sql, [*binds, limit, offset], source, extra_columns)]
+    end
+
+    # The ids a filter keeps, from the index that holds its column and is named (see all_ids_sql). A court is told by
+    # the labels the corpus uses first, about sixty on production, so that its names are compared with each label
+    # once and not with each case; the cases of those labels are then seeks in idx_court. The same cases: a case is
+    # kept when its own label passes the condition, and a case without a court passes neither form.
+    def filter_ids_sql(index, condition, indexes)
+      return "SELECT id FROM cases WHERE #{condition}" unless indexes.include?(index)
+      return "SELECT id FROM cases INDEXED BY #{index} WHERE #{condition}" unless index == 'idx_court'
+
+      'SELECT id FROM cases INDEXED BY idx_court WHERE court IN (WITH labels AS MATERIALIZED ' \
+        "(SELECT DISTINCT court FROM cases INDEXED BY idx_court) SELECT court FROM labels WHERE #{condition})"
+    end
+
+    # More columns of the page's rows, each NULL on a corpus that does not store it (as Search::CaseDocumentMatches).
+    def extra_columns_sql(db, names)
+      return '' if names.empty?
+
+      stored = db.execute('PRAGMA table_info(cases)').map { |column| column[1] }
+      names.map { |name| stored.include?(name) ? ", c.#{name}" : ', NULL' }.join
     end
 
     # The hits in the listing's languages, each from its own row: `c.case_number` stands before full_text, and the
@@ -219,31 +266,60 @@ class JurisprudenceSearchService
     end
 
     # The hits in the listing's languages as an intersection of id lists. An index entry without its case is no hit.
-    def hits_by_index(match, languages, language_binds)
-      cases = languages.any? ? language_ids_sql(languages) : 'SELECT id FROM cases'
+    def hits_by_index(match, languages, language_binds, indexes)
+      cases = languages.any? ? language_ids_sql(languages) : all_ids_sql(indexes)
       ["#{WORD_HITS} INTERSECT SELECT id FROM (#{cases})", [match, *language_binds]]
     end
 
+    # The ids of every case, from an index that is named. SQLite 3.54 merges the lists of a set operation in id order,
+    # and for a list it has to sort it weighs a walk of the table itself, which is in that order and reads the first
+    # page of every row: measured on a staging copy of 175,484 cases on 2026-12-06, the count of one word in every
+    # language took 11.8 s and read 1,037 MiB with a cold cache that way. A list from a named index is sorted instead (0.09 s).
+    def all_ids_sql(indexes)
+      index = (%w[idx_lang idx_cn idx_date idx_court] & indexes).first
+      "SELECT id FROM cases#{" INDEXED BY #{index}" if index}"
+    end
+
     # The listed ids: the hits, or the cases of the chosen editions, of the section's kind.
-    def listed_sql(hits, editions:, few:, source:)
+    def listed_sql(hits, editions:, few:, source:, indexes:)
       chosen = editions ? 'SELECT id FROM selected_editions' : hits
-      return chosen unless %i[jurisprudence opinions].include?(source)
+      return chosen unless %i[jurisprudence opinions judgments].include?(source)
 
       unless few
+        if source == :judgments
+          # The judgments as the dedicated page's own statement selects them, so a case is kept on the same test; from
+          # the named index, for the reason given at all_ids_sql.
+          by_number = indexes.include?('idx_cn') ? 'cases INDEXED BY idx_cn' : 'cases'
+          return "#{chosen} INTERSECT SELECT id FROM #{by_number} WHERE #{kind_sql(source, 'cases.case_number')}"
+        end
+
         opinions = "SELECT id FROM cases WHERE #{Search::OpinionClassification.sql('cases.case_number')}"
         return "#{chosen} #{source == :opinions ? 'INTERSECT' : 'EXCEPT'} #{opinions}"
       end
 
-      kind = "#{'NOT ' if source == :jurisprudence}#{Search::OpinionClassification.sql('c.case_number')}"
+      kind = kind_sql(source, 'c.case_number')
       editions ? "SELECT s.id FROM selected_editions s CROSS JOIN cases c ON c.id = s.id WHERE #{kind}" : "#{hits} AND #{kind}"
     end
 
+    # A section's kind of case, as a test on its number: the opinions, the cases that are no opinion, or the judgments
+    # of the dedicated page, which also leaves out the legacy ADB entries (JurisprudenceController::JUDGMENT_COUNT_SQL).
+    def kind_sql(source, column)
+      opinion = Search::OpinionClassification.sql(column)
+      case source
+      when :opinions then opinion
+      when :judgments then "(#{column} NOT LIKE 'ADB:%' AND NOT #{opinion})"
+      else "NOT #{opinion}"
+      end
+    end
+
     # The raw SQLite reader binds the values to a prepared SELECT and closes the cursor after the block.
-    def result_rows(db, sql, binds, source)
+    def result_rows(db, sql, binds, source, extra_columns = [])
       db.query(sql, binds) do |cursor|
         cursor.map do |row|
-          { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4],
-            language_id: row[5], document_language_id: row[6], source: source == :opinions ? :opinions : :jurisprudence }
+          result = { id: row[0], case_number: row[1], court: row[2], decision_date: row[3], summary: row[4],
+                     language_id: row[5], document_language_id: row[6], source: source == :opinions ? :opinions : :jurisprudence }
+          extra_columns.each_with_index { |name, index| result[name.to_sym] = row[7 + index] }
+          result
         end
       end
     end
