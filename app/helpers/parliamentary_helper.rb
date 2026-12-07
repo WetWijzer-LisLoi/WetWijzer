@@ -1736,14 +1736,16 @@ module ParliamentaryHelper
   WALLOON_COVER_MONTH = Regexp.union(%w[JANVIER FÉVRIER MARS AVRIL MAI JUIN JUILLET AOÛT SEPTEMBRE OCTOBRE NOVEMBRE DÉCEMBRE].map do |month|
     Regexp.new(month.chars.join('[[:blank:]]*'))
   end)
+  WALLOON_COVER_YEAR = /\d(?:[[:blank:]]*\d){3}/
+  WALLOON_COVER_DAY = /(?:0[[:blank:]]*)?[1-9]|[12][[:blank:]]*\d|3[[:blank:]]*[01]/
   WALLOON_COVER_PREFIX = /
     \A[[:space:]]*
     (?<dockets>(?:#{WALLOON_COVER_DOCKET}[[:space:]]+)*)
     #{'PARLEMENTWALLON'.chars.join('[[:blank:]]*')}[[:blank:]]*$
     (?:\n[[:space:]]*#{'SESSION'.chars.join('[[:blank:]]*')}
-       [[:blank:]]+(?<session>\d{4}[[:blank:]]*[-–][[:blank:]]*\d{4})[[:blank:]]*$)?
-    (?:\n[[:space:]]*(?<day>0?[1-9]|[12]\d|3[01])[[:blank:]]+
-       (?<month>#{WALLOON_COVER_MONTH})[[:blank:]]+(?<year>\d{4})[[:blank:]]*$)?
+       [[:blank:]]+(?<session>#{WALLOON_COVER_YEAR}[[:blank:]]*[-–][[:blank:]]*#{WALLOON_COVER_YEAR})[[:blank:]]*$)?
+    (?:\n[[:space:]]*(?<day>#{WALLOON_COVER_DAY})[[:blank:]]+
+       (?<month>#{WALLOON_COVER_MONTH})[[:blank:]]+(?<year>#{WALLOON_COVER_YEAR})[[:blank:]]*$)?
   /x
 
   # Clean parliamentary document content for the show page.
@@ -1760,8 +1762,8 @@ module ParliamentaryHelper
       cover = ::Regexp.last_match
       headings = cover[:dockets].scan(WALLOON_COVER_DOCKET).uniq { |reference| reference.downcase.scan(/\d+|bis|ter/) }
       headings << 'PARLEMENT WALLON'
-      headings << "SESSION #{cover[:session]}" if cover[:session]
-      headings << "#{cover[:day]} #{cover[:month].gsub(/[[:blank:]]/, '')} #{cover[:year]}" if cover[:month]
+      headings << "SESSION #{cover[:session].gsub(/[[:blank:]]/, '')}" if cover[:session]
+      headings << cover.values_at(:day, :month, :year).map { |part| part.gsub(/[[:blank:]]/, '') }.join(' ') if cover[:month]
       headings.join("\n\n")
     end
     # A commentary heading the column wrapped ("TOELICHTING" / "BIJ DE
@@ -2353,15 +2355,14 @@ module ParliamentaryHelper
         end
 
         unless in_bullet_list
-          html_parts << '<ul class="list-disc pl-6 mb-3 space-y-1">'
+          # Keep the printed marker in selectable text and expose the list to
+          # assistive technology even when its generated marker is suppressed.
+          html_parts << '<ul role="list" class="list-none pl-6 mb-3 space-y-1">'
           in_bullet_list = true
         end
 
-        lines.each do |line|
-          next unless line.match?(/\A[-–•►]\s/)
-
-          bullet_text = ERB::Util.html_escape(line.sub(/\A[-–•►]\s*/, ''))
-          html_parts << "<li>#{bullet_text}</li>"
+        bullet_lines.each do |line|
+          html_parts << "<li>#{ERB::Util.html_escape(line)}</li>"
         end
         next
       end

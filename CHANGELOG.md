@@ -8,6 +8,22 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.7] - 2026-12-07
+
+### Security
+
+- websocket-driver 0.9.2 (from 0.9.1) for CVE-2026-144293 and CVE-2026-144294, both published on 7 December 2026: excessive memory use caused by buffering in the old draft-75 and draft-76 protocols, and memory exhaustion when a client ignores the Close frame.
+
+### Added
+
+- `lib/tasks/repair_parliamentary_spacing.py` gives the parliamentary documents stored before this release the same repair as new ones (below). It previews without writing, keeps a receipt of every blank it removes, and can put them all back.
+
+### Fixed
+
+- The parliamentary reader shows the printed marker of a list item ("–", "-", "•", "►") as it is printed, in the text a visitor reads and copies. It replaced it with a bullet of its own, so a list read differently from the document. On 676 Walloon and Flemish documents, 224 now show their markers, and on 5,497 Chamber and Senate documents 104 do; nothing else in them changes.
+- A Walloon cover whose session years or date are printed with spaced digits ("2 0 1 5 - 2 0 1 6") is read as a cover again, so its session and its date stand as headings.
+- Parliamentary documents are stored with the words that letter spacing broke up joined again. A heading printed as "P A R L E M E N T  W A L L O N" or a Chamber footer read as "K AMER 4e Z ITTING VAN DE 53e Z ITTING SPE RIO DE" is stored as "PARLEMENT  WALLON" and "KAMER 4e ZITTING VAN DE 53e ZITTINGSPERIODE", so that search and everything else that reads the stored text finds the words, not only the page that shows them. The Flemish and Walloon PDF extraction, the publication of regional documents and the cleaning of Chamber texts make the repair, which changes nothing but white space and joins letters only into words the parliamentary texts themselves write in one piece. The Chamber's cleaning no longer glues two words into one: "D E  L A" became "DELA".
+
 ## [1.3.6] - 2026-12-07
 
 ### Changed
