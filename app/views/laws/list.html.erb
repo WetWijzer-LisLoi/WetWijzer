@@ -1,5 +1,7 @@
 <%# Every selected source shares the status line below the search bar, but this frame only counts legislation: name it. %>
-<% legislation_status = t('loading_status.source_results', source: t('global_search.legislation'), results: t(:results_found, count: (@pagy&.count || @laws&.size || 0))) %>
+<%# A search whose title fallback was stopped as well did not finish: the status and the frame say so, not "0 found". %>
+<% legislation_result = @legislation_error == :timeout ? t('search_sources.timed_out') : t(:results_found, count: (@pagy&.count || @laws&.size || 0)) %>
+<% legislation_status = t('loading_status.source_results', source: t('global_search.legislation'), results: legislation_result) %>
 <%= turbo_frame_tag "laws_list",
       data: { 
         controller: 'frame-status', 
@@ -14,6 +16,10 @@
   <!-- Hidden marker for frame-status to build persistent message with results count -->
   <span data-frame-status-results class="sr-only"><%= legislation_status %></span>
   <div class="overflow-visible">
-    <%= render partial: "laws/list", locals: { laws: @laws, pagy: @pagy, frame_target: 'search_results' } %>
+    <% if @legislation_error %>
+      <%= render 'laws/source_empty_state', source: :legislation, error: @legislation_error %>
+    <% else %>
+      <%= render partial: "laws/list", locals: { laws: @laws, pagy: @pagy, frame_target: 'search_results' } %>
+    <% end %>
   </div>
 <% end %>

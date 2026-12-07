@@ -62,8 +62,12 @@ module ParliamentaryHelper
     behandeling eerste tweede lezing samenvattend
   ].freeze
 
+  # Preserve French contractions so Dutch "dit" in French speech does not outweigh them.
+  LANGUAGE_WORD = /\b[jn]['’]ai\b|[a-zéèêëàâäùûüôöîïçæœ]+/
+
   # High-frequency French function words and parliamentary terms
   FRENCH_INDICATORS = %w[
+    j'ai j’ai n'ai n’ai
     les des une dans par sur avec pour aux qui que sont
     ont été dans cette cette ces mais aussi plus tout tous
     peut être avoir fait leur ses nos nos entre après sous
@@ -1727,13 +1731,19 @@ module ParliamentaryHelper
 
   # Walloon PDF covers print the same docket on both sides. Extractors also
   # insert spaces between arbitrary groups of letters in the masthead.
-  WALLOON_COVER_DOCKET = /\d+[[:blank:]]+\(\d{4}[-–]\d{4}\)[[:blank:]]+[–—-][[:blank:]]+N[°º][[:blank:]]*\d+/
+  WALLOON_COVER_DOCKET = /\d+[[:blank:]]+\(\d{4}[-–]\d{4}\)[[:blank:]]+[–—-][[:blank:]]+N[°º][[:blank:]]*\d+(?i:bis|ter)?(?:[[:blank:]]+(?i:annexe)[[:blank:]]+\d+(?i:bis|ter)?)?/
+  # Match only an entire French month on the cover date line, including letter spacing.
+  WALLOON_COVER_MONTH = Regexp.union(%w[JANVIER FÉVRIER MARS AVRIL MAI JUIN JUILLET AOÛT SEPTEMBRE OCTOBRE NOVEMBRE DÉCEMBRE].map do |month|
+    Regexp.new(month.chars.join('[[:blank:]]*'))
+  end)
   WALLOON_COVER_PREFIX = /
     \A[[:space:]]*
-    (?<dockets>(?:#{WALLOON_COVER_DOCKET}[[:space:]]+){0,2})
+    (?<dockets>(?:#{WALLOON_COVER_DOCKET}[[:space:]]+)*)
     #{'PARLEMENTWALLON'.chars.join('[[:blank:]]*')}[[:blank:]]*$
     (?:\n[[:space:]]*#{'SESSION'.chars.join('[[:blank:]]*')}
        [[:blank:]]+(?<session>\d{4}[[:blank:]]*[-–][[:blank:]]*\d{4})[[:blank:]]*$)?
+    (?:\n[[:space:]]*(?<day>0?[1-9]|[12]\d|3[01])[[:blank:]]+
+       (?<month>#{WALLOON_COVER_MONTH})[[:blank:]]+(?<year>\d{4})[[:blank:]]*$)?
   /x
 
   # Clean parliamentary document content for the show page.
@@ -1748,9 +1758,10 @@ module ParliamentaryHelper
     content = strip_party_legend(content.gsub(CONTROL_CHARACTERS, '').split("\n")).join("\n")
     content = content.sub(WALLOON_COVER_PREFIX) do
       cover = ::Regexp.last_match
-      headings = cover[:dockets].scan(WALLOON_COVER_DOCKET).uniq { |reference| reference.scan(/\d+/) }
+      headings = cover[:dockets].scan(WALLOON_COVER_DOCKET).uniq { |reference| reference.downcase.scan(/\d+|bis|ter/) }
       headings << 'PARLEMENT WALLON'
       headings << "SESSION #{cover[:session]}" if cover[:session]
+      headings << "#{cover[:day]} #{cover[:month].gsub(/[[:blank:]]/, '')} #{cover[:year]}" if cover[:month]
       headings.join("\n\n")
     end
     # A commentary heading the column wrapped ("TOELICHTING" / "BIJ DE
@@ -1800,7 +1811,7 @@ module ParliamentaryHelper
       # Line-level language filter: catch single lines that are clearly wrong language.
       # Only applies to lines >40 chars with strong opposing signal (4+ indicators, 3:1 ratio).
       if stripped.length > 40
-        words = stripped.downcase.scan(/[a-zéèêëàâäùûüôöîïçæœ]+/)
+        words = stripped.downcase.scan(LANGUAGE_WORD)
         t_hits = words.count { |w| target_indicators.include?(w) }
         o_hits = words.count { |w| opposing_indicators.include?(w) }
         if (t_hits + o_hits) >= 4 && o_hits > t_hits * 3
@@ -2011,14 +2022,48 @@ module ParliamentaryHelper
 
     # Final step: Ensure HOOFDSTUK/CHAPITRE headings are their own paragraphs.
     # This runs LAST so nothing else can consume the paragraph breaks.
-    # Match any char before whitespace+HOOFDSTUK and inject double newlines.
-    result.gsub!(/(?<=.)[ \t]*((?:HOOFDSTUK|CHAPITRE)\s+\d+)\s+/i) do
-      "\n\n#{::Regexp.last_match(1)}\n\n"
-    end
+    result = chapter_headings_apart(result)
 
     # Re-consolidate after HOOFDSTUK splitting
     result.gsub!(/\n{4,}/, "\n\n\n")
     result.strip
+  end
+
+  CHAPTER_HEADING = /((?:HOOFDSTUK|CHAPITRE)\s+\d+)\s+/i
+  CHAPTER_BLANK_BYTES = [' '.ord, "\t".ord].freeze
+  CHAPTER_NEWLINE_BYTE = "\n".ord
+
+  # A "HOOFDSTUK n" or "CHAPITRE n" that follows other text on its line goes to a paragraph of its own, together with
+  # the blanks before it and the white space after it. This is gsub(/(?<=.)[ \t]*(heading)\s+/i), read from the
+  # heading backwards. That pattern could begin at any character, so the engine tried it at every position of the
+  # text: about 0.3 microseconds a character, 1.3 s for one search over a Walloon budget document of 4.6 MB, against
+  # the application's limit of one second for a regular expression. The document's page failed on production
+  # (2026-12-06 21:37Z, document 147813). The heading alone is found by its first letters: 0.04 s for the same text.
+  # The offsets are bytes, so that a long text is not counted from its start at every step: a blank, a tab and a
+  # newline are one byte each in UTF-8 and never a part of another character.
+  def chapter_headings_apart(text)
+    out = nil
+    copied = 0
+    from = 0
+    while text.byteindex(CHAPTER_HEADING, from)
+      match = ::Regexp.last_match
+      heading_at, match_end = match.byteoffset(0)
+      start = heading_at
+      start -= 1 while start > copied && CHAPTER_BLANK_BYTES.include?(text.getbyte(start - 1))
+      # The pattern asked for a character before the match, on the same line.
+      start += 1 if start.zero? || text.getbyte(start - 1) == CHAPTER_NEWLINE_BYTE
+      if start > heading_at
+        from = match.byteoffset(1).last
+        next
+      end
+
+      out ||= String.new(capacity: text.bytesize, encoding: text.encoding)
+      out << text.byteslice(copied, start - copied) << "\n\n" << match[1] << "\n\n"
+      copied = from = match_end
+    end
+    return text unless out
+
+    out << text.byteslice(copied, text.bytesize - copied)
   end
 
   # Filter bilingual content, keeping only paragraphs in the target language.
@@ -2056,9 +2101,32 @@ module ParliamentaryHelper
       end
 
       # Score the paragraph
-      words = filtered_para.downcase.scan(/[a-zéèêëàâäùûüôöîïçæœ]+/)
+      words = filtered_para.downcase.scan(LANGUAGE_WORD)
       target_score = words.count { |w| target_indicators.include?(w) }
       opposing_score = words.count { |w| opposing_indicators.include?(w) }
+
+      # A French parliamentary question heading with a printed page leader
+      # and a French speaker label identifies a table-of-contents entry even
+      # when names such as Van Walle outweigh the language indicator words.
+      if %w[nl fr].include?(target_lang) && (target_score - opposing_score).abs <= 1 &&
+         filtered_para.match?(/\AQuestion (?:urgente|d[’']actualité) de (?:Mmes?\b|MM?\.)\s+.+?(?:\.{3,}|…+)\s*\d+\s+Intervenants?\s*:\s*(?:Mmes?\b|MM?\.)\s+/mi)
+        kept << filtered_para if target_lang == 'fr'
+        next
+      end
+
+      # In a contents list, names can account for the entire difference
+      # between the language scores (for example the "Van" in "Van de Putte").
+      # The printed label and honorific distinguish such nearly tied entries.
+      if (target_score - opposing_score).abs <= 1 && filtered_para.match?(/(?:\.{3,}|…+)\s*\d+\z/)
+        list_language = case filtered_para
+                        when /\AIntervenants\s*:\s*(?:Mmes?\b|MM?\.)\s+/i then 'fr'
+                        when /\ASprekers\s*:\s*(?:mevrouw|de heer|de voorzitter)\s+/i then 'nl'
+                        end
+        if list_language && %w[nl fr].include?(target_lang)
+          kept << filtered_para if target_lang == list_language
+          next
+        end
+      end
 
       # Keep paragraph if:
       # - Target score >= opposing score (ties kept = safe default)
@@ -2514,8 +2582,8 @@ module ParliamentaryHelper
     downcased = line.downcase
 
     # Parliament names (bilingual)
-    return true if downcased.include?('chambre des représentants') || downcased.include?('chambre des representants')
-    return true if downcased.include?('belgische kamer van volksvertegenwoordigers')
+    return true if downcased.match?(/\Achambre des repr[ée]sentants(?: de belgique)?\z/)
+    return true if downcased == 'belgische kamer van volksvertegenwoordigers'
 
     # Document reference headers - very specific patterns
     return true if line.match?(/^DOC\s+\d+$/i)
@@ -2523,13 +2591,38 @@ module ParliamentaryHelper
     # Letter-spaced headers (any 5+ single letters separated by spaces)
     return true if line.match?(/^([A-Z]\s+){4,}[A-Z]?/i)
 
-    # Session/Legislature references with letter spacing
-    return true if line.match?(/\d+\s*e?\s*S\s*E\s*S\s*S\s*I\s*O\s*N/i)
-    return true if line.match?(/\d+\s*e?\s*Z\s*I\s*T\s*T\s*I\s*N\s*G/i)
-    return true if line.match?(/L\s*[ÉE]\s*G\s*I\s*S\s*L\s*A\s*T\s*U\s*R/i)
+    # OCR spacing has already been collapsed. A session number or the word
+    # législature can be part of a speech or the official cover title.
+    return true if line.match?(/\ACHAMBRE\s+(?:[·•]\s*)?\d+\s*(?:ère|re|e)?\s*SESSION\s+DE\s+LA\s+\d+\s*(?:ère|re|e)?\s*L[ÉE]GISLATURE(?:\s+[\d–-]+)*\z/i)
+    return true if line.match?(/\AKAMER\s+(?:[·•]\s*)?\d+\s*(?:ste|de|e)?\s*ZITTING\s+VAN\s+DE\s+\d+\s*(?:ste|de|e)?\s*ZITTINGSPERIODE(?:\s+[\d–-]+)*\z/i)
+
+    # The same running footers as the extraction really leaves them, with blanks inside and between the words:
+    # "2 e  SESSION  DELA  52e  LÉGISLATURE", "K AMER    4e  Z ITTING VAN DE 53e Z ITTING SPE RIO DE". The two patterns
+    # above expect clean spacing, so these lines came back into the text: 1,825 of them in 147 of 338 sampled Chamber
+    # and Senate documents, and the Dutch one, which ends in " DE", ran on into the heading under it. The whole line
+    # has to be the footer, and in capitals: a session named in a speech stays, and so does the lower-case session
+    # line of a Walloon cover ("4e session de la XIIe législature").
+    compact = line.gsub(/[[:space:]]+/, '')
+    return true if compact.match?(CHAMBER_PAGE_FOOTER)
+
+    # The colophon line. The former rule for the Chamber's name took it, with every sentence that named the Chamber.
+    return true if compact.unicode_normalize(:nfkc).casecmp?(CHAMBER_COLOPHON)
 
     false
   end
+
+  # A page footer of the Chamber without its blanks, once or in both languages: an optional "CHAMBRE" or "KAMER",
+  # the session, the legislature and the years. The second French form is the same footer set in small capitals, as
+  # one extraction leaves it ("4 e  session  dela  52e  lÉgislature").
+  CHAMBER_PAGE_FOOTER = /
+    \A(?:
+      (?:(?:CHAMBRE|KAMER)[·•]?)?
+      \d+(?i:ère|re|ste|de|e)?
+      (?:SESSIONDELA\d+(?i:ère|re|e)?L[ÉE]GISLATURE|sessiondela\d+elÉgislature|ZITTINGVANDE\d+(?i:ste|de|e)?ZITTINGSPERIODE)
+      [\d–-]*
+    ){1,2}\z
+  /x
+  CHAMBER_COLOPHON = 'Publicationsofficielleséditéesparlachambredesreprésentants'
 
   # Skip running document headers that repeat on every page
   # e.g. "DOC 52 0046/001" with page content

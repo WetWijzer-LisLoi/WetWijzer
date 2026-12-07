@@ -8,6 +8,19 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-07
+
+### Changed
+
+- The related-sources panel of a law page no longer reads the whole Flemish document store on every view when that store has no index on the law number. Production's store had none until the evening of 6 December, and these views took up to four tenths of all the time the application worked when a crawl asked for 2,755 of them in ten minutes. For such a store the application now reads the list of law numbers once and keeps it for ten minutes; a law that is not on it has no Flemish documents, and nothing more is read for it. On a test store of the same shape that takes 0.24 ms a law against 37 ms, and the panel's parliamentary page 21 ms against 54 ms. A store that has its index, as production's has since 19:03 UTC that evening, is asked directly, as before.
+
+### Fixed
+
+- A long parliamentary document no longer fails at the last step of its cleaning. That step gives a chapter heading ("HOOFDSTUK 3", "CHAPITRE 3") that follows other text on its line a paragraph of its own. Its pattern had to be tried at every character of the text, about a second for one search over 4.5 MB, and a second is what the application allows a regular expression: the page of a Walloon budget document of 4.7 MB gave an error after eight seconds on production on the evening of 6 December. The step now finds the heading first, 0.04 s for that text, with the same result on 683 Walloon and Flemish documents taken from production and on 1,030 documents of the test copy. Longer documents remain a problem. Of seven measured with that limit, the three that stopped at this step (4.7, 6.5 and 8.1 MB) are now cleaned, in 5 to 11 s; the other four (3.8, 9.4, 10.0 and 23.5 MB) stop in an earlier step, as they did before.
+- The parliamentary reader preserves the printed session and legislature on Walloon covers, mentions of the Chamber in speeches, and French questions and speaker lists that contain Dutch names. It also keeps distinct budget annex references and rejoins letter-spaced months on covers.
+- The list of laws answers a client that asks for JSON with "406 Not Acceptable", as a page and in its frames, and before any search runs for it. It answered with an error (500), because it rendered a JSON template that never existed. A scanner asked for it nine times on the evening of 6 December.
+- When a legislation search passes its 10 seconds, the title search that replaces it has the same limit. It had none, so it could keep a web worker busy longer than the search it replaced. When it is stopped as well, the page says that the legislation search did not finish, where it would have shown an empty list.
+
 ## [1.3.5] - 2026-12-06
 
 ### Changed

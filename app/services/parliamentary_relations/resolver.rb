@@ -22,7 +22,9 @@ module ParliamentaryRelations
     # The Vlaams store is asked by NUMAC on every view of a law's panel, and nearly every law has no document there.
     # Its writer keeps idx_docs_numac for that (lib/tasks/scrape_vlaams_parlement.py): numac stands after content in
     # a row, so a statement that cannot use the index reads the text of every document. The count and the listing
-    # compare the bare column, and the listing reads only columns that stand before content.
+    # compare the bare column, and the listing reads only columns that stand before content. A store that does not
+    # have the index yet is first asked for the list of its NUMACs, which is kept (VlaamsNumacs): the statements
+    # below then run only for a law on that list.
     VLAAMS_COUNT_SQL = 'SELECT COUNT(*) FROM documents WHERE numac = ?'
     VLAAMS_FIELDS = 'id, titel, document_type, nummer, zittingsjaar, pdf_url FROM documents WHERE numac = ? ' \
                     'ORDER BY zittingsjaar, CAST(nummer AS INTEGER), id LIMIT ?'
@@ -74,6 +76,8 @@ module ParliamentaryRelations
 
       db = SQLite3::Database.new(path, readonly: true)
       db.busy_timeout = 5000
+      return if VlaamsNumacs.none_for?(db, path, @numac)
+
       count = db.execute(VLAAMS_COUNT_SQL, [@numac]).first.first.to_i
       return if count.zero?
 

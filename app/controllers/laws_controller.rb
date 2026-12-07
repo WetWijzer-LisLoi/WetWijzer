@@ -165,6 +165,11 @@ class LawsController < ApplicationController
   # @note The view uses the 'laws/index' template for HTML and 'laws/_list' partial for Turbo Stream
   # @raise [ArgumentError] if pagination parameters are invalid
   def index
+    # The list has no JSON form, as a page or inside a frame. A client that asks for JSON first is told so here,
+    # before any search runs for it: the frame answers hold HTML only, and a JSON request to them raised for a
+    # missing template, as the page itself did until 75767d592 (Sol 2026-12-07 07:03:59Z).
+    return head :not_acceptable if request.format.json?
+
     @title = t(:page_title_home)
 
     # Map ?q= quick search parameter to the proper :title filter param.
@@ -1091,7 +1096,12 @@ class LawsController < ApplicationController
       respond_to do |format|
         format.html
         format.text # curl-friendly plain text (index.text.erb)
-        format.json { render :index, status: :ok }
+        # The list has no JSON form. This line rendered a template that never existed (d8787e1a8, 2025-08-09), so a
+        # client that takes only JSON, such as the scanners that ask "/?author=1&_fields=slug", got a 500 for the
+        # missing template (production, 2026-12-06). It is now told that there is none. A request that names JSON
+        # first has left at the top of the action; this line answers one that names it after a form the list does
+        # not have either.
+        format.json { head :not_acceptable }
         format.rss do
           # HTTP caching: let browsers/feed readers/CDNs cache for 1 hour
           expires_in 1.hour, public: true

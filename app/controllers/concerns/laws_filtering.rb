@@ -147,7 +147,7 @@ module LawsFiltering
                             else
                               canonical_scope.none
                             end
-        paginate_legislation(with_tax_legislation(legislation_scope))
+        paginate_legislation_fallback(legislation_scope)
       end
     end
 
@@ -191,6 +191,23 @@ module LawsFiltering
     @laws.load if @laws.respond_to?(:load)
   rescue ActiveRecord::StatementInvalid => e
     raise if @laws.nil? || e.cause.is_a?(SQLite3::InterruptException)
+  end
+
+  # The fallback's own count and page, under the same limit as the search it replaces. Its literal title search reads
+  # every law of the language, and it ran with no limit of its own, so on a cold cache it could hold its worker longer
+  # than the search that had just been stopped (Sol 2026-12-07 07:03:59Z). When the fallback is stopped as well, the
+  # page lists no legislation and says that its search did not finish (@legislation_error), where an empty list
+  # would read as "none found"; it asks for no frame either, which would only run the same search again.
+  def paginate_legislation_fallback(legislation_scope)
+    Search::TimeBudget.for_records(Legislation, LEGISLATION_STATEMENT_SECONDS) do
+      paginate_legislation(with_tax_legislation(legislation_scope))
+    end
+  rescue Timeout::Error
+    # WW-PRIV-02: the event only, never the search terms.
+    Rails.logger.warn('[SEARCH TIMEOUT] the legislation title fallback timed out')
+    @legislation_error = :timeout
+    @pagy = nil
+    @laws = []
   end
 
   # Sol 2026-11-28 13:23:39Z: a full-page search already holds its first legislation page here, yet the page asked for

@@ -32,7 +32,12 @@
        end %>
 
     <%# ── Wetgeving Results ── %>
-    <% if frame_src.present? && params[:source_legislation] != '0' %>
+    <% if @legislation_error %>
+      <%# The search and its title fallback were both stopped at their limit. The section says so, where an empty list
+          would read as "none found", and it asks for no list frame, which would only run the same search again. %>
+      <%= render 'laws/source_empty_state', source: :legislation, error: @legislation_error %>
+      <%= turbo_frame_tag 'laws_list' %>
+    <% elsif frame_src.present? && params[:source_legislation] != '0' %>
       <details open data-results-section="legislation" class="search-results-disclosure scroll-mt-24 bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden group">
         <summary class="flex items-center justify-between px-4 py-3 cursor-pointer select-none border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
           <h2 class="text-sm sm:text-base font-bold text-gray-900 dark:text-white flex items-center gap-2 m-0">
