@@ -504,6 +504,7 @@ app/services/parliamentary_relations/resolver.rb
 app/services/parliamentary_relations/session.rb
 app/services/parliamentary_relations/vlaams_numacs.rb
 app/services/parliamentary_relations/wer_assignment_repair.rb
+app/services/parliamentary_reviewed_layout.rb
 app/services/parliamentary_search_service.rb
 app/services/pending_second_factor.rb
 app/services/rack_attack_keys.rb
@@ -1034,6 +1035,7 @@ public/vite/assets/application-CYi1m-g7.js
 public/vite/assets/application-CYth1P3V.css
 public/vite/assets/application-CZ0BllcU.js
 public/vite/assets/application-CZ0XCG_N.css
+public/vite/assets/application-CZ9aiME_.js
 public/vite/assets/application-CZNrW2rY.js
 public/vite/assets/application-C_9vDH8i.css
 public/vite/assets/application-CavVb-x_.js
@@ -1053,6 +1055,7 @@ public/vite/assets/application-CvHCUk1I.css
 public/vite/assets/application-CzAPG3zX.js
 public/vite/assets/application-CzS3DFdH.css
 public/vite/assets/application-CzxfxDkz.js
+public/vite/assets/application-D0k9HRUP.css
 public/vite/assets/application-D2TFwy0P.js
 public/vite/assets/application-D2Zf7JcF.js
 public/vite/assets/application-D39EdJKS.css

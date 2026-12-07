@@ -7,7 +7,7 @@ module LegalPagesHelper
       catalogue: '%{available} beschikbare modellen bij %{providers} providers · %{pending} modellen binnenkort · verwerking met Europees bereik',
       catalogue_available: '%{available} beschikbare modellen bij %{providers} providers · verwerking met Europees bereik',
       base_credit: 'basiscredit', base_credits: 'basiscredits',
-      access: 'Een gewoon account kan alle beschikbare modellen en ondersteunde denkmodi van Snel, Gebalanceerd en Grondig gebruiken. Alleen Uitgebreid vereist daarnaast een actief Pro-abonnement. Elke vraag vereist voldoende credits; startcredits, gekochte credits en inbegrepen Pro-credits werken op dezelfde manier en vervallen niet.',
+      access: 'Een gewoon account kan alle beschikbare modellen en ondersteunde denkmodi van Snel, Gebalanceerd en Grondig gebruiken. Voor de stand ‘Uitgebreid’ hebt u een Pro-abonnement nodig. Elke vraag vereist voldoende credits; startcredits, gekochte credits en inbegrepen Pro-credits werken op dezelfde manier en vervallen niet.',
       source_access: 'Pro geeft ook toegang tot rechtspraak en parlementaire documenten in de chatbot. Zelf zoeken en documenten lezen op de website blijft gratis.',
       pending: 'Modellen met “Binnenkort” zijn nog niet beschikbaar en kunnen niet worden geselecteerd.'
     },

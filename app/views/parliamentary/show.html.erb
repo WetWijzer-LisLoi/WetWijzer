@@ -81,12 +81,10 @@
 <div class="mb-6">
   <div class="bg-linear-to-r from-(--accent-500)/5 to-(--accent-500)/10 dark:from-(--accent-500)/10 dark:to-(--accent-500)/20 rounded-xl p-4 md:p-6">
     <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
-      <div class="flex items-center gap-3">
-        <%# The document's language, as on its body (Sol, on live 1.1.19: a French title under lang="en"). %>
-        <h1 class="text-xl md:text-2xl font-bold text-gray-900 dark:text-(--accent-500)" <%= tag.attributes(lang: @document[:language].presence) %>>
-          <%= full_title %>
-        </h1>
-      </div>
+      <%# The document's language, as on its body (Sol, on live 1.1.19: a French title under lang="en"). %>
+      <h1 class="min-w-0 flex-1 text-justify hyphens-auto wrap-anywhere text-xl md:text-2xl font-bold text-gray-900 dark:text-(--accent-500)" <%= tag.attributes(lang: @document[:language].presence) %>>
+        <%= full_title %>
+      </h1>
       <div class="source-detail-toolbar flex flex-wrap items-center gap-2 no-print">
         <%# PDF download link %>
         <% if pdf_url.present? %>
@@ -441,7 +439,7 @@
     <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg scroll-mt-24">
       <div class="p-4 md:p-6">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-(--accent-500) mb-3">
-          📁 Dossier <%= @document[:legislature] %>-<%= @document[:dossier_number] %>
+          Dossier <%= @document[:legislature] %>-<%= @document[:dossier_number] %>
           <span class="text-sm font-normal text-gray-500 dark:text-gray-300/70">(<%= @siblings.length %> <% case I18n.locale when :fr %>documents<% when :de %>Dokumente<% when :en %>documents<% else %>documenten<% end %>)</span>
         </h2>
         <%# Visual timeline of dossier documents %>
@@ -522,7 +520,7 @@
     <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg scroll-mt-24">
       <div class="p-4 md:p-6">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-(--accent-500) mb-3">
-          🗳️ <% case I18n.locale when :fr %>Votes<% when :de %>Abstimmungen<% when :en %>Votes<% else %>Stemmingen<% end %>
+          <% case I18n.locale when :fr %>Votes<% when :de %>Abstimmungen<% when :en %>Votes<% else %>Stemmingen<% end %>
           <% if voting[:final_result] %>
             <% result_color = voting[:final_result].match?(/aangenomen|adopté/i) ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' : 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300' %>
             <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium <%= result_color %>">
@@ -619,7 +617,7 @@
         <%= render 'shared/reading_styles' %>
         <div id="parl-content" class="max-w-none">
           <div class="reading-body reading-measure text-base text-gray-700 dark:text-gray-300 leading-relaxed" data-reading-width-target="body" <%= tag.attributes(lang: @document[:language].presence) %>>
-<%= format_parliamentary_html(clean_parliamentary_content(@document[:content].to_s, target_language: @document[:language])) %>
+<%= @reviewed_content || format_parliamentary_html(clean_parliamentary_content(@document[:content].to_s, target_language: @document[:language])) %>
           </div>
         </div>
       </div>

@@ -163,6 +163,7 @@ class ParliamentaryController < ApplicationController
         pdf_url: doc[12]
       }
       @title = "#{@document[:parliament]} - #{@document[:document_number]}"
+      @reviewed_content = ParliamentaryReviewedLayout.for_document(chamber_db, @document)
 
       # Fetch all sibling documents in the same dossier for navigation
       @siblings = chamber_db.execute(

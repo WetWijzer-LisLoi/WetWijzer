@@ -261,6 +261,8 @@
 @source "../../views/**/*.erb";
 @source "../../helpers/**/*.rb";
 @source "../../components/**/*.{rb,erb}";
+/* The reviewed parliamentary layouts build their tables and signature lists in a service. */
+@source "../../services/parliamentary_reviewed_layout.rb";
 
 @source "../**/*.js";
 

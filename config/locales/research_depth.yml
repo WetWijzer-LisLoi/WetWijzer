@@ -21,7 +21,7 @@ nl:
       variant_reasoning_low: "Denkwerk: laag"
       variant_reasoning_medium: "Denkwerk: gemiddeld"
       variant_reasoning_high: "Denkwerk: hoog"
-      access_note: "Een gewoon account kan alle beschikbare modellen en denkmodi tot en met Grondig gebruiken, met voldoende credits. Alleen Uitgebreid vereist Pro; rechtspraak en parlementaire bronnen in de chatbot blijven ook Pro."
+      access_note: "Een gewoon account kan alle beschikbare modellen en denkmodi tot en met Grondig gebruiken, met voldoende credits. Voor de stand ‘Uitgebreid’ hebt u een Pro-abonnement nodig. Met Pro kunt u in de chatbot ook rechtspraak en parlementaire bronnen raadplegen."
       verification_note: "Bron- en citaatcontrole gelden bij elke instelling. Meer diepte garandeert geen juist of volledig antwoord."
       cost_note: "De totaalprijs bestaat uit de modelprijs en eventueel ondersteund extra denkwerk. Controleer uw combinatie en het exacte aantal credits vóór Verzenden. Tijden zijn indicatief; meer credits garanderen geen beter antwoord."
       preview: "%{model} · %{reasoning} · %{credits} cr"

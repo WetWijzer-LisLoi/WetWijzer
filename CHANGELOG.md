@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.9] - 2026-12-07
+
+### Added
+
+- A parliamentary document can be shown in a reviewed layout, with its tables (each data cell tied to its header cells) and its paired signatures, when the publisher has stored one for exactly the stored text; otherwise the page uses the ordinary reader. The production store has no such layout yet, so no page changes.
+
+### Changed
+
+- The Dutch wording of the Pro requirement for the research depth "Uitgebreid" reads "Voor de stand ‘Uitgebreid’ hebt u een Pro-abonnement nodig" on the sign-up page, in the chatbot's research-depth panel and on the pricing pages.
+- On a parliamentary document page the title is justified and hyphenated beside the reader actions, a long word wraps instead of widening the page, and the dossier and votes headings are text only.
+
 ## [1.3.8] - 2026-12-07
 
 ### Fixed
