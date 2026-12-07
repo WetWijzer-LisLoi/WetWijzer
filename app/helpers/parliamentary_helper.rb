@@ -2153,6 +2153,7 @@ module ParliamentaryHelper
     paragraphs = text.split(/\n\s*\n/)
     html_parts = []
     in_bullet_list = false
+    contents_state = nil
 
     paragraphs.each do |para|
       stripped = para.strip
@@ -2167,6 +2168,27 @@ module ParliamentaryHelper
 
       # Check if this paragraph is a heading
       first_line = lines.first
+
+      contents_heading = first_line.match?(/\A(?:inhoud(?:stafel|sopgave)?|sommaire|table des matières|inhaltsverzeichnis|(?:table of )?contents)\s*:?\z/i)
+      # Some Flemish contents pages put the page-number heading in its own block.
+      if contents_state == :heading && stripped == 'Blz.'
+        contents_state = :page_label
+        html_parts << tag.p(stripped, class: 'mb-1 text-end text-sm font-medium')
+        next
+      end
+
+      if contents_heading || contents_state
+        contents = parliamentary_contents_list(contents_heading ? lines.drop(1) : lines)
+        contents_state = contents_heading && lines.one? ? :heading : nil
+        if contents
+          contents_state = :entries
+          html_parts << '</ul>' if in_bullet_list
+          in_bullet_list = false
+          html_parts << tag.h4(first_line, class: 'text-sm font-bold text-gray-800 dark:text-gray-200 mt-5 mb-2 uppercase') if contents_heading
+          html_parts << contents
+          next
+        end
+      end
 
       # --- Heading extraction for multi-line paragraphs or single long lines ---
       # If the first line looks like a heading but the paragraph has more content,
@@ -2423,6 +2445,34 @@ module ParliamentaryHelper
   end
 
   private
+
+  # In a printed table of contents, a dot leader and page number end an entry.
+  # Lines before that leader belong to the same title, even when it wraps in the PDF.
+  def parliamentary_contents_list(lines)
+    entries = []
+    title = []
+    lines.each do |line|
+      leader = line.match(/(\.{3,}|…+)[[:blank:]]*(\d+)\z/)
+      unless leader
+        title << line
+        next
+      end
+
+      title << leader.pre_match.strip unless leader.pre_match.blank?
+      return nil if title.empty?
+
+      cells = [
+        tag.span(title.join(' '), class: 'min-w-0 wrap-anywhere'),
+        tag.span(leader[1], class: 'mb-1.5 h-0 min-w-0 flex-1 overflow-hidden border-b border-dotted text-gray-400', aria: { hidden: true }),
+        tag.span(leader[2], class: 'shrink-0 tabular-nums')
+      ]
+      entries << tag.li(safe_join(cells, ' '), class: 'flex items-end gap-2')
+      title.clear
+    end
+    return if entries.empty? || title.any?
+
+    tag.ul(safe_join(entries, "\n"), class: 'mb-3 list-none space-y-1 text-start')
+  end
 
   # A judgment's blocks as the source has them (owner's repair request of
   # 2026-10-21). A block that continues the sentence of the block before joins

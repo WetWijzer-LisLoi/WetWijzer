@@ -2,6 +2,22 @@ import { Controller } from "@hotwired/stimulus"
 import { revealCollapsedAncestors } from "../utils/reveal_target.js"
 import { historyControlInView, readerActionSince, requestedHistoryPicker } from "../utils/settle_scroll.js"
 
+// An address may name an article as it is printed: "#art-1/1", "#Art.1/1", "#artikel-1.1.2" (owner, 2026-12-07: a
+// mail citing "Artikel 1/1, 3°/1 van het besluit van 23 mei 2003" could only link the decision). The page gives
+// its articles the ids the server writes (ApplicationHelper#normalize_article_token: lower case, ".", "/" and ":" as
+// "-"), so a fragment that names no element is read that way, and kept as written when no article has that id.
+export function articleFragmentId(fragment) {
+  let id = String(fragment || '').replace(/^#/, '')
+  try { id = decodeURIComponent(id) } catch (_) { /* the id as written */ }
+  if (!id || document.getElementById(id)) return id
+  const printed = id.match(/^art(?:ikel|icle)?[\s._-]*(.+)$/i)
+  if (!printed) return id
+  const number = printed[1].toLowerCase().replace(/[./:]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+  const canonical = `art-${number}`
+  return number && document.getElementById(canonical) ? canonical : id
+}
+
 // Handles navigation to article anchors in lazy-loaded content
 // Ensures articles are loaded before attempting to navigate to fragment
 export default class extends Controller {
@@ -46,7 +62,7 @@ export default class extends Controller {
     if (!hash) return
     
     // Check if target anchor exists in DOM
-    const targetElement = document.querySelector(hash)
+    const targetElement = document.getElementById(articleFragmentId(hash))
     
     if (targetElement) {
       // Target exists, navigate immediately
@@ -126,6 +142,12 @@ export default class extends Controller {
     // folded at #art-8-34, then the contents link Art. 8.34-8.37 left the article hidden).
     let id = String(hash || '').replace(/^#/, '')
     try { id = decodeURIComponent(id) } catch (_) { /* the id as written */ }
+    const canonical = articleFragmentId(id)
+    if (canonical !== id) {
+      id = canonical
+      hash = `#${canonical}`
+      try { window.history.replaceState(window.history.state, '', hash) } catch (_) { /* the address as written */ }
+    }
     const folded = id && document.getElementById(id)
     if (folded) revealCollapsedAncestors(folded)
     if (initial && historyControlInView(requestedHistoryPicker(folded))) return
@@ -133,7 +155,7 @@ export default class extends Controller {
     window.location.hash = hash
     
     // Fallback: manually scroll to element if browser doesn't auto-scroll
-    const target = document.querySelector(hash)
+    const target = id && document.getElementById(id)
     if (target) {
       target.scrollIntoView({ behavior: 'auto', block: 'start' })
     }

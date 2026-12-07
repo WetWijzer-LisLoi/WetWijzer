@@ -8,6 +8,13 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-07
+
+### Fixed
+
+- A link that names an article the way it is printed reaches that article: `#art-1/1` on a law page opens Art. 1/1, as `#art-1-1` does, and the address takes the article's own form. It stayed at the top of the law, so a citation such as "Artikel 1/1 van het besluit van 23 mei 2003" could only be linked to the decision as a whole.
+- A table of contents printed in a parliamentary document is shown as rows, each title with its page number, also when a Flemish contents page puts its "Blz." heading on a line of its own. On 676 regional and 5,497 federal documents the text stays the same; 161 and 25 of them get such rows.
+
 ## [1.3.7] - 2026-12-07
 
 ### Security
