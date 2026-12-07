@@ -28,6 +28,76 @@ module ParliamentaryHelper
     legislature.to_i >= FIRST_LEGISLATURE_WITHOUT_ROLL_CALL_VOTES
   end
 
+  # Earlier catalogues retain the date and text in one field, without the Chamber section.
+  def chamber_calendar_entries(calendar)
+    calendar.to_s.strip.split(%r{;\s*(?=\d{2}/\d{2}/\d{4}\b)}).map do |line|
+      date, description = line.split(/\s+/, 2)
+      { date: date, description: description }
+    end
+  end
+
+  def chamber_procedure_entries(dossier)
+    events = JSON.parse(dossier[:procedure_events].to_s, symbolize_names: true) if dossier[:procedure_events].present?
+    events = chamber_calendar_entries(dossier[:kalender]) unless events.is_a?(Array) && events.any?
+
+    # Fiche 56K1921 describes the same urgency vote under Kalender and Incident.
+    # Preserve separate votes on other dates or in different committees.
+    urgency = {}
+    entries = events.filter_map do |event|
+      next unless event.is_a?(Hash) && event[:description].present?
+      next unless event[:date].to_s.match?(%r{\A\d{2}/\d{2}/\d{4}\z})
+
+      entry = event.merge(iso_date: event[:date].split('/').reverse.join('-'))
+      subject, decision = entry[:description].split(/\s*;?\s*=+>\s*/, 2)
+      if subject.to_s.strip.match?(/\A(?:STEM\. URGENTIE|STEMMING OVER (?:DE )?URGENTIE|VOTE (?:SUR (?:L['’])?)?URGENCE)\z/i)
+        words = decision.to_s.strip.upcase.split('/').map(&:strip)
+        outcome = if words.any? && (words - %w[AANGENOMEN ADOPTÉE ADOPTÉ]).empty?
+                    :urgency_approved
+                  elsif words.any? && (words - %w[VERWORPEN REJETÉE REJETÉ]).empty?
+                    :urgency_rejected
+                  end
+        if outcome
+          entry[:description] = t("parliamentary_dossier.#{outcome}")
+          key = [entry[:date], entry[:section], outcome]
+          next if urgency[key] && urgency[key] != entry[:kind]
+
+          urgency[key] = entry[:kind]
+        end
+      end
+      entry
+    end
+    entries.sort_by.with_index { |event, index| [event[:iso_date], index] }
+  rescue JSON::ParserError
+    chamber_procedure_entries(dossier.except(:procedure_events))
+  end
+
+  # Some older fiches stored the first bilingual incident marker as the dossier result.
+  # A separate, matching Chamber status corroborates those short French labels.
+  def chamber_recorded_outcome(dossier)
+    outcome = dossier[:vote_result].to_s.strip
+    case outcome.upcase
+    when 'ADOPTÉE', 'ADOPTÉ'
+      return unless dossier[:status].to_s.match?(/\A(?:AANGENOMEN KAMER|ADOPTÉE? CHAMBRE)\b/i)
+    when 'REJETÉE', 'REJETÉ'
+      return unless dossier[:status].to_s.match?(/\A(?:VERWORPEN KAMER|REJETÉE? CHAMBRE)\b/i)
+    end
+    outcome.presence
+  end
+
+  def chamber_bill_awaiting_outcome?(dossier, siblings, votes)
+    return false if chamber_recorded_outcome(dossier)
+    return false unless dossier[:status].to_s.match?(/\A(?:HANGEND|PENDANT|EN INSTANCE)\b/i)
+    # The archived roll-call topic can be an amendment to this bill.
+    return false if votes.any? do |vote|
+      topic = vote[:title].to_s.sub(/\A\s*\d+\s+/, '')
+      !topic.match?(/\A(?:aangehouden amendement|amendement|stem\. urgentie|stemming over (?:de )?urgentie|vote (?:sur (?:l['’])?)?urgence)/i)
+    end
+
+    original = siblings.find { |sibling| sibling[:document_number] == '001' }
+    type = (parliamentary_document_type(original).presence if original) || dossier[:type]
+    type.to_s.match?(/\b(?:wetsontwerp|wetsvoorstel|(?:projet|proposition) de loi)\b/i)
+  end
+
   # Format MP name from "De Block Maggie" to "De Block, Maggie"
   # The DB stores names as "FamilyName FirstName" where first name is the last word.
   def self.format_mp_name(name)
@@ -185,36 +255,46 @@ module ParliamentaryHelper
     labels.fetch(locale.to_sym, labels[:nl])
   end
 
-  def extract_voting_summary(content, language = 'nl')
-    return nil if content.blank?
+  def extract_voting_summary(content, language = 'nl', amendment: false, document_authors: nil)
+    return nil if content.blank? && !(amendment && document_authors.present?)
 
+    content = content.to_s
     parties = Set.new
     members = []
 
-    # Known Belgian political parties
-    party_pattern = /\A(?:N-VA|CD&V|PVDA-PTB|VB|PS|MR|Ecolo-Groen|Ecolo|Groen|Open\s*Vld|Vooruit|DéFI|cdH|LE|PVDA|PTB|sp\.a)\z/i
+    signatories = if amendment && document_authors
+                    document_authors.select { |person| [nil, 'author', 'co_signatory'].include?(person[:role]) }
+                  elsif amendment
+                    amendment_signatories(content)
+                  else
+                    []
+                  end
 
     # Extract party names from "(PARTY)" patterns
-    content.scan(%r{\(([A-Z][A-Za-z\-/+&]{1,20}(?:-[A-Z]{2,5})?)\)}).each do |match|
-      party = match[0]
-      parties << party if party.match?(party_pattern)
+    party_mentions = amendment && document_authors ? [] : content.scan(/\(([^()\r\n]{1,24})\)/)
+    party_mentions.each do |match|
+      # Short aliases such as LE are also ordinary words in running text.
+      next unless match.first.match?(/\p{Lu}/) || %w[cd&v sp.a].include?(match.first)
+
+      party = parliamentary_party_name(match.first)
+      parties << party if party
     end
 
     # Extract member names with party affiliations
     # Pattern: "De heer/Mevrouw Name (PARTY)" or "M./Mme Name (PARTY)"
-    if language == 'fr'
+    if !amendment && language == 'fr'
       content.scan(%r{(?:M\.|Mme|Mlle)\s+([A-Z][a-zéèêëàâïîôùûüç]+(?:\s+[A-Z][a-zéèêëàâïîôùûüç]+)*)\s+\(([A-Z][A-Za-z\-/+&]+(?:-[A-Z]+)?)\)}i).each do |name, party|
-        next if name.length > 40  # skip OCR noise
+        party = parliamentary_party_name(party)
+        next if name.length > 40 || !party
 
         members << { name: name.squish, party: party.strip }
-        parties << party.strip if party.strip.match?(party_pattern)
       end
-    else
+    elsif !amendment
       content.scan(%r{(?:De\s+heer|Mevrouw|Mevr\.)\s+([A-Z][a-zéèêëàâïîôùûüç']+(?:\s+(?:Van\s+|De\s+|D')?[A-Z][a-zéèêëàâïîôùûüç']+)*)\s+\(([A-Z][A-Za-z\-/+&]+(?:-[A-Z]+)?)\)}i).each do |name, party|
-        next if name.length > 40  # skip OCR noise
+        party = parliamentary_party_name(party)
+        next if name.length > 40 || !party
 
         members << { name: name.squish, party: party.strip }
-        parties << party.strip if party.strip.match?(party_pattern)
       end
     end
 
@@ -254,6 +334,7 @@ module ParliamentaryHelper
 
     # A name may wrap or change capitalization between mentions in the extracted text.
     members = members.uniq { |member| [member[:name].downcase, member[:party].downcase] }
+    parties.merge(members.pluck(:party)).merge(signatories.pluck(:party).compact_blank)
 
     return nil if votes.empty? && parties.empty? && members.empty?
 
@@ -261,6 +342,7 @@ module ParliamentaryHelper
       votes: votes,
       parties: parties.to_a.sort,
       members: members,
+      signatories: signatories,
       final_result: final_result
     }
   end
@@ -282,6 +364,46 @@ module ParliamentaryHelper
     'N-VA' => '#FFD700', 'VB' => '#004A2F',
     'Anders' => '#888888'
   }.freeze
+
+  PARTY_NAMES_BY_KEY = PARTY_COLORS.keys.index_by(&:downcase).merge('anders.' => 'Anders', 'openvld' => 'Open Vld').freeze
+
+  def parliamentary_party_name(name)
+    printed = name.squish
+    PARTY_COLORS.key?(printed) ? printed : PARTY_NAMES_BY_KEY[printed.downcase]
+  end
+
+  SIGNATORY_NAME_WORD = /\p{Lu}[\p{L}\p{M}’'-]*/
+  SIGNATURE_LINE = /\A(?<name>#{SIGNATORY_NAME_WORD}(?:[[:blank:]]+(?:(?:van|von|de|den|der|du|des|la|le|el|al|ten|ter)[[:blank:]]+)*#{SIGNATORY_NAME_WORD}){1,6})[[:blank:]]+\((?<party>[^()]{1,24})\)\z/
+
+  # A standalone name and party at the end of an amendment is a signature. A
+  # numbered amendment can be followed by the next amendment in the same paper.
+  def amendment_signatories(content)
+    sections = content.split(/^[[:blank:]]*(?:Nr\.|N[°ºo])[[:blank:]]*\d+[[:blank:]]+(?:van|de|du|des)\b/i)
+    sections = sections.drop(1) if sections.length > 1
+    signatures = sections.flat_map do |section|
+      block = []
+      section.lines.reverse_each do |line|
+        next if line.blank?
+
+        match = SIGNATURE_LINE.match(line.squish)
+        break unless match && (party = parliamentary_party_name(match[:party]))
+
+        block << { name: match[:name], party: party }
+      end
+      block.reverse
+    end
+    signatures.uniq { |person| [person[:name].downcase, person[:party]] }
+  end
+
+  def chamber_author_label(person)
+    label = person[:name].dup
+    label << " (#{person[:party]})" if person[:party].present?
+    role = person[:role]
+    return label if role.blank? || role == 'author'
+
+    role = t("parliamentary_dossier.#{role}") if %w[co_signatory successor_author].include?(role)
+    "#{label} · #{role}"
+  end
 
   LEGISLATURE_SEATS = {
     56 => {
@@ -313,16 +435,23 @@ module ParliamentaryHelper
     seats = LEGISLATURE_SEATS[legislature]
     return [] unless seats
 
-    # Normalize involved party names for matching
     involved_set = involved_parties.to_set(&:downcase)
 
     seats.map do |party, count|
+      affiliations = case party
+                     when 'PVDA-PTB' then %w[PVDA-PTB PVDA PTB]
+                     when 'Les Engagés' then ['Les Engagés', 'LE']
+                     else [party]
+                     end
+      # Ecolo-Groen can be named collectively. Its individual signatories
+      # retain that printed affiliation and are not assigned to either party.
+      group_mentioned = %w[Ecolo Groen].include?(party) && involved_set.include?('ecolo-groen')
       {
         party: party,
         seats: count,
         color: PARTY_COLORS[party] || '#888888',
-        involved: involved_set.include?(party.downcase) ||
-          involved_set.any? { |p| party.downcase.include?(p) || p.include?(party.downcase) }
+        affiliations: affiliations,
+        involved: group_mentioned || affiliations.any? { |name| involved_set.include?(name.downcase) }
       }
     end
   end

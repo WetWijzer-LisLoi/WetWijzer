@@ -8,6 +8,19 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.10] - 2026-12-07
+
+### Added
+
+- The home page has a tab of recent advisory opinions ("Recente adviezen"), apart from the recent court decisions; each tab lists the six newest in the content language, with a link to all of them.
+- A Chamber document page shows the procedure of its dossier from the Chamber's dossier fiche: the dated calendar and incident entries with the section they belong to, the constitutional procedure, and a note when no final vote on a bill is recorded yet. The outcome card says it is the outcome according to the fiche.
+- The authors the fiche names for each later document of a dossier, with their role (co-signatory, successor author), are shown on that document's page. The Chamber lane stores them from the fiches it already reads, in a new `chamber_document_authors` table and a new `procedure_events` column of `dossiers`, which the lane adds itself the first time it writes either.
+
+### Changed
+
+- The voting card reads a party name as it is printed, also with a space or in lower case ("Open Vld", "sp.a", "cdH", "Les Engagés", "cd&v"), and no longer takes words in parentheses such as "Rapporteur", a country or an institution for a party. On 5,497 federal and 676 regional documents, 809 and 74 cards change, 242 and 15 cards appear, and 58 and 25 cards that held only such words are gone.
+- For an amendment, the card names the parties of its signatories and the seat chart shows the signatories, not voters; a card without votes is headed "Partijen in het amendement" or "Partijen en sprekers" instead of "Stemmingen".
+
 ## [1.3.9] - 2026-12-07
 
 ### Added

@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { hemicycleSeats, seatHitPolygon } from "../utils/hemicycle_layout.js"
 
 /**
  * Hemicycle Controller
@@ -24,7 +25,11 @@ export const HEMICYCLE_TEXT = {
     unanimous: n => `${n} eenparig`, majority: n => `${n} meerderheid`, rejected: n => `${n} verworpen`,
     involved: 'betrokken bij debat', notInvolved: 'niet betrokken', notInvolvedHint: 'niet betrokken - klik voor details',
     speakers: 'Sprekers in dit debat:',
-    noSpeakers: 'Partij betrokken bij stemming - individuele sprekers niet geïdentificeerd in deze tekst.',
+    noSpeakers: 'De tekst vermeldt deze partij zonder een spreker te noemen.',
+    mentioned: 'vermeld', unmentioned: 'niet vermeld', unmentionedHint: 'niet vermeld - klik voor details',
+    signatories: 'Ondertekenaars van het amendement:',
+    noSignatories: 'Het amendement noemt geen ondertekenaar voor deze partij.',
+    absentFromAmendment: 'Deze partij wordt niet vermeld in het amendement.',
     notMentioned: 'Deze partij werd niet vermeld in het verslag van deze commissievergadering.'
   },
   fr: {
@@ -34,7 +39,11 @@ export const HEMICYCLE_TEXT = {
     unanimous: n => `${n} à l'unanimité`, majority: n => `${n} à la majorité`, rejected: n => `${n} rejetés`,
     involved: 'a pris part au débat', notInvolved: "n'a pas pris part", notInvolvedHint: "n'a pas pris part - cliquez pour les détails",
     speakers: 'Orateurs dans ce débat :',
-    noSpeakers: 'Parti concerné par le vote - orateurs individuels non identifiés dans ce texte.',
+    noSpeakers: 'Le texte mentionne ce parti sans nommer d’orateur.',
+    mentioned: 'mentionné', unmentioned: 'non mentionné', unmentionedHint: 'non mentionné - cliquez pour les détails',
+    signatories: 'Signataires de l’amendement :',
+    noSignatories: 'L’amendement ne nomme aucun signataire pour ce parti.',
+    absentFromAmendment: 'Ce parti n’est pas mentionné dans l’amendement.',
     notMentioned: "Ce parti n'est pas mentionné dans le rapport de cette réunion de commission."
   },
   de: {
@@ -44,7 +53,11 @@ export const HEMICYCLE_TEXT = {
     unanimous: n => `${n} einstimmig`, majority: n => `${n} mit Mehrheit`, rejected: n => `${n} abgelehnt`,
     involved: 'an der Debatte beteiligt', notInvolved: 'nicht beteiligt', notInvolvedHint: 'nicht beteiligt - für Details klicken',
     speakers: 'Redner in dieser Debatte:',
-    noSpeakers: 'Partei an der Abstimmung beteiligt - einzelne Redner in diesem Text nicht erkannt.',
+    noSpeakers: 'Der Text erwähnt diese Partei, nennt aber keinen Redner.',
+    mentioned: 'genannt', unmentioned: 'nicht genannt', unmentionedHint: 'nicht genannt - für Details klicken',
+    signatories: 'Unterzeichnende des Änderungsantrags:',
+    noSignatories: 'Der Änderungsantrag nennt keine unterzeichnende Person dieser Partei.',
+    absentFromAmendment: 'Diese Partei wird im Änderungsantrag nicht genannt.',
     notMentioned: 'Diese Partei wird im Bericht dieser Ausschusssitzung nicht erwähnt.'
   },
   en: {
@@ -54,27 +67,35 @@ export const HEMICYCLE_TEXT = {
     unanimous: n => `${n} unanimous`, majority: n => `${n} by majority`, rejected: n => `${n} rejected`,
     involved: 'took part in the debate', notInvolved: 'did not take part', notInvolvedHint: 'did not take part - click for details',
     speakers: 'Speakers in this debate:',
-    noSpeakers: 'Party involved in the vote - individual speakers not identified in this text.',
+    noSpeakers: 'The text mentions this party without naming a speaker.',
+    mentioned: 'mentioned', unmentioned: 'not mentioned', unmentionedHint: 'not mentioned - click for details',
+    signatories: 'Amendment signatories:',
+    noSignatories: 'The amendment names no signatory for this party.',
+    absentFromAmendment: 'This party is not mentioned in the amendment.',
     notMentioned: 'This party is not mentioned in the report of this committee meeting.'
   }
 }
 
-export function hemicycleText (lang) {
+export function hemicycleText (lang, amendment = false) {
   const code = String(lang || '').toLowerCase().split(/[-_]/)[0]
-  return HEMICYCLE_TEXT[code] || HEMICYCLE_TEXT.nl
+  const text = HEMICYCLE_TEXT[code] || HEMICYCLE_TEXT.nl
+  if (!amendment) return text
+  return { ...text, involved: text.mentioned, notInvolved: text.unmentioned, notInvolvedHint: text.unmentionedHint,
+    speakers: text.signatories, noSpeakers: text.noSignatories, notMentioned: text.absentFromAmendment }
 }
 
 export default class extends Controller {
   static values = {
     parties:  Array,
     members:  Array,
+    amendment: Boolean,
     votes:    { type: Array, default: [] },
     result:   { type: String, default: '' }
   }
 
   connect() {
     // The interface language: the page's own lang, not a document's (the card may sit beside the document's text).
-    this.text = hemicycleText(document.documentElement.lang)
+    this.text = hemicycleText(document.documentElement.lang, this.amendmentValue)
     this.selectedParty = null
     this.groups = {}
     this.render()
@@ -85,7 +106,6 @@ export default class extends Controller {
     if (!parties || parties.length === 0) return
 
     const totalSeats = parties.reduce((s, p) => s + p.seats, 0)
-    const involvedSeats = parties.filter(p => p.involved).reduce((s, p) => s + p.seats, 0)
 
     // Root layout
     const root = document.createElement("div")
@@ -98,15 +118,15 @@ export default class extends Controller {
     svg.setAttribute("class", "w-full max-w-md mx-auto")
     svg.style.overflow = "visible"
 
-    // Seat positions
-    const rows  = this._computeRows(totalSeats)
-    const seats = []
-    rows.forEach(r => {
-      for (let i = 0; i < r.count; i++) {
-        const a = r.startAngle + (r.endAngle - r.startAngle) * i / (r.count - 1 || 1)
-        seats.push({ x: cx + r.radius * Math.cos(a), y: cy - r.radius * Math.sin(a) })
-      }
-    })
+    const seats = hemicycleSeats(totalSeats, cx, cy)
+    if (!seats.length) return
+    // Clip the pointer targets to the seating band, keeping the centre,
+    // baseline and space around the chart free for background clicks.
+    const outer = Math.max(...seats.map(s => s.radius)) + 8
+    const inner = Math.min(...seats.map(s => s.radius)) - 8
+    const seatLayer = this._ns("g")
+    seatLayer.style.clipPath = `path("M ${cx-outer} ${cy} a ${outer} ${outer} 0 0 1 ${2*outer} 0 H ${cx+inner} a ${inner} ${inner} 0 0 0 ${-2*inner} 0 Z")`
+    svg.appendChild(seatLayer)
 
     // Sort parties left→right (political spectrum)
     const ORDER = {
@@ -121,8 +141,19 @@ export default class extends Controller {
     this.groups = {}
     sorted.forEach(p => {
       this.groups[p.party] = []
+      const group = this._ns("g")
+      group.setAttribute("data-party", p.party)
+      group.style.cursor = "pointer"
+      const title = this._ns("title")
+      title.textContent = `${p.party} (${this.text.seats(p.seats)})`
+      group.appendChild(title)
+      seatLayer.appendChild(group)
       for (let i = 0; i < p.seats && idx < seats.length; i++, idx++) {
         const s = seats[idx]
+        const hit = this._ns("polygon")
+        hit.setAttribute("points", seatHitPolygon(s, seats).map(([x, y]) => `${x},${y}`).join(" "))
+        hit.setAttribute("fill", "transparent")
+        group.appendChild(hit)
         const c = this._ns("circle")
         c.setAttribute("cx", s.x)
         c.setAttribute("cy", s.y)
@@ -130,13 +161,8 @@ export default class extends Controller {
         c.setAttribute("data-party", p.party)
         this._styleSeat(c, p, false)
         c.style.transition = "all .2s"
-        c.style.cursor = "pointer"
-        // Native tooltip
-        const t = this._ns("title")
-        t.textContent = `${p.party} (${this.text.seats(p.seats)})`
-        c.appendChild(t)
         this.groups[p.party].push(c)
-        svg.appendChild(c)
+        group.appendChild(c)
       }
     })
 
@@ -147,17 +173,14 @@ export default class extends Controller {
       p ? this._selectParty(p) : this._clearSelection()
     })
 
-    // Hover handler - highlight party on mouseover
-    svg.addEventListener("mouseenter", e => {
-      const t = e.target.closest("[data-party]")
-      if (!t || this.selectedParty) return
-      this._hoverParty(t.getAttribute("data-party"))
-    }, true)
-    svg.addEventListener("mouseleave", e => {
-      const t = e.target.closest("[data-party]")
-      if (!t || this.selectedParty) return
-      this._clearHover()
-    }, true)
+    for (const group of seatLayer.children) {
+      group.addEventListener("mouseenter", () => {
+        if (!this.selectedParty) this._hoverParty(group.dataset.party)
+      })
+      group.addEventListener("mouseleave", () => {
+        if (!this.selectedParty) this._clearHover()
+      })
+    }
 
     // Center label
     const lbl = this._ns("text")
@@ -276,7 +299,8 @@ export default class extends Controller {
     })
 
     // Detail panel
-    const members = (this.membersValue || []).filter(m => m.party === party)
+    const affiliations = (pd.affiliations || [party]).map(name => name.toLowerCase())
+    const members = this.membersValue.filter(member => affiliations.includes(member.party?.toLowerCase()))
     let html = `<div class="bg-gray-50 dark:bg-gray-900/40 rounded-lg p-3 border border-gray-200 dark:border-gray-700">`
     html += `<div class="flex items-center gap-2 mb-1.5 flex-wrap">`
     html += `<span class="w-3 h-3 rounded-full shrink-0" style="background:${pd?.color||'#888'}"></span>`
@@ -291,11 +315,7 @@ export default class extends Controller {
 
     if (members.length > 0) {
       html += `<div class="text-xs text-gray-500 dark:text-gray-300/60 mb-1">${this.text.speakers}</div>`
-      html += `<div class="flex flex-wrap gap-1">`
-      members.forEach(m => {
-        html += `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs bg-white dark:bg-gray-800/60 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600">${m.name}</span>`
-      })
-      html += `</div>`
+      html += `<div class="flex flex-wrap gap-1" data-hemicycle-member-list></div>`
     } else if (pd?.involved) {
       html += `<div class="text-xs text-gray-400 dark:text-gray-300/40 italic">${this.text.noSpeakers}</div>`
     } else {
@@ -304,6 +324,13 @@ export default class extends Controller {
 
     html += `</div>`
     this.detailPanel.innerHTML = html
+    const list = this.detailPanel.querySelector("[data-hemicycle-member-list]")
+    members.forEach(member => {
+      const badge = document.createElement("span")
+      badge.className = "inline-flex items-center px-2 py-0.5 rounded text-xs bg-white dark:bg-gray-800/60 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600"
+      badge.textContent = member.name
+      list.appendChild(badge)
+    })
     this.detailPanel.classList.remove("hidden")
   }
 
@@ -330,21 +357,6 @@ export default class extends Controller {
     el.setAttribute("stroke", inv ? party.color : "#555")
     el.setAttribute("stroke-width", inv ? "1.5" : "0.5")
     el.setAttribute("opacity", dimmed ? "0.12" : (inv ? "1" : "0.25"))
-  }
-
-  _computeRows(total) {
-    const rMin = 70, rMax = 200, gap = 20
-    const n = Math.ceil((rMax - rMin) / gap)
-    const rows = []
-    let rem = total
-    for (let i = 0; i < n && rem > 0; i++) {
-      const r = rMin + i * gap
-      const cnt = Math.min(Math.floor(Math.PI * r / 16), rem)
-      rows.push({ radius: r, count: cnt, startAngle: Math.PI * 0.02, endAngle: Math.PI * 0.98 })
-      rem -= cnt
-    }
-    if (rem > 0 && rows.length) rows[rows.length - 1].count += rem
-    return rows
   }
 
   /* ── Hover (non-sticky highlight) ── */

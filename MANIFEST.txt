@@ -215,6 +215,7 @@ app/javascript/utils/bookmark_records.js
 app/javascript/utils/bookmark_state_batch.js
 app/javascript/utils/focus_trap.js
 app/javascript/utils/frame_missing_fallback.js
+app/javascript/utils/hemicycle_layout.js
 app/javascript/utils/history_links.js
 app/javascript/utils/locale.js
 app/javascript/utils/passage_location.js
@@ -681,6 +682,7 @@ app/views/legal_pages/support_de.html.erb
 app/views/legal_pages/support_en.html.erb
 app/views/legal_pages/support_fr.html.erb
 app/views/legal_pages/support_nl.html.erb
+app/views/parliamentary/_dossier_procedure.html.erb
 app/views/parliamentary/_roll_call_votes_notice.html.erb
 app/views/parliamentary/hemicycle_history.html.erb
 app/views/parliamentary/index.html.erb
@@ -810,6 +812,7 @@ config/locales/legal_tables.yml
 config/locales/localization_release.yml
 config/locales/mobile_dock.yml
 config/locales/nl.yml
+config/locales/parliamentary_dossier.yml
 config/locales/parliamentary_feedback.yml
 config/locales/public_navigation.yml
 config/locales/public_ui_accessibility_labels.yml
@@ -947,6 +950,7 @@ public/vite/assets/application--Tt29A6V.css
 public/vite/assets/application--xCmOLOB.js
 public/vite/assets/application-19jp2-xV.js
 public/vite/assets/application-1zacQM_z.js
+public/vite/assets/application-5GyzGH4t.js
 public/vite/assets/application-AoyFyjhb.js
 public/vite/assets/application-B-eVfOr8.js
 public/vite/assets/application-B-pm7Ghm.js

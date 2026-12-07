@@ -212,6 +212,47 @@ module PopularLawsHelper
     Legislation.whole_law_repeal_date(title)
   end
 
+  # Separate dated lists, each with its own limit. As on the feeds, the unary
+  # plus keeps SQLite walking the date index instead of sorting every source hit.
+  def recent_case_documents(language)
+    recent = { jurisprudence: [], opinions: [] }
+    path = ENV.fetch('JURISPRUDENCE_SOURCE_DB') { Rails.root.join('storage', 'jurisprudence.db').to_s }
+    return recent unless File.file?(path)
+
+    language_ids = { 'fr' => [2], 'de' => [3, 2] }.fetch(language, [1])
+    suffix = language_ids.include?(2) ? '%-FR' : '%-NL'
+    db = SQLite3::Database.new(path, readonly: true)
+    db.results_as_hash = true
+    has_pseudo = db.execute('PRAGMA table_info(cases)').any? { |column| column['name'] == 'pseudonymized_text' }
+    text = has_pseudo ? 'COALESCE(pseudonymized_text, full_text)' : 'full_text'
+    opinion = Search::OpinionClassification.sql('+case_number')
+    recent.each_key do |source|
+      kind = source == :opinions ? opinion : "NOT #{opinion}"
+      recent[source] = db.execute(<<~SQL, [*language_ids, suffix])
+        SELECT case_number, court, decision_date, substr(summary, 1, 150) AS summary,
+               substr(#{text}, 1, 150) AS display_text
+        FROM cases WHERE decision_date > '' AND case_number > ''
+          AND (+language_id IN (#{(['?'] * language_ids.size).join(', ')}) OR +case_number LIKE ?)
+          AND #{kind}
+        ORDER BY decision_date DESC, id DESC LIMIT 6
+      SQL
+    end
+    recent
+  rescue SQLite3::Exception => e
+    Rails.logger.warn("Recent case documents unavailable (#{e.class})")
+    recent
+  ensure
+    db&.close
+  end
+
+  def recent_case_listing_path(source, language)
+    content = language if I18n.locale == :en
+    return jurisprudence_index_path(content_lang: content) if source == :jurisprudence
+
+    laws_path(commit: '1', source_legislation: '0', source_jurisprudence: '0', source_opinions: '1',
+              source_parliamentary: '0', content_lang: content)
+  end
+
   # Fetch a small, deterministic window of the newest parliamentary rows.
   #
   # The documents table contains multi-megabyte bodies. Grouping every row by

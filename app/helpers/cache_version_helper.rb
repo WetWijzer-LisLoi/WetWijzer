@@ -166,6 +166,7 @@ module CacheVersionHelper
   # happened to touch the view as well, and Rails folds the template digest in.
   POPULAR_LAWS_CODE_FILES = %w[
     app/helpers/popular_laws_helper.rb
+    app/services/search/opinion_classification.rb
     app/services/law_common_names.rb
     config/data/popular_law_titles.yml
     config/data/popular_law_abbreviations.yml

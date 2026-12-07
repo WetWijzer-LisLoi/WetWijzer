@@ -27,12 +27,13 @@ export default class extends Controller {
   // Nothing is stored in the browser beyond that entry, and the address does not change.
   connect() {
     const kept = window.history?.state?.[this.historyKey()]
-    this.showPanel(Number.isInteger(kept) && kept >= 0 && kept < this.tabTargets.length ? kept : 0)
+    const position = this.tabTargets.findIndex(tab => Number(tab.dataset.tabIndex) === kept)
+    this.showPanel(position >= 0 ? position : 0)
   }
 
   select(event) {
     const index = parseInt(event.currentTarget.dataset.tabIndex, 10)
-    this.showPanel(index)
+    this.showPanel(this.tabTargets.indexOf(event.currentTarget))
     try {
       window.history.replaceState({ ...(window.history.state || {}), [this.historyKey()]: index }, '')
     } catch (_) { /* the tab still shows; Back then opens the first */ }

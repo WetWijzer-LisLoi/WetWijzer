@@ -179,26 +179,16 @@ class ParliamentaryController < ApplicationController
       end
 
       # Fetch enriched dossier metadata from the dossiers table (scraped from dekamer.be fiche)
-      if RegionalParliamentarySource::PARLIAMENTS.exclude?(@document[:parliament]) && @document[:legislature].present? && @document[:dossier_number].present?
+      if @document[:parliament] == 'chamber' && @document[:legislature].present? && @document[:dossier_number].present?
+        @document_authors = chamber_document_authors(@document)
+        # Older catalogues have the same dossier key but no kalender column.
         dossier_num = @document[:dossier_number].to_s.gsub(/\D/, '').to_i
-        dossier_row = chamber_db.execute(
-          'SELECT status, commission, auteurs, eurovoc_tags, filing_date, vote_result, vote_date, type, rapporteurs, grondwet_artikel, dossier_url FROM dossiers WHERE legislature = ? AND nummer = ?',
-          [@document[:legislature], dossier_num]
-        ).first
-        if dossier_row
-          @dossier_meta = {
-            status: dossier_row[0],
-            commission: dossier_row[1],
-            auteurs: dossier_row[2],
-            eurovoc_tags: dossier_row[3],
-            filing_date: dossier_row[4],
-            vote_result: dossier_row[5],
-            vote_date: dossier_row[6],
-            type: dossier_row[7],
-            rapporteurs: dossier_row[8],
-            grondwet_artikel: dossier_row[9],
-            fiche_url: dossier_row[10]
-          }
+        columns, row = chamber_db.execute2(
+          'SELECT * FROM dossiers WHERE legislature = ? AND nummer = ?', [@document[:legislature], dossier_num]
+        )
+        if row
+          @dossier_meta = columns.zip(row).to_h.symbolize_keys
+          @dossier_meta[:fiche_url] = @dossier_meta.delete(:dossier_url)
         end
       end
 
@@ -455,6 +445,26 @@ class ParliamentaryController < ApplicationController
 
   def chamber_db_path
     ENV.fetch('CHAMBER_DB') { Rails.root.join('storage', 'chamber.sqlite3').to_s }
+  end
+
+  def chamber_document_authors(document)
+    dossier = document[:dossier_number].to_s
+    number = document[:document_number].to_s
+    return unless dossier.match?(/\A\d{1,4}\z/) && number.match?(/\A\d{1,3}\z/)
+    return unless chamber_db.get_first_value("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chamber_document_authors'")
+
+    raw = chamber_db.get_first_value(
+      'SELECT authors_json FROM chamber_document_authors WHERE legislature = ? AND dossier_number = ? AND document_number = ?',
+      [document[:legislature], dossier.rjust(4, '0'), number.rjust(3, '0')]
+    )
+    return if raw.blank?
+
+    authors = JSON.parse(raw, symbolize_names: true)
+    return unless authors.is_a?(Array) && authors.all? { |author| author.is_a?(Hash) && author[:name].is_a?(String) && author[:name].present? }
+
+    authors.presence
+  rescue JSON::ParserError
+    nil
   end
 
   def elections_db
@@ -789,8 +799,7 @@ class ParliamentaryController < ApplicationController
   # Load roll-call vote details for a dossier (used in show action)
   def load_vote_details(db_handle:)
     @vote_details = []
-    return if @document && RegionalParliamentarySource::PARLIAMENTS.include?(@document[:parliament])
-    return unless @document && @document[:dossier_number].present? && @document[:legislature].present?
+    return unless @document && @document[:parliament] == 'chamber' && @document[:dossier_number].present? && @document[:legislature].present?
 
     dossier_num = @document[:dossier_number].to_s.gsub(/\D/, '').to_i
     legislature = @document[:legislature].to_i
