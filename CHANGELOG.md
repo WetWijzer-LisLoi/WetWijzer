@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.11] - 2026-12-07
+
+### Added
+
+- Asked to summarise the law, judgment or parliamentary amendment open in the reader, the chatbot answers from that document itself, with no model request and so without a charge: for a law its structure and extracts of its articles, for a judgment the summary that comes with it and its operative part, for an amendment the proposed change and its justification, each quoted as written and linked to the document. A question that asks for more than a summary takes the ordinary path.
+
+### Changed
+
+- The full chat opened from a judgment, and from the current edition of a law, keeps that document through sign-in and the two-factor step, as it already did for a parliamentary document.
+
 ## [1.3.10] - 2026-12-07
 
 ### Added

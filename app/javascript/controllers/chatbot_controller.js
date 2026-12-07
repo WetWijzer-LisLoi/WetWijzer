@@ -332,7 +332,7 @@ class ChatbotController extends Controller {
   // sign-in link returns to it (chatLoginPath) and keeps its own destination on any other page.
   _syncLaunchLinks() {
     const context = pageContextFrom(document.querySelector('meta[name="chatbot-context"]'))
-    const record = context?.kind === 'parliamentary'
+    const record = Boolean(context)
     this.element.querySelectorAll('[data-chatbot-full-chat-link]').forEach((link) => {
       link.setAttribute('href', chatLaunchPath(context))
     })
@@ -902,8 +902,10 @@ class ChatbotController extends Controller {
       // so follow-ups work WITHOUT server-side storage; processed in-memory
       // server-side, never persisted unless the user consented.
       const pageMeta = document.querySelector('meta[name="chatbot-context"]')
+      const pageContext = pageContextFrom(pageMeta)
+      const lawHistory = lawHistoryFrom(pageMeta)
       const askPayload = buildAskPayload({
-          question: this._enrichQuestionWithLawContext(question),
+          question: pageContext?.kind === 'legislation' || lawHistory ? question : this._enrichQuestionWithLawContext(question),
           language: this.languageValue,
           source: this.sourceValue,
           sources: this.getSelectedSources(),
@@ -914,8 +916,8 @@ class ChatbotController extends Controller {
           modelOverride: this.modelOverrideValue,
           profile: this.profileValue,
           lawNumac: pageMeta?.dataset?.lawNumac,
-          lawHistory: lawHistoryFrom(pageMeta),
-          pageContext: pageContextFrom(pageMeta),
+          lawHistory,
+          pageContext,
           conversationId: this.conversationId,
           zkReady: this._isZkReady(),
           zkKeyGeneration: this._zkKeyGeneration,
@@ -1452,7 +1454,7 @@ class ChatbotController extends Controller {
     // 1.1.143 (Sol 2026-12-02 09:40:12Z): a chat launched from a parliamentary record names it first, as the
     // server-rendered welcome does (chatbot/_messages_area); the identity is the page's meta, set as text.
     const ctxMeta = document.querySelector('meta[name="chatbot-context"]')
-    const identity = ctxMeta?.dataset?.contextType === 'parliamentary' ? (ctxMeta.dataset.docIdentity || '').trim() : ''
+    const identity = (ctxMeta?.dataset?.docIdentity || '').trim()
     if (identity) {
       const record = document.createElement('p')
       record.className = 'chatbot-welcome-copy chatbot-welcome-record'

@@ -36,6 +36,7 @@ export function buildAskPayload({
     // The article-history pilot's reader context (local only), sent only when the law page shows a date.
     ...(lawHistory?.asOf ? { law_article: lawHistory.article || null, law_as_of: lawHistory.asOf,
                              law_language: lawHistory.language || null } : {}),
+    ...(lawHistory?.historicalPage ? { law_historical_page: true } : {}),
     // The judgment or parliamentary document of the page (chatbot_page_context.js), only when there is one.
     ...(pageContext ? { page_context: pageContext } : {}),
     conversation_id: conversationId,

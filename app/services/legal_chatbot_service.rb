@@ -306,6 +306,11 @@ class LegalChatbotService
   end
 
   def dated_article_answer(question, sources:, max_length:)
+    if @law_context[:historical_page] && question.is_a?(String) && question.size <= max_length &&
+       LegalChatbot::ViewedDocument.plain_summary?(question, kind: :legislation)
+      return historical_law_summary_response
+    end
+
     if question.is_a?(String) && question.size <= max_length && @viewed_document.nil? && Array(sources).map(&:to_s).intersect?(%w[all legislation])
       context = @law_context.symbolize_keys
       context[:numac] ||= @selected_law_numac

@@ -16,10 +16,8 @@ module LegalChatbot
   # A question asks about the document when it points at it with a demonstrative ("deze zaak", "dit arrest", "dit
   # document", "cette affaire", "ce document", "dieses Urteil", "this ruling" and the like; the toast's own prompts do),
   # or continues a question that did (the follow-up expansion carries that question along). The document is then read
-  # by its reference, as its page shows it, inside its own source, and only when the reader selected that source for
-  # the question; the controller refuses a Pro-only source to an account without Pro before anything runs. Otherwise
-  # the answer says why, and no other source is read in its place. A question that does not point at the document is
-  # answered as any other.
+  # by its reference and in the language shown. An explicit request to summarize that page can read the single
+  # document when the account has access. Other questions use the reader's selected sources.
   class ViewedDocument
     KINDS = %w[jurisprudence parliamentary].freeze
     LANGUAGES = %w[nl fr de].freeze
@@ -43,6 +41,30 @@ module LegalChatbot
         this\s+(?:document|bill|proposal|draft|report|amendment|resolution)
       )(?![[:alnum:]])/ix
     }.freeze
+    PLAIN_SUMMARY_FORMS = {
+      'nl' => /\A(?:vat @document(?: voor mij)?(?: kort)? samen|(?:geef (?:me |mij )?)?(?:de kern|een (?:korte )?samenvatting) van @document)\z/i,
+      'fr' => /\A(?:r[ée]sume(?:z)? @document(?: pour moi)?|donnez-moi l['’]essentiel de @document)\z/i,
+      'de' => /\A(?:fass(?:e|en Sie)? @document(?: für mich)?(?: kurz)? zusammen|geben Sie mir das Wesentliche @document)\z/i,
+      'en' => /\A(?:summari[sz]e @document(?: for me)?|give me the (?:gist|brass tacks) of @document)\z/i
+    }.freeze
+    GENERIC_DOCUMENT = /(?:dit document|deze tekst|ce (?:document|texte)|dieses Dokument|diesen Text|this (?:document|text))/i
+    LAW_POINTER = /(?:deze\s+(?:wet|ordonnantie)|dit\s+(?:wetboek|(?:koninklijk\s+)?besluit|decreet)|cette\s+(?:loi|ordonnance)|
+                   ce\s+(?:code|décret)|cet\s+arrêté(?:\s+royal)?|dieses\s+Gesetz(?:buch)?|diese\s+Verordnung|dieses\s+Dekret|
+                   this\s+(?:law|act|decree|code|ordinance))/ix
+
+    # Extracts answer a stand-alone request for the gist. A request specifying a comparison,
+    # translation or another task keeps the ordinary answer path.
+    def self.plain_summary?(question, kind:, language: nil)
+      pointer = kind.to_s == 'legislation' ? LAW_POINTER : POINTERS[kind.to_s]
+      return false unless pointer
+
+      request = question.to_s.squish.sub(/\s*[.!?]\z/, '')
+      return false unless request.sub!(Regexp.union(pointer, GENERIC_DOCUMENT), '@document')
+      return PLAIN_SUMMARY_FORMS.values.any? { |form| form.match?(request) } if language.nil?
+
+      PLAIN_SUMMARY_FORMS[language.to_s]&.match?(request) == true
+    end
+
     # A question that continues a conversation about the document without a demonstrative asks what happened in it, in
     # the past tense of a decision or of the procedure ("Wie moest de proceskosten betalen?", "En wat besliste het Hof
     # over de kosten?", "Wanneer werd het aangenomen?"), or names the document itself (DOCUMENT_ITSELF). An institution
@@ -265,7 +287,7 @@ module LegalChatbot
     # (Sol 2026-12-01 02:22:23Z: "Mijn e-mail zegt: «Vat dit document samen.» Is die zin een geldige opzegging?").
     def asked_in?(question)
       prose = LanguageDetection.detection_prose(question)
-      prose.match?(POINTERS.fetch(kind)) || proceedings_asked?(prose)
+      points_at_document?(prose) || proceedings_asked?(prose)
     end
 
     # On a parliamentary document's page, a question about its own proceedings refers to that document although it does
@@ -303,7 +325,7 @@ module LegalChatbot
     # Whether the reader asks for the gist of the document itself, and for nothing beyond it.
     def summary_request?(question)
       prose = LanguageDetection.detection_prose(question)
-      prose.match?(POINTERS.fetch(kind)) && prose.match?(SUMMARY_REQUEST) && !prose.gsub(OWN_KIND, ' ').match?(BEYOND_DOCUMENT)
+      points_at_document?(prose) && prose.match?(SUMMARY_REQUEST) && !prose.gsub(OWN_KIND, ' ').match?(BEYOND_DOCUMENT)
     end
 
     # Whether a question that asks about the document (asked_in? or continued_in?) asks about it alone: its gist, or
@@ -320,14 +342,27 @@ module LegalChatbot
       !prose.gsub(GIST_FOR_ME) { |clause| clause.sub(FOR_ME, ' ') }.match?(READER_SITUATION)
     end
 
-    # Why the document cannot be read for a question whose sources are `sources`, or nil when it can.
-    def unavailable_reason(sources)
-      return nil if Array(sources).map(&:to_sym).include?(source)
+    def direct_summary?(question)
+      summary_request?(question) && document_only?(question)
+    end
 
-      entitled? ? :not_selected : :pro_only
+    def unavailable_reason(sources, question:)
+      return :pro_only unless entitled?
+      return if Array(sources).map(&:to_sym).include?(source) || direct_summary?(question)
+
+      :not_selected
     end
 
     private
+
+    def points_at_document?(prose)
+      return true if POINTERS.fetch(kind).match?(prose)
+
+      # On a judgment page the same reader can call the decision “this document” in a summary request.
+      kind == 'jurisprudence' && SUMMARY_REQUEST.match?(prose) &&
+        /(?<![[:alnum:]])#{GENERIC_DOCUMENT}(?![[:alnum:]])/i.match?(prose) &&
+        (!competing_decision?(prose) || COMPARISON.match?(prose))
+    end
 
     # A question that asks what happened in the document or names it (PAST_EVENT, DOCUMENT_ITSELF), and does not turn to
     # another decision or act in its place. "Het arrest" beside the ECLI of another decision names that decision (Sol

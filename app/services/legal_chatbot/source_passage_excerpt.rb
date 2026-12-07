@@ -9,6 +9,7 @@ module LegalChatbot
     # A matching window keeps growing to this size when the budget allows: OCR bodies hold a few words per
     # line, so three lines either side can be a few dozen characters (#0962).
     MIN_WINDOW_CHARS = 600
+    FULL_STORED_LABEL = "LITERAL SOURCE TEXT (entire stored body):\n"
     LITERAL_LABEL = "LITERAL SOURCE PASSAGES (partial document; [...] marks omissions; do not infer a complete holding from an excerpt):\n"
     SUMMARY_LABEL = "RETRIEVED SUMMARY (not literal source text; never quote as the judgment/report):\n"
     NO_BODY_LABEL = "NO LITERAL SOURCE BODY AVAILABLE.\n"
@@ -79,14 +80,13 @@ module LegalChatbot
       summary = summary.to_s.strip
       # A catalogue summary can help explain a source but is never silently
       # substituted for a missing body or merged into literal passages.
-      summary_block = if summary.empty?
-                        ''
-                      else
-                        summary_budget = body.strip.empty? ? budget : [400, budget / 5].min
-                        labelled_summary(summary, summary_budget)
-                      end
       return (NO_BODY_LABEL + labelled_summary(summary, budget - NO_BODY_LABEL.length))[0, budget] if body.strip.empty?
 
+      summary_budget = [SUMMARY_ROOM, budget / 5].min
+      remaining = budget - FULL_STORED_LABEL.length - body.length
+      return FULL_STORED_LABEL + body + labelled_summary(summary, [remaining, summary_budget].min) if remaining >= 0
+
+      summary_block = labelled_summary(summary, summary_budget)
       labels = considered_labels(body, question, labels)
       literal_budget = budget - LITERAL_LABEL.length - summary_block.length
       if literal_budget < 160
@@ -103,7 +103,7 @@ module LegalChatbot
       room = room.to_i
       return room if room >= VIEWED_ROOM
 
-      (text.to_s.length + LITERAL_LABEL.length + SUMMARY_ROOM).clamp(room, VIEWED_ROOM)
+      (text.to_s.length + FULL_STORED_LABEL.length + SUMMARY_ROOM).clamp(room, VIEWED_ROOM)
     end
 
     # The room for a judgment's excerpt: chars, or more when the considerations the question names need it to stand

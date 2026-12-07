@@ -4,11 +4,10 @@ class ChatbotController < ApplicationController
   def index
     @language = params[:language] || I18n.locale.to_s
     @source = params[:source] || 'legislation'
-    # 1.1.143 (Sol 2026-12-02 08:09:58Z and 09:40:12Z): a launch from a parliamentary record (ChatbotLaunch) opens the chat
-    # on that record when its row exists in the given language; the page then carries the record page's chatbot-context
-    # meta, so every ask sends its page_context. Anything else, and a bare /chatbot, stays neutral.
-    @launch_document = ChatbotLaunch.document(ChatbotLaunch.tuple(params))
-    launch = @launch_document ? ChatbotLaunch.for_document(@launch_document) : {}
+    launch = ChatbotLaunch.tuple(params)
+    @launch_document = ChatbotLaunch.document(launch, law_scope: served_legislation)
+    launch = {} unless @launch_document
+    @launch_context = launch
 
     unless current_user
       # Account required for chatbot access

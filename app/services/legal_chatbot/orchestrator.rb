@@ -86,7 +86,8 @@ module LegalChatbot
     # r62 (1.1.145): an answer's Flemish statement of the landlord's delivery duty (art. 12 of the Woninghuurdecreet) in
     # an answer that cites art. 3.1 nowhere gets art. 3.1's own requirement after it, in the words of the text supplied
     # that turn (ProvisionStatement); retrieval itself is unchanged.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_02_r62'
+    # r63: a direct page summary reads the exact displayed record and can return a source excerpt without generation.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_06_r63'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -339,6 +340,11 @@ module LegalChatbot
     # Returns the same hash format as ask_internal_multi:
     #   { answer:, sources:, suggestions:, language:, response_time: }
     def orchestrated_multi_search(question, sources: [:legislation])
+      current_law = @law_context&.dig(:current_page)
+      if current_law && ViewedLawSummary.request?(question, context: current_law)
+        return viewed_law_summary(current_law)
+      end
+
       @turn_history = history = followup_history(question)
       @viewed_document_candidate = nil
       # Keep the existing legal-form clarification for its specialised guards and fallbacks.
@@ -371,10 +377,17 @@ module LegalChatbot
       # 16:38:05Z and 19:49:15Z: legal advice, proceedings and pro deo under a report and a judgment).
       @viewed_document_turn = viewed.present?
       if viewed
-        reason = viewed.unavailable_reason(sources)
+        reason = viewed.unavailable_reason(sources, question: typed_question)
+        read_started = Process.clock_gettime(Process::CLOCK_MONOTONIC) if @include_quality_evidence
         row = viewed_document_row(viewed) unless reason
+        read_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - read_started) * 1000).round if read_started
         reason ||= :missing unless row
         return viewed_document_response(viewed, reason) if reason
+
+        if viewed.direct_summary?(typed_question)
+          summary = viewed_document_summary(viewed, row, typed_question, read_ms)
+          return summary if summary
+        end
 
         @viewed_document_candidate = { source: viewed.source, row: row }
         sources = [viewed.source] if viewed.document_only?(typed_question)
@@ -1210,6 +1223,70 @@ module LegalChatbot
       result = { answer: ViewedDocument.message(viewed.kind, reason, @language), sources: [], language: @language,
                  retrieval_status: status }
       result[:quality_evidence] = ChatbotQualityEvidence.skipped(retrieval_status: status) if @include_quality_evidence
+      result
+    end
+
+    def viewed_document_summary(viewed, row, question, elapsed_ms)
+      if viewed.source == :jurisprudence
+        return unreadable_summary_response unless ViewedJudgmentSummary.readable?(row)
+
+        summary = ViewedJudgmentSummary.call(viewed, row, question: question, language: @language)
+        return unless summary
+
+        source = source_formatter_svc.format_jurisprudence([row]).first.merge(url: summary.fetch(:path))
+        evidence = summary.fetch(:context)
+      else
+        return unreadable_summary_response if row[:content].blank? || row[:content].squish == row[:title].to_s.squish
+
+        summary = ViewedAmendmentSummary.call(viewed, row, question: question, language: @language)
+        return unless summary
+
+        source = source_formatter_svc.format_parliamentary([row.merge(url: summary.fetch(:path))]).first
+        evidence = row.fetch(:content)
+      end
+      document_excerpt_response(summary.fetch(:answer), source, evidence, viewed.source, elapsed_ms)
+    end
+
+    def document_excerpt_response(answer, source, evidence, source_kind, elapsed_ms, language: @language)
+      result = { answer: answer, sources: [source], language: language, answer_provenance: AnswerMeta.provenance(status: 'no_model_answer') }
+      if @include_quality_evidence
+        result[:quality_evidence] = ChatbotQualityEvidence.document_excerpt(evidence, source: source_kind, elapsed_ms: elapsed_ms)
+      end
+      result
+    end
+
+    def viewed_law_summary(current_law)
+      language = @law_context[:excerpt_language] || @language
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC) if @include_quality_evidence
+      summary = ViewedLawSummary.fetch(context: current_law, language: language)
+      return unreadable_summary_response(language: language) unless summary
+
+      read_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round if started
+      document_excerpt_response(summary.fetch(:answer), summary.fetch(:source), summary.fetch(:context), :legislation, read_ms, language: language)
+    end
+
+    def unreadable_summary_response(language: @language)
+      messages = {
+        'nl' => 'Ik heb te weinig leesbare tekst van deze taalversie om het document samen te vatten.',
+        'fr' => 'Je ne dispose pas de suffisamment de texte lisible dans cette version linguistique pour résumer le document.',
+        'de' => 'Für eine Zusammenfassung liegt mir zu wenig lesbarer Text dieser Sprachfassung vor.',
+        'en' => 'I don’t have enough readable text in this language version to summarize the document.'
+      }
+      result = { answer: messages.fetch(language, messages['nl']), sources: [], language: language, retrieval_status: 'no_results' }
+      result[:quality_evidence] = ChatbotQualityEvidence.skipped(retrieval_status: 'no_results') if @include_quality_evidence
+      result
+    end
+
+    def historical_law_summary_response
+      language = @law_context[:excerpt_language] || @language
+      message = case language
+                when 'fr' then 'Cette page affiche un texte historique. Je peux vous renseigner sur un article à une date précise. Pour un aperçu du texte actuel, ouvrez la version en vigueur.'
+                when 'de' then 'Diese Seite zeigt eine historische Fassung. Sie können nach einem Artikel an einem bestimmten Datum fragen. Eine Übersicht des aktuellen Textes erhalten Sie in der geltenden Fassung.'
+                when 'en' then 'You are viewing historical text. You can ask about a specific article on a given date. For an overview of the current text, open the current version.'
+                else 'U bekijkt een historische tekst. U kunt vragen naar een bepaald artikel op een bepaalde datum. Open de huidige versie voor een overzicht van de actuele tekst.'
+                end
+      result = { answer: message, sources: [], language: language, retrieval_status: 'clarification_needed' }
+      result[:quality_evidence] = ChatbotQualityEvidence.skipped(retrieval_status: 'clarification_needed') if @include_quality_evidence
       result
     end
 

@@ -200,7 +200,7 @@ class TwoFactorController < ApplicationController
     else
       # 1.1.143 (Sol 2026-12-02 09:40:12Z): a fixed chat path, with the launched record only when its row still exists
       # in its language; otherwise the bare chat, as before.
-      redirect_to chatbot_path(ChatbotLaunch.resolved(@chat_launch) || {}), notice: t('auth.signed_in')
+      redirect_to chatbot_path(ChatbotLaunch.resolved(@chat_launch, law_scope: served_legislation) || {}), notice: t('auth.signed_in')
     end
   end
 end

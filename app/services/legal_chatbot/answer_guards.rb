@@ -1759,13 +1759,13 @@ module LegalChatbot
     def unsupported_article_citation_message
       case @language
       when 'fr'
-        "L'analyse générée contenait une référence d'article qui ne pouvait pas être reliée aux sources consultées. La réponse non vérifiée n'est donc pas affichée. Veuillez réessayer."
+        'Je n’ai pas pu vérifier une référence à un article dans les sources consultées. Je ne peux donc pas vous présenter ma réponse.'
       when 'de'
-        'Die generierte Analyse enthielt einen Artikelverweis, der keiner konsultierten Quelle zugeordnet werden konnte. Die ungeprüfte Antwort wird daher nicht angezeigt. Bitte versuchen Sie es erneut.'
+        'Ich konnte einen Artikelverweis in meiner Antwort anhand der Quellen nicht überprüfen. Deshalb zeige ich die Antwort nicht an.'
       when 'en'
-        'The generated analysis contained an article reference that could not be linked to a consulted source. The unverified answer is therefore not shown. Please try again.'
+        'I couldn’t verify an article reference in my answer against the sources I consulted, so I’ve withheld the answer.'
       else
-        'De gegenereerde analyse bevatte een artikelverwijzing die niet aan een geraadpleegde bron kon worden gekoppeld. Daarom wordt het onbevestigde antwoord niet getoond. Probeer het opnieuw.'
+        'Ik kon een artikelverwijzing in mijn antwoord niet controleren aan de hand van de geraadpleegde bronnen. Daarom wordt het onbevestigde antwoord niet getoond.'
       end
     end
   end

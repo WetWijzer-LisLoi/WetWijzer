@@ -1,23 +1,27 @@
-// The judgment or parliamentary document of the page the reader asks from (Sol 2026-11-30 04:01:06Z: launched from a
-// judgment or a parliamentary record, the chat offered a prompt about "dit arrest" / "dit document", but the request
-// carried only a law page's NUMAC). Read from the page's chatbot-context meta for the ask payload's page_context
-// (buildAskPayload): the kind, the page's exact reference and the language of the text shown. Only the shapes the
-// server accepts leave the browser (LegalChatbot::ViewedDocument); anything else sends nothing. A law page keeps its
-// own field (law_numac).
-// Pinned by test/javascript/chatbot_page_context_test.mjs.
+// Public record identity and the language actually displayed, independent of the site's language.
 
 // The key of a judgment page, /jurisprudence/<key>: a Belgian ECLI, a Council of State advisory opinion or a key of the
 // historical Cassation collections.
 const CASE_REFERENCE = /^(?:ECLI:BE:[A-Z0-9]{2,12}:\d{4}:[A-Z0-9.:]{1,40}|RVSADV:\d{1,7}(?:\.\d{1,7})*:(?:NL|FR)|(?:ARRCASS|PAS):\d{4}:\d{8}\.\d{1,3})$/
 // The row id of a parliamentary page, /parliamentary_work/<id>: one language version of one document.
 const ROW_ID = /^[1-9]\d{0,9}$/
+const NUMAC = /^\d{4}[0-9A-Z]\d{5}$/
 const LANGUAGES = ['nl', 'fr', 'de']
+
+function historicalLawPage(meta, search) {
+  const data = meta?.dataset
+  if (data?.contextType !== 'law') return false
+  if (data.lawAsOf || data.lawHistorical === 'true') return true
+  // A Turbo article step updates the address without replacing the page metadata.
+  return [...new URLSearchParams(search).keys()].some(key =>
+    key === 'as_of' || /^(?:art_version|art_compare)(?:\[|$)/.test(key))
+}
 
 // A standalone history identifies its article in the page metadata. On a
 // dated whole-law page, the fragment identifies the selected article or region.
-export function lawHistoryFrom(meta, hash = globalThis.location?.hash, doc = globalThis.document) {
+export function lawHistoryFrom(meta, hash = globalThis.location?.hash, doc = globalThis.document, search = globalThis.location?.search) {
   const { lawAsOf: asOf, lawArticle, lawLanguage: language } = meta?.dataset || {}
-  if (!asOf) return null
+  if (!asOf) return historicalLawPage(meta, search) ? { historicalPage: true } : null
   let article = lawArticle
   if (!article && hash) {
     let id = hash.replace(/^#/, '')
@@ -28,21 +32,24 @@ export function lawHistoryFrom(meta, hash = globalThis.location?.hash, doc = glo
   return { article: article || null, asOf, language: language || null }
 }
 
-export function pageContextFrom(meta) {
+export function pageContextFrom(meta, search = globalThis.location?.search) {
   const data = meta?.dataset
   if (!data) return null
   const { contextType: kind, contextReference: reference, contextLanguage: language } = data
   if (typeof reference !== 'string' || !LANGUAGES.includes(language)) return null
   if (kind === 'jurisprudence' && CASE_REFERENCE.test(reference)) return { kind, reference, language }
   if (kind === 'parliamentary' && ROW_ID.test(reference)) return { kind, reference, language }
+  if (kind === 'law' && NUMAC.test(reference) && !historicalLawPage(meta, search)) return { kind: 'legislation', reference, language }
   return null
 }
 
-// 1.1.143 (Sol 2026-12-02 08:09:58Z and 09:40:12Z): the full chat opened from a parliamentary record keeps that record.
-// Only the public tuple goes with it, the kind, the row id and the row's language; the server resolves the row again
-// (ChatbotLaunch). Any other page, or no page context, opens a bare /chatbot.
+// The server resolves this public tuple again when the reader opens the full chat.
 export function chatLaunchPath(context) {
-  if (!context || context.kind !== 'parliamentary') return '/chatbot'
+  if (!context) return '/chatbot'
+  const { kind, reference, language } = context
+  const pattern = { parliamentary: ROW_ID, jurisprudence: CASE_REFERENCE, legislation: NUMAC }[kind]
+  if (!(pattern instanceof RegExp) || typeof reference !== 'string' || !pattern.test(reference) ||
+      !LANGUAGES.includes(language)) return '/chatbot'
   const query = new URLSearchParams({
     context_kind: context.kind, context_reference: context.reference, context_language: context.language
   })

@@ -75,6 +75,7 @@ app/helpers/application_helper.rb
 app/helpers/article_references_helper.rb
 app/helpers/branding_helper.rb
 app/helpers/cache_version_helper.rb
+app/helpers/chatbot_helper.rb
 app/helpers/classic_helper.rb
 app/helpers/dated_reader_helper.rb
 app/helpers/fisconet_provision_helper.rb
@@ -467,7 +468,10 @@ app/services/legal_chatbot/topic_citations.rb
 app/services/legal_chatbot/unemployment_amount_applicability.rb
 app/services/legal_chatbot/vehicle_headlight_glare_guidance.rb
 app/services/legal_chatbot/vehicle_headlight_glare_source_scope.rb
+app/services/legal_chatbot/viewed_amendment_summary.rb
 app/services/legal_chatbot/viewed_document.rb
+app/services/legal_chatbot/viewed_judgment_summary.rb
+app/services/legal_chatbot/viewed_law_summary.rb
 app/services/legal_chatbot/withdrawal_channel_scope.rb
 app/services/legal_chatbot/worker_contribution_note.rb
 app/services/legal_chatbot_service.rb
@@ -1130,6 +1134,7 @@ public/vite/assets/application-bWLWw_JU.css
 public/vite/assets/application-btLrvqaC.js
 public/vite/assets/application-ekru-r4a.js
 public/vite/assets/application-gMP1fhAG.css
+public/vite/assets/application-iGLmzMmy.js
 public/vite/assets/application-iYUwRfOq.css
 public/vite/assets/application-m9Pjw725.css
 public/vite/assets/application-pH9k0UKM.css

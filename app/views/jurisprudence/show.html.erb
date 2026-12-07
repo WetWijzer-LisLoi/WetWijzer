@@ -396,7 +396,8 @@
           <% case I18n.locale when :fr %>Posez vos questions à notre assistant IA juridique<% when :de %>Stellen Sie Ihre Fragen an unseren juristischen KI-Assistenten<% when :en %>Ask our legal AI assistant<% else %>Stel uw vragen aan onze juridische AI-assistent<% end %>
         </p>
       </div>
-      <a href="<%= chatbot_path(source: 'jurisprudence') %>"
+      <a href="<%= chatbot_path(source: 'jurisprudence', context_kind: 'jurisprudence', context_reference: @case[:case_number],
+                                context_language: LegalChatbot::ViewedDocument::LANGUAGE_IDS.key(@page_language_id.to_i)) %>"
          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg text-(--accent-700) dark:text-(--accent-400) hover:bg-(--accent-500)/10 border border-(--accent-500)/20 transition-colors duration-150">
         <%= t('chatbot.open_chatbot') %>
       </a>

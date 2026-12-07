@@ -18,7 +18,7 @@ module ChatbotQualityEvidence
   # and the orchestrator's generic rescue turned it into an evidence-less 200.
   SKIPPED_RETRIEVAL_STATUSES =
     %w[no_results unsupported_corpus authoritative_source_unavailable clarification_needed].freeze
-  GENERATION_STATUSES = %w[generated skipped].freeze
+  GENERATION_STATUSES = %w[generated skipped extractive].freeze
   EVIDENCE_KEYS = %w[
     schema_version retrieval_status generation_status context context_sha256
     provider_model source_counts retrieval_searches
@@ -55,6 +55,12 @@ module ChatbotQualityEvidence
       source_counts: SOURCE_COUNT_KEYS.to_h { |key| [key.to_sym, 0] },
       retrieval_searches: canonical_retrieval_searches(retrieval_searches)
     }
+  end
+
+  def document_excerpt(content, source:, elapsed_ms:)
+    generated(context: content, provider_model: nil, source_counts: { source => 1 },
+              retrieval_searches: { source => { status: 'completed', duration_ms: elapsed_ms } })
+      .merge(generation_status: 'extractive')
   end
 
   def empty_retrieval_searches
@@ -112,6 +118,13 @@ module ChatbotQualityEvidence
       end
       if canonical_counts && canonical_counts.values.sum.zero?
         errors << 'quality_evidence_generated_source_counts_empty'
+      end
+    when 'extractive'
+      errors << 'quality_evidence_retrieval_status_generation_mismatch' unless retrieval_status == GENERATED_RETRIEVAL_STATUS
+      errors << 'quality_evidence_context_missing' if context.is_a?(String) && context.strip.empty?
+      errors << 'quality_evidence_extractive_provider_model_present' unless provider_model.nil?
+      if canonical_counts && (canonical_counts.values.sum != 1 || canonical_counts.values_at('legislation', 'parliamentary', 'jurisprudence').sum != 1)
+        errors << 'quality_evidence_extractive_source_counts_invalid'
       end
     when 'skipped'
       unless SKIPPED_RETRIEVAL_STATUSES.include?(retrieval_status)

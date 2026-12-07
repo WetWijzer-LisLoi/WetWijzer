@@ -381,18 +381,24 @@ module LegalChatbot
     # the published document of that language when the case has one, with its own summary or none, and that language
     # as page_language_id, so its card and its links open that version (Sol 2026-12-01 02:22:23Z). In the shape of a
     # decision the question names. nil when the database does not hold the key.
-    def viewed_case_for(viewed, db: nil)
+    def viewed_case_for(viewed, db: nil, include_text: true)
       own = db.nil?
       db ||= SQLite3::Database.new(self.class.site_cases_db_path, readonly: true)
       db.busy_timeout = 3000
       columns = db.execute('PRAGMA table_info(cases)').map { |column| column[1] }
       text = columns.include?('pseudonymized_text') ? 'COALESCE(pseudonymized_text, full_text)' : 'full_text'
-      row = db.execute("SELECT id, case_number, court, decision_date, summary, #{text}, url, language_id FROM cases " \
+      # The chat-launch banner needs only the public identity, including through sign-in and 2FA.
+      fields = include_text ? "summary, #{text}" : 'NULL, NULL'
+      row = db.execute("SELECT id, case_number, court, decision_date, #{fields}, url, language_id FROM cases " \
                        'WHERE case_number = ? LIMIT 1', [viewed.reference]).first
       return nil unless row
 
       stored_language_id = row[7].to_i
-      row = shown_language_row(db, row, viewed.language_id)
+      row = shown_language_row(db, row, viewed.language_id, include_text: include_text)
+      # The browser sends the language actually displayed, including on a page that fell back
+      # to its primary text. A stale request for an unavailable translation identifies no such text.
+      return nil unless row[7].to_i == viewed.language_id
+
       candidate = case_candidate(row, 1.0).merge(explicit_reference: true, viewed_document: true)
       candidate[:page_language_id] = row[7] unless row[7].to_i == stored_language_id
       candidate
@@ -466,15 +472,17 @@ module LegalChatbot
 
     # The row with the text of the language the page shows: the published document of that language when it is not the
     # stored text's and the case has one; an advisory opinion's other language is a row of its own, reached by its own key.
-    def shown_language_row(db, row, language_id)
+    def shown_language_row(db, row, language_id, include_text: true)
       return row if language_id == row[7].to_i || JurisprudenceController::ADVISORY_KEY.match?(row[1].to_s)
 
       columns = db.execute('PRAGMA table_info(case_documents)').map { |column| column[1] }
       return row unless (JurisprudenceController::CASE_DOCUMENT_REQUIRED - columns).empty?
 
-      optional = %w[summary url].map { |column| columns.include?(column) ? column : 'NULL' }
+      summary = include_text && columns.include?('summary') ? 'summary' : 'NULL'
+      url = columns.include?('url') ? 'url' : 'NULL'
+      text = include_text ? 'full_text' : 'NULL'
       document = db.execute(
-        "SELECT full_text, #{optional.join(', ')} FROM case_documents WHERE case_number = ? AND language_id = ? " \
+        "SELECT #{text}, #{summary}, #{url} FROM case_documents WHERE case_number = ? AND language_id = ? " \
         "AND status = ? AND #{JurisprudenceController::CASE_DOCUMENT_HAS_TEXT} LIMIT 1",
         [row[1], language_id, JurisprudenceController::CASE_DOCUMENT_PUBLIC_STATUS]
       ).first

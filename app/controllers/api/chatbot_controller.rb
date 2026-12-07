@@ -247,6 +247,21 @@ module Api
         }, status: :bad_request
       end
 
+      @historical_law_page = params[:law_numac].to_s.match?(/\A\d{4}[0-9A-Z]\d{5}\z/) &&
+                             (params[:law_as_of].present? || params[:law_historical_page] == true)
+      @current_law_page = current_law_page unless @historical_law_page
+      direct_current_law = @current_law_page&.entitled? && LegalChatbot::ViewedLawSummary.request?(question, context: @current_law_page)
+      if direct_current_law
+        # This lane returns the exact edition or a local insufficient-text response.
+        # No unchecked paid category or translation may be dispatched on its behalf.
+        source = :legislation
+        @selected_sources = [:legislation]
+      end
+      if direct_current_law || (@historical_law_page && LegalChatbot::ViewedDocument.plain_summary?(question, kind: :legislation))
+        @law_excerpt_language = 'de' if german_answer_request?
+        @local_law_summary = true
+      end
+
       # Pending models are visible placeholders, not paid routes. Reject them
       # before even creating a conversation, for browser and service requests.
       pending_model = ChatbotApi::ModelSelection.unavailable_requested_model(params)
@@ -1779,8 +1794,23 @@ module Api
       {
         article: params[:law_article].to_s[%r{\AArt\.[0-9A-Za-z/_. -]{1,60}\z}],
         as_of: params[:law_as_of].to_s[/\A\d{4}-\d{2}-\d{2}\z/],
-        language: params[:law_language].to_s[/\A(?:nl|fr)\z/]
+        language: params[:law_language].to_s[/\A(?:nl|fr)\z/],
+        current_page: @current_law_page, historical_page: @historical_law_page.presence, excerpt_language: @law_excerpt_language
       }.compact
+    end
+
+    def current_law_page
+      raw = params[:page_context]
+      return unless raw.is_a?(Hash) || raw.is_a?(ActionController::Parameters)
+      return unless raw[:kind] == 'legislation' || raw['kind'] == 'legislation'
+      return if params[:law_article].present? || params[:law_as_of].present? || params[:law_historical_page] == true
+
+      raw = raw.to_unsafe_h if raw.is_a?(ActionController::Parameters)
+      return if params[:law_numac].present? && params[:law_numac] != (raw[:reference] || raw['reference'])
+
+      user = current_user
+      permitted = user && (user.can_access_source?(:legislation) ? [:legislation] : [])
+      LegalChatbot::ViewedLawSummary.from_params(raw, entitled_sources: permitted)
     end
 
     # The judgment or parliamentary document of the page the reader asks from (Sol 2026-11-30 04:01:06Z): page_context
@@ -1817,6 +1847,8 @@ module Api
     # The reasoning language stays effective_request_language's 'fr'; only
     # the finished answer is translated (LegalChatbot::GermanAnswerTranslation).
     def german_answer_request?
+      return false if @local_law_summary
+
       explicit = explicit_answer_language_request
       return false if explicit && explicit != 'de'
 
@@ -1831,6 +1863,8 @@ module Api
     # switch and independently of the latter. The question is translated into
     # French before the answer path runs (LegalChatbot::GermanQuestionTranslation).
     def german_question_request?
+      return false if @local_law_summary
+
       explicit = explicit_answer_language_request
       return false if explicit && explicit != 'de'
 

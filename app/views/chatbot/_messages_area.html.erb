@@ -47,7 +47,7 @@
           <%# 1.1.143: a chat launched from a parliamentary record names it first, as the widget's greeting does; the JS
               welcome after a cleared chat (chatbot_controller.js _addFullPageWelcomeCard) reads it from the meta. %>
           <% if @launch_document %>
-            <p class="chatbot-welcome-copy chatbot-welcome-record" data-chatbot-welcome-record>🏛️ <%= case I18n.locale when :fr then 'Vos questions portent sur ce document :' when :de then 'Ihre Fragen betreffen dieses Dokument:' when :en then 'Your questions are about this document:' else 'Uw vragen gaan over dit stuk:' end %> <strong><%= parliamentary_record_identity(@launch_document) %></strong></p>
+            <p class="chatbot-welcome-copy chatbot-welcome-record" data-chatbot-welcome-record>🏛️ <%= case I18n.locale when :fr then 'Vos questions portent sur ce document :' when :de then 'Ihre Fragen betreffen dieses Dokument:' when :en then 'Your questions are about this document:' else 'Uw vragen gaan over dit stuk:' end %> <strong><%= launch_identity %></strong></p>
           <% end %>
           <p class="chatbot-welcome-copy"><%= welcome_copy[:body] %></p>
 
