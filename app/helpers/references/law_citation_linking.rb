@@ -73,10 +73,13 @@ module References
     /ix
 
     # An article's number, also with the book in Roman numerals before it, as the Code of Economic Law numbers its
-    # articles ("XI.66"), and as the Walloon codes do: a part's letter and the book ("D.IV.4", "R.IV.113/1-1"), or the
-    # Code of Local Democracy's "L" ("L1122-30"), their letters as written.
+    # articles ("XI.66") and the Code on Well-being at Work ("IX.2-2", the hyphen part of the number), and as the
+    # Walloon codes do: a part's letter and the book ("D.IV.4", "R.IV.113/1-1"), the Code of Local Democracy's "L"
+    # ("L1122-30"), or a letter alone ("D.53", "D. 325", "D-4" of the Water Code), their letters as written. A number
+    # without a letter or a book takes no hyphen part ("5-7" is a range).
     # The Latin suffixes run to vicies ("112duodecies"), the longer ones first.
-    NUMBER = '(?:(?-i:[A-Z]{1,2}\.[IVXLC]+)\.\d+(?:[.\-\/]\d+)*|(?-i:L)\d+(?:-\d+)+|(?:[IVXL]+\.)?\d+(?:[.:\/]\d+)*)' \
+    NUMBER = '(?:(?-i:[A-Z]{1,2}\.[IVXLC]+)\.\d+(?:[.\-\/]\d+)*|(?-i:L)\d+(?:-\d+)+|(?-i:[IVXL]+)\.\d+(?:[.:\-\/]\d+)*|' \
+             '(?-i:[A-Z])(?:\.[[:space:]]?|-)?\d+(?:[.\-]\d+)*|\d+(?:[.:\/]\d+)*)' \
              '(?:quinquiesdecies|sexiesdecies|septiesdecies|octiesdecies|noviesdecies|quaterdecies|novodecies|' \
              'octodecies|septdecies|duodecies|terdecies|quindecies|sexdecies|undecies|quinquies|quater|sexies|' \
              'septies|octies|novies|decies|vicies|bis|ter)?(?:\/\d+)?'
@@ -88,7 +91,7 @@ module References
     # with its parts and connector, then the determiner. Only one article ("artikel", "article", "art.") is linked.
     CITATION_LEAD = /
       (?:
-        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?
+        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?\.?
         (?<parts>#{PARTS})
         ,?[[:space:]]+(?:van|de|du|des)[[:space:]]*
       )?
@@ -99,7 +102,7 @@ module References
     # "artikel 488, eerste lid, Ger.W.", beside "l'article 275 du CoBAT" and "artikel 7:87 van het WVV".
     ABBREVIATION_LEAD = /
       (?:
-        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?
+        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?\.?
         (?<parts>#{PARTS})
         ,?[[:space:]]+(?:(?:van|de|du|des)[[:space:]]+)?
       )?
@@ -152,6 +155,18 @@ module References
     # told apart by the "D." or "R." of the article.
     TERRITORIAL_DEVELOPMENT_CODE = %w[2016A05561 2017A70033].freeze
     TOURISM_CODE = %w[2024A03183 2024A11316].freeze
+    # Added in 1.3.18, once the anchors of their pages kept the hyphen part of a number (open item 61): the Code on
+    # Well-being at Work ("I.1-1" to "X.6-8"; named in 460 Dutch and 441 French production articles, its Dutch name
+    # often in lower case), the Walloon Water Code, which is Book II of the Environment Code (its decretal and
+    # regulatory parts, "D.53" and "R.115"; 973 and 925), and the Walloon Housing Code under its successive names
+    # (about 1,050). The Environment Code itself stays out: its books share their numbers ("D.2" is in Book I and in
+    # Book II) and its name.
+    WELLBEING_CODE = %w[2017A10461].freeze
+    WATER_CODE = %w[2004A02818 2005A27314].freeze
+    WALLOON_HOUSING_CODE = %w[1998A27652].freeze
+    # The codes of two parts whose first part, made by decree, is the code itself, the second its regulatory part: the
+    # code named without an article leads to the first (Index#code_act).
+    MAIN_PART_CODES = [WALLOON_SOCIAL_ACTION_CODE, TERRITORIAL_DEVELOPMENT_CODE, TOURISM_CODE, WATER_CODE].freeze
     CODES = {
       'Gerechtelijk Wetboek' => JUDICIAL_CODE, 'Code judiciaire' => JUDICIAL_CODE,
       'Burgerlijk Wetboek' => CIVIL_CODE, 'Code civil' => CIVIL_CODE,
@@ -189,7 +204,16 @@ module References
       'Waalse Wetboek van Ruimtelijke Ontwikkeling' => TERRITORIAL_DEVELOPMENT_CODE,
       'Wetboek van Ruimtelijke Ontwikkeling' => TERRITORIAL_DEVELOPMENT_CODE,
       'Code wallon du Tourisme' => TOURISM_CODE, 'Waals Toerismewetboek' => TOURISM_CODE,
-      'Waalse Toerismewetboek' => TOURISM_CODE
+      'Waalse Toerismewetboek' => TOURISM_CODE,
+      'Codex over het welzijn op het werk' => WELLBEING_CODE, 'codex over het welzijn op het werk' => WELLBEING_CODE,
+      'Code du bien-être au travail' => WELLBEING_CODE, 'code du bien-être au travail' => WELLBEING_CODE,
+      "Code de l'Eau" => WATER_CODE, "Code wallon de l'Eau" => WATER_CODE, 'Waterwetboek' => WATER_CODE,
+      'Waals Waterwetboek' => WATER_CODE, 'Waalse Waterwetboek' => WATER_CODE,
+      "Code wallon de l'habitation durable" => WALLOON_HOUSING_CODE,
+      "Code wallon du logement et de l'habitat durable" => WALLOON_HOUSING_CODE,
+      'Code wallon du logement' => WALLOON_HOUSING_CODE, 'Waalse Huisvestingscode' => WALLOON_HOUSING_CODE,
+      'Waalse Wetboek van Duurzame Wonen' => WALLOON_HOUSING_CODE, 'Waals Wetboek van Duurzame Wonen' => WALLOON_HOUSING_CODE,
+      'Wetboek van de Huisvesting en het Duurzame Wonen' => WALLOON_HOUSING_CODE
     }.freeze
     # The codes most often cited by an abbreviation in production articles (8 December 2026: "BWRO" or "CoBAT" 839,
     # "CoDT" 268, "VCRO" 225, "Gw." 178, "BW" 177, "Sv." 127, "Ger.W." 106, "CDLD" 106, "W.Venn." 23, "WVV" 20,
@@ -275,16 +299,21 @@ module References
         ids = anchors.fetch(numac, nil)
         return unless ids
         return anchor if ids.include?(anchor)
+        return 'art-1er' if anchor == 'art-1' && ids.include?('art-1er')
 
-        'art-1er' if anchor == 'art-1' && ids.include?('art-1er')
+        # A letter's number cited with a dot or a hyphen ("D.53", "D-4") where Justel titles it without ("Art.D53"),
+        # or the other way round.
+        [anchor.sub(/\Aart-([a-z])-(?=\d)/, 'art-\1'), anchor.sub(/\Aart-([a-z])(?=\d)/, 'art-\1-')]
+          .find { |other| other != anchor && ids.include?(other) }
       end
 
-      # A code named without an article, as [numac, the code's name], when the code is one act: the Flemish Spatial
-      # Planning Code, the Code of Companies and Associations, the Social Criminal Code and the Constitution. A code in
-      # parts has no one page to lead to.
+      # A code named without an article, as [numac, the code's name], when the code is one act (the Flemish Spatial
+      # Planning Code, the Code of Companies and Associations, the Social Criminal Code, the Constitution), or a
+      # Walloon code whose first part is the code itself (MAIN_PART_CODES). Another code in parts has no one page to
+      # lead to.
       def code_act(name)
         numacs = LawCitationLinking.code_numacs(name)
-        return unless numacs.size == 1 && !renumbered_constitution?(numacs)
+        return if renumbered_constitution?(numacs) || !LawCitationLinking.named_alone?(numacs)
 
         [numacs.first, LawCitationLinking.code_title(name, language_id)]
       end
@@ -547,6 +576,10 @@ module References
 
       def abbreviation?(name) = !abbreviation_names(name).nil?
 
+      # A code that can be linked when named without an article: one act, or a Walloon code whose first part is the
+      # code itself (Index#code_act).
+      def named_alone?(numacs) = numacs.size == 1 || MAIN_PART_CODES.any? { |code| code.equal?(numacs) }
+
       # The Dutch and French names of the code an abbreviation stands for, or nil.
       def abbreviation_names(name)
         @abbreviation_names ||= ABBREVIATIONS.transform_keys { |key| code_key(key) }
@@ -575,7 +608,7 @@ module References
           before = text[[0, name.begin(0) - 160].max...name.begin(0)]
           lead = before.match(abbreviation?(name[:code]) ? ABBREVIATION_LEAD : CITATION_LEAD)
           next unless lead
-          next unless lead[:number] || (code_numacs(name[:code]).size == 1 && before.match?(DETERMINER_BEFORE))
+          next unless lead[:number] || (named_alone?(code_numacs(name[:code])) && before.match?(DETERMINER_BEFORE))
 
           found << { core: name.begin(0)...name.end(0), code: name[:code], lead: lead,
                      lead_start: name.begin(0) - before.length }

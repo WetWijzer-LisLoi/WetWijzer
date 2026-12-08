@@ -222,18 +222,29 @@ module ApplicationHelper
 
   # Extracts article variant from a TOC line or article title
   # Returns normalized variant string like "toekomstig", "waals_gewest", etc.
+  # A version for a Community or a Region that is also future law gets both
+  # ("Art.14_DUITSTALIGE_GEMEENSCHAP TOEKOMSTIG RECHT" is
+  # duitstalige_gemeenschap-toekomstig): with one of them only it shared its id
+  # with the version in force (1.3.18).
   def extract_article_variant_from_line(line)
     return nil if line.blank?
 
     line_upper = line.upcase
+    [place_variant(line_upper), future_variant(line_upper)].compact.join('-').presence
+  end
 
+  def future_variant(line_upper)
+    return 'toekomstig' if line_upper.include?('TOEKOMSTIG')
+
+    'futur' if line_upper.include?('FUTUR')
+  end
+
+  def place_variant(line_upper)
     # A Community's version ("Art.7_DUITSTALIGE_GEMEENSCHAP", "Art.606_COMMUNAUTE_FRANCAISE",
-    # "Art.1_VLAAMS_GEMEENSCHAP"): first, because
-    # the Flemish Region's rule below reads "FLAMANDE", and before the
-    # future-law markers it can carry ("Art.14_DUITSTALIGE_GEMEENSCHAP TOEKOMSTIG
-    # RECHT"). Without an id of its own it shared the general article's and took
-    # it where it came first, and "COMMUNAUTE_FLAMANDE" was read as the Flemish
-    # Region (open item 61).
+    # "Art.1_VLAAMS_GEMEENSCHAP"): first, because the Flemish Region's rule
+    # below reads "FLAMANDE". Without an id of its own it shared the general
+    # article's and took it where it came first, and "COMMUNAUTE_FLAMANDE" was
+    # read as the Flemish Region (open item 61).
     community = community_variant(line_upper)
     return community if community
 
@@ -251,13 +262,8 @@ module ApplicationHelper
     return 'region_bruxelles_capitale' if line_upper.include?('BRUXELLES') && line_upper.include?('CAPITALE')
     return 'region_wallonne' if line_upper.match?(/WALLON|NE.*REGION/)
     return 'region_flamande' if line_upper.match?(/FLAMAND|E.*REGION/)
-    return 'region_bruxelles_capitale' if line_upper.match?(/BRUXELLOIS.*REGION/)
 
-    # Future law variants
-    return 'toekomstig' if line_upper.include?('TOEKOMSTIG')
-    return 'futur' if line_upper.include?('FUTUR')
-
-    nil
+    'region_bruxelles_capitale' if line_upper.match?(/BRUXELLOIS.*REGION/)
   end
 
   def strip_article_label(line)
@@ -281,7 +287,15 @@ module ApplicationHelper
     # A dotted number keeps the letters and slashed parts of its last part
     # ("13.2bis", "5.4.6/1", "10:7/1"): until 1.3.15 they were cut off, and the
     # article took the id of the one it was inserted after.
-    %r{\b((?-i:[A-Z]{1,5})[._](?-i:[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:L)\d+(?:-\d+(?-i:[a-z]*))+(?:[./]\d+)*|(?:[IVXLCDM]+\.)?[[:space:]\u00A0\u202F]*\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]\.??\d+(?:[.:]\d+)*|\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]+)\.?}ix
+    # After a book in Roman numerals or a letter, a hyphen is part of the
+    # number, not a range: the Code on Well-being at Work's "I.1-1" to "X.6-8"
+    # and the Walloon Environment and Water Codes' "D.29-24-1", "D28-6",
+    # "R187bis-1" were all cut at the hyphen until 1.3.18 ("I.1-1" to "I.1-9"
+    # were art-i-1). A bare "24-25" stays a range (art-24). The same holds after
+    # an annex's "N" and its book ("NI.1-1", "NIII.2-1"), with an underscore
+    # after the book ("VI_3-2.TOEKOMSTIG_RECHT"), and for digits after a
+    # letter's suffix ("R44bis1").
+    %r{\b((?-i:[A-Z]{1,5})[._](?-i:[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:L)\d+(?:-\d+(?-i:[a-z]*))+(?:[./]\d+)*|(?-i:N[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:[IVXLCDM]+)[._][[:space:]\u00A0\u202F]?\d+(?-i:[a-z]*)(?:[.:]\d+(?-i:[a-z]*))*(?:-\d+(?-i:[a-z]*))+(?:[./]\d+(?-i:[a-z]*))*|(?:[IVXLCDM]+\.)?[[:space:]\u00A0\u202F]*\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]\.??\d+(?-i:[a-z]*\d*)(?:[.:]\d+)*(?:-\d+(?-i:[a-z]*))*(?:/\d+)?|\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]+)\.?}ix
   end
 
   # The underscore separates only in the Walloon form "D_IV.81" (the only token

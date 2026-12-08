@@ -4,15 +4,16 @@ import { historyControlInView, readerActionSince, requestedHistoryPicker } from 
 
 // An address may name an article as it is printed: "#art-1/1", "#Art.1/1", "#artikel-1.1.2" (owner, 2026-12-07: a
 // mail citing "Artikel 1/1, 3°/1 van het besluit van 23 mei 2003" could only link the decision). The page gives
-// its articles the ids the server writes (ApplicationHelper#normalize_article_token: lower case, ".", "/" and ":" as
-// "-"), so a fragment that names no element is read that way, and kept as written when no article has that id.
+// its articles the ids the server writes (ApplicationHelper#normalize_article_token: lower case, ".", "/", ":" and,
+// since 1.3.15, "_" as "-": the Walloon "D_IV.81" is art-d-iv-81), so a fragment that names no element is read that
+// way, and kept as written when no article has that id.
 export function articleFragmentId(fragment) {
   let id = String(fragment || '').replace(/^#/, '')
   try { id = decodeURIComponent(id) } catch (_) { /* the id as written */ }
   if (!id || document.getElementById(id)) return id
   const printed = id.match(/^art(?:ikel|icle)?[\s._-]*(.+)$/i)
   if (!printed) return id
-  const number = printed[1].toLowerCase().replace(/[./:]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-')
+  const number = printed[1].toLowerCase().replace(/[./:_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
   const canonical = `art-${number}`
   return number && document.getElementById(canonical) ? canonical : id

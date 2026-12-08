@@ -171,8 +171,9 @@ module LegalChatbot
     # Canonical article-number → anchor-id fragment.
     # MUST stay in sync with ApplicationHelper#normalize_article_token, which
     # generates the ids on the law pages these anchors deep-link into:
-    # downcase, [./:] → '-', strip anything else, collapse/trim dashes.
-    # "37/2" → "37-2", "5:3" → "5-3", "VI.92" → "vi-92", "2.8.4.1.1§2" → "2-8-4-1-12"
+    # downcase, [./:_] → '-', strip anything else, collapse/trim dashes.
+    # "37/2" → "37-2", "5:3" → "5-3", "VI.92" → "vi-92", "2.8.4.1.1§2" → "2-8-4-1-12",
+    # "D_IV.81" → "d-iv-81" (the underscore since 1.3.18, as on the page since 1.3.15)
     # Variant markers a Justel consolidated title may append to the article
     # number ("Art.63 TOEKOMSTIG RECHT", "Art. 39_VLAAMS_GEWEST"). They are
     # renderings of the SAME article, but they made the three slug forms
@@ -182,23 +183,34 @@ module LegalChatbot
     # ("63_TOEKOMSTIG_RECHT" normalizing to 63toekomstigrecht). Stripped at
     # this shared seam so every consumer (pair extraction, label and link
     # parsing, linkify) collapses variant and base to one number
-    # (2026-08-04 withheld-answer mining).
+    # (2026-08-04 withheld-answer mining). A Community's version
+    # ("Art.7_COMMUNAUTE_GERMANOPHONE", "_DUITSTALIGE_GEMEENSCHAP", Justel's
+    # "_DUITSTAALIGE" and "_UITSTALIGE_GEMEENSCHAP", "_FRANSE_GEMEENSCHAP",
+    # "_COMMUNAUTE_FLAMANDE") is one too since 1.3.18: it gave
+    # "7communautegermanophone", an anchor no page has.
+    # A title may carry two markers ("Art.7_VLAAMS_GEWEST TOEKOMSTIG RECHT"):
+    # both are stripped.
     ARTICLE_VARIANT_SUFFIX = /
-      [\s_.\-]*
       (?:
-        toekomstig[\s_\-]*recht |
-        droit[\s_\-]*futur |
-        vlaams[\s_\-]*gewest |
-        waals[\s_\-]*gewest |
-        brussels(?:e)?[\s_\-]*(?:hoofdstedelijk[\s_\-]*)?gewest |
-        r[eé]gion[\s_\-]*(?:wallonne|flamande|de[\s_\-]*bruxelles[\s_\-]*capitale)
-      )
+        [\s_.\-]*
+        (?:
+          toekomstig[\s_\-]*recht |
+          droit[\s_\-]*futur |
+          vlaams[\s_\-]*gewest |
+          waals[\s_\-]*gewest |
+          brussels(?:e)?[\s_\-]*(?:hoofdstedelijk[\s_\-]*)?gewest |
+          r[eé]gion[\s_\-]*(?:wallonne|flamande|de[\s_\-]*bruxelles[\s_\-]*capitale) |
+          d?uitsta+lige(?:[\s_\-]*gemeenschap)? |
+          (?:franse|vlaamse?)[\s_\-]*gemeenschap |
+          communaut[eé][\s_\-]*(?:germanophone|fran[cç]aise|flamande)
+        )
+      )+
       \.?\z
     /xi
 
     def normalize_article_number(number)
       number.to_s.sub(ARTICLE_VARIANT_SUFFIX, '')
-            .downcase.gsub(%r{[./:]+}, '-').gsub(/[^a-z0-9-]/, '').gsub(/-+/, '-').gsub(/^-|-$/, '')
+            .downcase.gsub(%r{[./:_]+}, '-').gsub(/[^a-z0-9-]/, '').gsub(/-+/, '-').gsub(/^-|-$/, '')
     end
 
     # Extract article anchor from article_title for URL construction.
@@ -235,7 +247,8 @@ module LegalChatbot
     # citation linked to the general Art. 11). The id is the page's own
     # (ApplicationHelper#article_id_from_toc_line); when the page gives the
     # version no region id, the base anchor stays.
-    REGIONAL_VARIANT_PAGE_ID = /-(?:vlaams_gewest|waals_gewest|brussels_hoofdstedelijk_gewest|region_flamande|region_wallonne|region_bruxelles_capitale)\z/
+    # A Community's version has its own id too since 1.3.15 (#art-7-communaute_germanophone).
+    REGIONAL_VARIANT_PAGE_ID = /-(?:vlaams_gewest|waals_gewest|brussels_hoofdstedelijk_gewest|region_flamande|region_wallonne|region_bruxelles_capitale|duitstalige_gemeenschap|communaute_germanophone|franse_gemeenschap|communaute_francaise|vlaamse_gemeenschap|communaute_flamande)\z/
 
     def source_article_anchor(article_title)
       base = extract_article_anchor(article_title)

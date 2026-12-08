@@ -8,6 +8,19 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.18] - 2026-12-08
+
+### Added
+
+- The articles of the Code on Well-being at Work ("artikel IX.2-2 van de codex over het welzijn op het werk"), of the Walloon Water Code ("article D.53 du Code de l'Eau", "artikel D-4 van het Waalse Waterwetboek") and of the Walloon Housing Code (under its successive names) that a law's text cites link to that article; each of these codes named without an article links to the code.
+- A Walloon code of two parts named without an article (the CoDT, the Tourism Code, the Code of Social Action and Health, the Water Code) links to its first part, the code itself, not to its regulatory part.
+
+### Fixed
+
+- An article number after a book in Roman numerals or a letter keeps its hyphen part ("I.1-1" of the Code on Well-being at Work, "D.29-24-1", "D28-6"), a letter's number its suffix and slashed part ("N47a", "D33/12"), and an annex's book its number ("NI.1-1"). They were cut off, so that "I.1-1" to "I.1-9" all had the anchor `art-i-1`.
+- A Community's or a Region's version of an article that is also future law has an anchor of its own (`art-14-duitstalige_gemeenschap-toekomstig`); it shared the anchor of the version in force.
+- The chatbot reads a Community's version of an article as that article ("Art.7_COMMUNAUTE_GERMANOPHONE" gave `#art-7communautegermanophone`) and links the version's own anchor, reads the underscore of "D_IV.81", and strips a title's two markers; a typed address "#Art.D_IV.81" finds the article.
+
 ## [1.3.17] - 2026-12-08
 
 ### Added
