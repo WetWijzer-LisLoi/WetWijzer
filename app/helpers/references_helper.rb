@@ -137,10 +137,12 @@ module ReferencesHelper
     # At this point, all bracket-based reference markers are already processed.
     with_domain_tags = transform_domain_specific_tags(with_refs.to_s)
     with_domain_tags = highlight_metadata_tags(with_domain_tags)
-    # Open item 57: acts the text names by kind and date, linked when the page prefetched them (law pages only).
-    with_domain_tags = linkify_law_citations(with_domain_tags) if @law_citation_index
 
-    format_line_breaks(with_domain_tags.html_safe)
+    formatted = format_line_breaks(with_domain_tags.html_safe)
+    # Open item 57: acts the text names by kind and date, linked when the page prefetched them (law pages only). Last,
+    # on the finished markup, so no formatter reads a link as text: in 1.3.12 it ran before format_line_breaks, whose
+    # note pass escaped a "(NOTA : ...)" note up to the ")" in the link's class.
+    @law_citation_index ? linkify_law_citations(formatted) : formatted
   end
 
   def assemble_article_with_references(formatted_content, references_text)

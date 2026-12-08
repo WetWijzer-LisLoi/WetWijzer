@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.13] - 2026-12-08
+
+### Fixed
+
+- On a law's page, a cited act linked inside a Justel note ("(NOTA : ...)") broke the note in 1.3.12: from the link on, the page showed the link's markup as text. The links are now added once the article is otherwise formatted, so the article reads as in 1.3.11 apart from the links.
+
 ## [1.3.12] - 2026-12-08
 
 ### Added
