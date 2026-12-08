@@ -75,8 +75,11 @@ module References
     # An article's number, also with the book in Roman numerals before it, as the Code of Economic Law numbers its
     # articles ("XI.66"), and as the Walloon codes do: a part's letter and the book ("D.IV.4", "R.IV.113/1-1"), or the
     # Code of Local Democracy's "L" ("L1122-30"), their letters as written.
+    # The Latin suffixes run to vicies ("112duodecies"), the longer ones first.
     NUMBER = '(?:(?-i:[A-Z]{1,2}\.[IVXLC]+)\.\d+(?:[.\-\/]\d+)*|(?-i:L)\d+(?:-\d+)+|(?:[IVXL]+\.)?\d+(?:[.:\/]\d+)*)' \
-             '(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?(?:\/\d+)?'
+             '(?:quinquiesdecies|sexiesdecies|septiesdecies|octiesdecies|noviesdecies|quaterdecies|novodecies|' \
+             'octodecies|septdecies|duodecies|terdecies|quindecies|sexdecies|undecies|quinquies|quater|sexies|' \
+             'septies|octies|novies|decies|vicies|bis|ter)?(?:\/\d+)?'
     # The parts that may stand between an article's number and the act: "§ 1", "1°", "eerste lid", "alinéa 2", "a)".
     PARTS = '(?:,?[[:space:]]*(?:§+[[:space:]]*\d+(?:er)?|\d+°(?:\/\d+)?|[a-z]\)|' \
             '(?:eerste|tweede|derde|vierde|vijfde|zesde|\d+(?:ste|de|e))[[:space:]]+lid|' \
@@ -189,13 +192,27 @@ module References
       'Waalse Toerismewetboek' => TOURISM_CODE
     }.freeze
     # The codes most often cited by an abbreviation in production articles (8 December 2026: "BWRO" or "CoBAT" 839,
-    # "CoDT" 268, "VCRO" 225, "Ger.W." 106, "CDLD" 106, "W.Venn." 23, "WVV" 20), read only as written, and often
-    # after the article with nothing between ("artikel 432 Ger. W.", "art. 2.6.18 VCRO"; see ABBREVIATION_LEAD).
-    # "KB WVV" is the royal decree that implements the code, and "VCRO-besluit" another act: neither is read.
+    # "CoDT" 268, "VCRO" 225, "Gw." 178, "BW" 177, "Sv." 127, "Ger.W." 106, "CDLD" 106, "W.Venn." 23, "WVV" 20,
+    # "C. jud." 16, "C. civ." 7, "C.i.cr." 3; a full-text count of the articles that hold the word, in any case), read
+    # only as written, and often after the article with nothing between ("artikel 432 Ger. W.", "art. 2.6.18 VCRO";
+    # see ABBREVIATION_LEAD). "KB WVV" is the royal decree that implements the code, and "VCRO-besluit" another act:
+    # neither is read. Each abbreviation stands for the code's Dutch and French names above, which give its acts and
+    # the tooltip of its links.
     ABBREVIATIONS = {
-      'VCRO' => %w[2009A35738], 'BWRO' => %w[2004A31182], 'CoBAT' => %w[2004A31182],
-      'CoDT' => TERRITORIAL_DEVELOPMENT_CODE, 'CDLD' => %w[2004A27184], 'Ger.W.' => JUDICIAL_CODE,
-      'WVV' => %w[2019A40586], 'W.Venn.' => %w[1999A09646]
+      'VCRO' => ['Vlaamse Codex Ruimtelijke Ordening', "Code flamand de l'aménagement du territoire"],
+      'BWRO' => ['Brussels Wetboek van Ruimtelijke Ordening', "Code bruxellois de l'aménagement du territoire"],
+      'CoBAT' => ['Brussels Wetboek van Ruimtelijke Ordening', "Code bruxellois de l'aménagement du territoire"],
+      'CoDT' => ['Waals Wetboek van Ruimtelijke Ontwikkeling', 'Code wallon du Développement territorial'],
+      'CDLD' => ['Wetboek van de plaatselijke democratie en de decentralisatie',
+                 'Code de la démocratie locale et de la décentralisation'],
+      'Ger.W.' => ['Gerechtelijk Wetboek', 'Code judiciaire'], 'C.jud.' => ['Gerechtelijk Wetboek', 'Code judiciaire'],
+      'WVV' => ['Wetboek van vennootschappen en verenigingen', 'Code des sociétés et des associations'],
+      'W.Venn.' => ['Wetboek van vennootschappen', 'Code des sociétés'],
+      'Sv.' => ['Wetboek van strafvordering', "Code d'instruction criminelle"],
+      'C.i.cr.' => ['Wetboek van strafvordering', "Code d'instruction criminelle"],
+      'Gw.' => %w[Grondwet Constitution],
+      'BW' => ['Burgerlijk Wetboek', 'Code civil'], 'B.W.' => ['Burgerlijk Wetboek', 'Code civil'],
+      'C.civ.' => ['Burgerlijk Wetboek', 'Code civil']
     }.freeze
     # A code's name as a pattern: its first letter as written ("Constitution", not "la constitution d'une société"),
     # the rest in any case.
@@ -207,13 +224,14 @@ module References
     def self.abbreviation_pattern(abbreviation)
       abbreviation.split(/(?<=\.)(?=.)/).map { |part| Regexp.escape(part) }.join('[[:space:]]?')
     end
+    ABBREVIATION_PATTERNS = ABBREVIATIONS.keys.sort_by { |key| -key.length }.map { |key| abbreviation_pattern(key) }
     # "Kieswetboek", "Spoorcodex": the hint is read in any case.
-    CODE_HINT = /wetboek|code|grondwet|constitution|codex|#{ABBREVIATIONS.keys.map { |key| abbreviation_pattern(key) }.join('|')}/i
+    CODE_HINT = /wetboek|code|grondwet|constitution|codex|#{ABBREVIATION_PATTERNS.join('|')}/i
     CODE_FOUND = %r{
       (?<![[:alpha:]])(?<code>#{CODES.keys.sort_by { |name| -name.length }.map { |name| code_pattern(name) }.join('|')})(?![[:alpha:]])
       |
       (?<![[:alpha:].\-/])(?<!KB[[:space:]])(?<!K\.B\.[[:space:]])
-      (?<code>#{ABBREVIATIONS.keys.map { |key| abbreviation_pattern(key) }.join('|')})(?![[:alpha:]\-/])
+      (?<code>#{ABBREVIATION_PATTERNS.join('|')})(?![[:alpha:]\-/])
     }x
     # A code named without an article is read only after a determiner ("van de Grondwet", "à la Constitution", "du Code
     # des sociétés et des associations"): "Constitution d'une société" at the start of a sentence is not the code.
@@ -248,7 +266,7 @@ module References
         return if renumbered_constitution?(numacs)
 
         holding = numacs.select { |numac| article_id(numac, anchor) }
-        holding.size == 1 ? [holding.first, name] : nil
+        holding.size == 1 ? [holding.first, LawCitationLinking.code_title(name, language_id)] : nil
       end
 
       # The id the act's page gives the article, or nil: the anchor itself ("art-39"), or for a first article the
@@ -268,7 +286,7 @@ module References
         numacs = LawCitationLinking.code_numacs(name)
         return unless numacs.size == 1 && !renumbered_constitution?(numacs)
 
-        [numacs.first, name]
+        [numacs.first, LawCitationLinking.code_title(name, language_id)]
       end
 
       # The page's act is from before the coordinated Constitution of 17 February 1994, which renumbered every article:
@@ -520,15 +538,28 @@ module References
 
       # The acts of a code named as written in a text ("Code d&#39;instruction criminelle", "GERECHTELIJK WETBOEK", "Ger. W.").
       def code_numacs(name)
-        @code_numacs ||= CODES.merge(ABBREVIATIONS).transform_keys { |key| code_key(key) }
+        @code_numacs ||= CODES.merge(ABBREVIATIONS.transform_values { |names| CODES.fetch(names.first) })
+                              .transform_keys { |key| code_key(key) }
         @code_numacs.fetch(code_key(name), [])
       end
 
       def code_key(name) = normalize(name.to_s.gsub(/&#?[[:alnum:]]+;/, ' ')).gsub(/[^[:alnum:]]+/, '')
 
-      def abbreviation?(name)
-        @abbreviation_keys ||= ABBREVIATIONS.keys.to_set { |key| code_key(key) }
-        @abbreviation_keys.include?(code_key(name))
+      def abbreviation?(name) = !abbreviation_names(name).nil?
+
+      # The Dutch and French names of the code an abbreviation stands for, or nil.
+      def abbreviation_names(name)
+        @abbreviation_names ||= ABBREVIATIONS.transform_keys { |key| code_key(key) }
+        @abbreviation_names[code_key(name)]
+      end
+
+      # The tooltip of a code's link: the name as the text writes it, or for an abbreviation the code's name in the
+      # page's language ("VCRO" shows "Vlaamse Codex Ruimtelijke Ordening").
+      def code_title(name, language_id)
+        names = abbreviation_names(name)
+        return name unless names
+
+        language_id.to_i == 2 ? names.last : names.first
       end
 
       # The codes a text names right after an article ("artikel 1.1.2, 7°, van de Vlaamse Codex Ruimtelijke Ordening",

@@ -2032,9 +2032,11 @@ module ReferencesHelper
       # Preserve whitespace formatting for table layout
       main_content, references_text = split_content_and_references(content)
 
-      # Apply document links but preserve whitespace (no line break formatting)
+      # Apply document links but preserve whitespace (no line break formatting). The acts and articles the table
+      # cites are linked too, as in any other article (open item 57; 1.3.16 found "KB tot uitvoering van het WVV"
+      # unlinked in art. N2 of 2022042160); the links change no character of the text.
       safe_content = safe_db_content(main_content, :regular_article)
-      linked_content = apply_document_links(safe_content)
+      linked_content = linkify_law_citations(apply_document_links(safe_content))
 
       # Wrap in div with whitespace preservation and monospace font for alignment. A real HTML table in it scrolls in its
       # own region too, now that the article text no longer scrolls (Sol 2026-11-21 17:19:12Z).

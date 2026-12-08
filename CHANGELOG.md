@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.17] - 2026-12-08
+
+### Added
+
+- More code abbreviations link: "Sv." and "C.i.cr." (Code of Criminal Procedure), "Gw." (Constitution), "BW", "B.W." and "C. civ." (Civil Code, the article leading to the part that holds it) and "C. jud." (Judicial Code). An article number may end in a Latin suffix up to "vicies" ("art. 112duodecies Sv.").
+- An annex shown as a concordance table links the acts and articles it cites, as other articles do.
+
+### Changed
+
+- A link on a code's abbreviation shows the code's name in the page's language as its tooltip ("Vlaamse Codex Ruimtelijke Ordening" for "VCRO"), not the abbreviation.
+
 ## [1.3.16] - 2026-12-08
 
 ### Added
