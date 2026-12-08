@@ -174,6 +174,10 @@ module ApplicationHelper
     token = extract_article_token(tail)
     return nil unless token.present?
 
+    # A Walloon part letter run into its book ("DVIII.26", the CoDT's Justel title) is read as D.VIII.26, and an
+    # annex's "*" part as a part of its own ("1N1*681bis" is 1n1-681bis beside 1N1, "N*183ter" n-183ter).
+    token = token.sub(/\A([DR])(?=[IVXLC]+\.\d)/, '\1.').tr('*', '.')
+
     # Extend token with any space/underscore-separated sub-numbers before a variant suffix
     # TOC: "1 4.9.TOEKOMSTIG RECHT" → space-separated
     # Content title: "6_3.12/1.TOEKOMSTIG_RECHT" → underscore-separated
@@ -293,9 +297,18 @@ module ApplicationHelper
     # "R187bis-1" were all cut at the hyphen until 1.3.18 ("I.1-1" to "I.1-9"
     # were art-i-1). A bare "24-25" stays a range (art-24). The same holds after
     # an annex's "N" and its book ("NI.1-1", "NIII.2-1"), with an underscore
-    # after the book ("VI_3-2.TOEKOMSTIG_RECHT"), and for digits after a
-    # letter's suffix ("R44bis1").
-    %r{\b((?-i:[A-Z]{1,5})[._](?-i:[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:L)\d+(?:-\d+(?-i:[a-z]*))+(?:[./]\d+)*|(?-i:N[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:[IVXLCDM]+)[._][[:space:]\u00A0\u202F]?\d+(?-i:[a-z]*)(?:[.:]\d+(?-i:[a-z]*))*(?:-\d+(?-i:[a-z]*))+(?:[./]\d+(?-i:[a-z]*))*|(?:[IVXLCDM]+\.)?[[:space:]\u00A0\u202F]*\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]\.??\d+(?-i:[a-z]*\d*)(?:[.:]\d+)*(?:-\d+(?-i:[a-z]*))*(?:/\d+)?|\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]+)\.?}ix
+    # after the book ("VI_3-2.TOEKOMSTIG_RECHT", "NVI_3-4.TOEKOMSTIG_RECHT"),
+    # and for digits after a letter's suffix ("R44bis1").
+    # Third pass (1.3.21): forms whose number the id lost entirely, so that a
+    # page's articles shared one id ("Art.II-10" to "Art.II-16" were all
+    # art-ii): a Roman book with a hyphen, slash or "N" part ("II-10",
+    # "VIII.-2", "X/4.1", "VII.N1"), an annex's letters and number ("NB1",
+    # "MN1", "N*183ter"), a Walloon part letter run into its book or
+    # hyphenated ("DVIII.26" and "DIV.43/1" as D.VIII.26 and D.IV.43/1,
+    # "R-I.6-1", "R.II-36-4"), a number's letters and digits run together
+    # ("103bis1" to "103bis3" were all art-103bis) and an annex's article
+    # ("1N1", "2N1", "1N1*681bis" were art-1n and art-2n).
+    %r{\b((?-i:[A-Z]{1,5})[._](?-i:[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:L)\d+(?:-\d+(?-i:[a-z]*))+(?:[./]\d+)*|(?-i:N[IVXLC]+)[._]\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:[IVXLCDM]+)[._][[:space:]\u00A0\u202F]?\d+(?-i:[a-z]*)(?:[.:]\d+(?-i:[a-z]*))*(?:-\d+(?-i:[a-z]*))+(?:[./]\d+(?-i:[a-z]*))*|(?-i:[DR])(?-i:[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:[DR])[.-](?-i:[IVXLC]+)[.-]\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:[IVXLC]+)\.?-\d+(?-i:[a-z]*)(?:[.\-/]\d+(?-i:[a-z]*))*|(?-i:[IVXLC]+)/\d+(?:[.\-/]\d+)*|(?-i:[IVXLC]+)\.(?-i:N)\d+|(?-i:N[A-H]|MN)\d+(?-i:[a-z]*)|(?-i:N)\*\d+(?-i:[a-z]*)|(?:[IVXLCDM]+\.)?[[:space:]\u00A0\u202F]*\d+(?:[a-z]+\d*[a-z]*)?(?:\*\d+[a-z]*)*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]\.??\d+(?-i:[a-z]*\d*)(?:[.:]\d+)*(?:-\d+(?-i:[a-z]*))*(?:/\d+)?|\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]+)\.?}ix
   end
 
   # The underscore separates only in the Walloon form "D_IV.81" (the only token

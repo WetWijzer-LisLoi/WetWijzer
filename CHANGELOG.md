@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.21] - 2026-12-08
+
+### Fixed
+
+- An article whose number its anchor dropped keeps it, so the article has an anchor of its own that a link can name: an annex's article ("Art.1N1", "Art.110bisM1", "Art.16DP0002"), a number with letters and digits run together ("Art.103bis2") or a star part ("Art.134*12", "Art.1N1*681bis"), a Roman book with a hyphen, slash or "N" part ("Art.II-10", "Art.X/4.1", "Art.VII.N1"), an annex's letters ("Art.NB1", "Art.N*183ter") and the CoDT's "Art.DVIII.26" (as D.VIII.26). They were cut to their start ("Art.II-10" to "Art.II-16" were all `art-ii`), and the page told them apart only by counters.
+
 ## [1.3.20] - 2026-12-08
 
 ### Added
