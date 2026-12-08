@@ -8,6 +8,7 @@
 module ReferencesHelper
   include References::DocumentLinking
   include References::TaxCrossLinking
+  include References::LawCitationLinking
 
   # ============================================================================
   # UNIFIED THEMING SYSTEM - CSS Variables (defined in themes/_accent.scss)
@@ -136,6 +137,8 @@ module ReferencesHelper
     # At this point, all bracket-based reference markers are already processed.
     with_domain_tags = transform_domain_specific_tags(with_refs.to_s)
     with_domain_tags = highlight_metadata_tags(with_domain_tags)
+    # Open item 57: acts the text names by kind and date, linked when the page prefetched them (law pages only).
+    with_domain_tags = linkify_law_citations(with_domain_tags) if @law_citation_index
 
     format_line_breaks(with_domain_tags.html_safe)
   end

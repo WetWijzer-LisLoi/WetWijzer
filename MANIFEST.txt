@@ -91,6 +91,7 @@ app/helpers/parliamentary_helper.rb
 app/helpers/popular_laws_helper.rb
 app/helpers/praxis_promotion_helper.rb
 app/helpers/references/document_linking.rb
+app/helpers/references/law_citation_linking.rb
 app/helpers/references/tax_cross_linking.rb
 app/helpers/references_helper.rb
 app/helpers/release_helper.rb

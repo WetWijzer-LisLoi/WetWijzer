@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.12] - 2026-12-08
+
+### Added
+
+- On a law's page, an act that its text names by kind and date ("de wet van 3 juli 1978 betreffende de arbeidsovereenkomsten", "l'arrêté royal du 1er décembre 1975 ...") is a link to that act, and an article named right before it ("artikel 39 van de wet van ...") a link to that article, when the corpus holds exactly one act of that kind and date in the page's language whose title agrees with the subject the text gives. An article of the Judicial Code, the Civil Code, the Code of Criminal Procedure, the Constitution, the Flemish Spatial Planning Code, the Code of Companies and Associations or the Social Criminal Code, named with the code's title, is a link to the one part of the code that has it. Anything else stays text, and each link names the act it leads to when pointed at.
+
 ## [1.3.11] - 2026-12-07
 
 ### Added

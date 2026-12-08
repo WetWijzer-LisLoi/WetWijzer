@@ -149,6 +149,7 @@ module CacheVersionHelper
     app/helpers/references_helper.rb
     app/helpers/references/document_linking.rb
     app/helpers/references/tax_cross_linking.rb
+    app/helpers/references/law_citation_linking.rb
     app/helpers/application_helper.rb
     app/helpers/laws_helper.rb
     app/helpers/article_references_helper.rb

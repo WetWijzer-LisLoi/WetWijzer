@@ -355,6 +355,8 @@
         doc_numbers = Set.new
         articles.each { |a| a.article_text.to_s.scan(/\d{4}-\d{2}-\d{2}\/[A-Za-z0-9]+/) { |m| doc_numbers.add(m) } }
         prefetch_document_lookups(doc_numbers.to_a) if doc_numbers.any?
+        # Open item 57: the acts these texts cite by kind and date, read once for the page.
+        prefetch_law_citations(articles.map(&:article_text), @language_id, own_numac: content&.legislation_numac || params[:numac])
       %>
 
             <%# Reset unique section heading counters so numbering matches TOC %>

@@ -1,0 +1,467 @@
+# frozen_string_literal: true
+
+# Open item 57 (owner, 7 December 2026: "laws mentioned in laws clickable?"). An act that a law's text names by its
+# kind and date ("de wet van 3 juli 1978 betreffende de arbeidsovereenkomsten", "l'arrêté royal du 1er décembre 1975
+# portant règlement général ...") becomes a link to that act, and an article named right before it ("artikel 39 van de
+# wet van ...") a link to that article. A link is made only when the corpus holds exactly one act of that kind and
+# date in the page's language whose title agrees with the subject the text gives; anything else stays text.
+#
+# The page loads what it needs once (prefetch_law_citations: the acts of every date its texts cite, then the article
+# titles of the acts an article reference resolves to), and each article's HTML is linked from that index
+# (linkify_law_citations). Text inside a tag or an existing link is never touched, and a citation that a tag cuts
+# in two stays text.
+module References
+  module LawCitationLinking
+    extend ActiveSupport::Concern
+
+    MONTHS = {
+      'januari' => 1, 'februari' => 2, 'maart' => 3, 'april' => 4, 'mei' => 5, 'juni' => 6, 'juli' => 7,
+      'augustus' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'december' => 12,
+      'janvier' => 1, 'février' => 2, 'fevrier' => 2, 'mars' => 3, 'avril' => 4, 'mai' => 5, 'juin' => 6,
+      'juillet' => 7, 'août' => 8, 'aout' => 8, 'septembre' => 9, 'octobre' => 10, 'novembre' => 11,
+      'décembre' => 12, 'decembre' => 12
+    }.freeze
+
+    # "#" is escaped: the patterns below are extended (/x), where a bare "#" opens a comment.
+    APOSTROPHE = %q{(?:'|’|&\#39;|&\#x27;|&apos;)}
+    SPACE = '[[:space:]]+'
+
+    # The kinds of act a citation can name, as written (accents optional), longest first so that "koninklijk
+    # besluit" is not read as "besluit". The canonical form is the kind without accents, in lower case.
+    KINDS = [
+      'besluit van de vlaamse regering', 'besluit van de vlaamse executieve',
+      'besluit van de brusselse hoofdstedelijke regering', 'besluit van de waalse regering',
+      'besluit van de regering van de duitstalige gemeenschap', 'besluit van het verenigd college',
+      'koninklijk besluit', 'ministerieel besluit', 'bijzondere wet', 'programmawet', 'herstelwet', 'kaderwet',
+      'bijzonder decreet', 'samenwerkingsakkoord', 'ordonnantie', 'decreet', 'besluit', 'wet',
+      'arrêté du gouvernement wallon', 'arrêté du gouvernement flamand',
+      'arrêté du gouvernement de la région de bruxelles-capitale', 'arrêté du gouvernement de la communauté française',
+      'arrêté du collège réuni', 'arrêté royal', 'arrêté ministériel', 'loi spéciale', 'loi-programme',
+      'accord de coopération', 'décret spécial', 'ordonnance', 'décret', 'arrêté', 'loi'
+    ].freeze
+
+    # A kind as a pattern: accented letters also unaccented, spaces any run of white space, an apostrophe any form.
+    def self.kind_pattern(kind)
+      kind.chars.map do |char|
+        case char
+        when ' ' then SPACE
+        when 'ê', 'é', 'è' then '[eéèê]'
+        when 'ç' then '[cç]'
+        when "'" then APOSTROPHE
+        else Regexp.escape(char)
+        end
+      end.join
+    end
+
+    DAY = '(?<day>[123]?\d)(?:er|ste|de|e)?'
+    MONTH = "(?<month>#{MONTHS.keys.sort_by { |month| -month.length }.map { |month| Regexp.escape(month) }.join('|')})"
+            .freeze
+    DATE = "#{DAY}#{SPACE}#{MONTH}#{SPACE}(?<year>1[789]\\d\\d|20\\d\\d)(?!\\d)".freeze
+
+    # The core of a citation is the kind, "van"/"du"/"de la ..." and the date. A text is searched for dates first,
+    # which start with a digit and are rare, and the kind is then read at the end of the text before each date
+    # (KIND_BEFORE): searching for the kinds themselves tried every one of them at every character, 0.5 ms a kilobyte
+    # (measured on 492 KB of production articles, 8 December 2026). The determiner and an article reference before the
+    # kind are read the same way (CITATION_LEAD).
+    DATE_FOUND = /#{DATE}/i
+    # Most dates in a law ("op 1 januari 2020", "le 1er janvier") follow no "van" or "du": a short look rules them out.
+    CONNECTOR_BEFORE = /(?:van|du|la|l#{APOSTROPHE}|vom)#{SPACE}\z/i
+    KIND_BEFORE = /
+      (?<![[:alpha:]])
+      (?<kind>#{KINDS.map { |kind| kind_pattern(kind) }.join('|')})
+      #{SPACE}(?:van|du|de#{SPACE}la|de#{SPACE}l#{APOSTROPHE}|vom)#{SPACE}\z
+    /ix
+
+    NUMBER = '\d+(?:[.:\/]\d+)*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?(?:\/\d+)?'
+    # The parts that may stand between an article's number and the act: "§ 1", "1°", "eerste lid", "alinéa 2", "a)".
+    PARTS = '(?:,?[[:space:]]*(?:§+[[:space:]]*\d+(?:er)?|\d+°(?:\/\d+)?|[a-z]\)|' \
+            '(?:eerste|tweede|derde|vierde|vijfde|zesde|\d+(?:ste|de|e))[[:space:]]+lid|' \
+            '(?:alinéa|al\.)[[:space:]]*\d+(?:er)?|inleidende[[:space:]]+zin|phrase[[:space:]]+liminaire))*'
+    # What may come right before the kind, read at the end of the text before the core: an optional article reference
+    # with its parts and connector, then the determiner. Only one article ("artikel", "article", "art.") is linked.
+    CITATION_LEAD = /
+      (?:
+        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?
+        (?<parts>#{PARTS})
+        ,?[[:space:]]+(?:van|de|du|des)[[:space:]]*
+      )?
+      (?:(?:de|het|la|le|een|une?)[[:space:]]+|l#{APOSTROPHE}[[:space:]]?)?
+      \z
+    /ix
+
+    # The words that open the subject after the date in a title or a citation. Anything else after the date ("en",
+    # "et", a comma) means the citation gives no subject.
+    SUBJECT_OPENERS = %w[
+      betreffende tot houdende op inzake over met waarbij omtrent aangaande ter voor
+      relative relatif relatives relatifs portant concernant sur visant modifiant instituant fixant creant organisant
+      reglant determinant etablissant contenant de pour approuvant coordonnant reglementant
+    ].to_set.freeze
+
+    # Rows that are not the act itself.
+    NOT_THE_ACT = /duitse vertaling|vertaling in het duits|officieuze coordinatie|traduction (?:en langue )?allemande|coordination officieuse|erratum/
+
+    # Words left out when a citation's subject is compared with a title: articles and the like, which the two often
+    # write differently ("sur le financement des Communautés", "relative au financement des Communautés").
+    STOP_WORDS = %w[de het een der den des du la le les l d au aux et en van the a].to_set.freeze
+    # How many of the subject's other words, in order, the title must hold among its first ten (the text often runs on
+    # into the sentence after the subject: "tot hervorming der instellingen kunnen die personeelsleden ...").
+    SUBJECT_WORDS = 2
+
+    # Codes cited by name, with the acts that make them up in the corpus: their parts or books, read on production on
+    # 8 December 2026, translations, coordinations and separately cited sections (the lease and mortgage laws inside
+    # the old Civil Code) left out. A reference to one of their articles leads to the one part whose page has that
+    # article; a code named without an article, or an article two parts have, stays text. The Criminal Code is not
+    # here: the corpus holds the code of 1867, repealed in 2026, and of the code of 2024 only its German translation,
+    # so a reference to the new code could land on the old one.
+    JUDICIAL_CODE = %w[1967101052 1967101053 1967101054 1967101055 1967101056 1967101057 1967101063 1967101064].freeze
+    CIVIL_CODE = %w[1804032150 1804032151 1804032152 1804032153 1804032154 1804032155 1804032156 2022A32057 2022A30600
+                    2022B30600 2020A20347 2022A32058 2024A01600 2026A05775 2019A12168 2025A05089].freeze
+    CRIMINAL_PROCEDURE_CODE = %w[1808111701 1808111901 1808120950 1808121050 1808121250 1808121450 1808121650].freeze
+    # The coordinated Constitution of 17 February 1994 renumbered every article: an act from before then cites the
+    # former numbers (its article 6 is today's article 10), so its references are not linked (see Index#code_part).
+    CONSTITUTION = %w[1994021048].freeze
+    CODES = {
+      'Gerechtelijk Wetboek' => JUDICIAL_CODE, 'Code judiciaire' => JUDICIAL_CODE,
+      'Burgerlijk Wetboek' => CIVIL_CODE, 'Code civil' => CIVIL_CODE,
+      'Wetboek van strafvordering' => CRIMINAL_PROCEDURE_CODE, "Code d'instruction criminelle" => CRIMINAL_PROCEDURE_CODE,
+      'Grondwet' => CONSTITUTION, 'Constitution' => CONSTITUTION,
+      'Vlaamse Codex Ruimtelijke Ordening' => %w[2009A35738],
+      "Code flamand de l'aménagement du territoire" => %w[2009A35738],
+      'Wetboek van vennootschappen en verenigingen' => %w[2019A40586],
+      'Code des sociétés et des associations' => %w[2019A40586],
+      'Sociaal Strafwetboek' => %w[2010A09589], 'Code pénal social' => %w[2010A09589]
+    }.freeze
+    # A code's name as a pattern: its first letter as written ("Constitution", not "la constitution d'une société"),
+    # the rest in any case.
+    def self.code_pattern(name)
+      "(?-i:#{Regexp.escape(name[0])})(?i:#{kind_pattern(name[1..].downcase)})"
+    end
+    CODE_HINT = /Wetboek|Code|Grondwet|Constitution|Codex/
+    CODE_FOUND = /(?<![[:alpha:]])(?<code>#{CODES.keys.sort_by { |name| -name.length }.map { |name| code_pattern(name) }.join('|')})(?![[:alpha:]])/
+
+    LINK_CLASSES = 'text-(--link-color) hover:text-(--link-hover-color) hover:underline'
+    MONTH_WORD = /#{MONTHS.keys.map { |month| Regexp.escape(month) }.join('|')}/i
+    # The acts whose article titles one page reads for its article links, at most.
+    MAX_ANCHOR_ACTS = 60
+
+    # The acts of one language by date, and the article anchors of the acts whose articles are cited. rows: [numac,
+    # date (YYYY-MM-DD), title]; anchors: { numac => Set of article ids such as "art-39" }; own_numac: the page's act,
+    # whose own articles are linked on the page and which is not linked to itself.
+    class Index
+      attr_accessor :anchors, :own_numac, :language_id
+
+      def initialize(rows, anchors: {}, own_numac: nil, language_id: 1)
+        @by_date = rows.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |(numac, date, title), hash|
+          normalized = LawCitationLinking.normalize(title)
+          next if normalized.match?(NOT_THE_ACT)
+
+          hash[date.to_s] << [numac.to_s, title.to_s, LawCitationLinking.title_rest(normalized)]
+        end
+        @anchors = anchors
+        @own_numac = own_numac.to_s
+        @language_id = language_id
+      end
+
+      # The one part of a cited code whose page has the article, as [numac, the code's name], or nil.
+      def code_part(name, anchor)
+        numacs = LawCitationLinking.code_numacs(name)
+        return if numacs.equal?(CONSTITUTION) && own_numac[/\A\d{4}/].to_i.between?(1800, 1993)
+
+        holding = numacs.select { |numac| anchors.fetch(numac, nil)&.include?(anchor) }
+        holding.size == 1 ? [holding.first, name] : nil
+      end
+
+      # The one act a citation names, as [numac, title], or nil. The acts of that date and kind; when the citation
+      # gives a subject, those whose title holds it. A subject that opens with "betreffende", "relative" and the like
+      # must agree; other words after the date ("précitée", "en") only help when they do.
+      def resolve(kind, date, subject)
+        kind = LawCitationLinking.normalize(kind)
+        family = (@by_date[date] || []).select { |_numac, _title, rest| LawCitationLinking.kind_matches?(kind, rest) }
+        return if family.empty?
+
+        words, opened = LawCitationLinking.subject_words(subject)
+        # "betreffende de arbeidsovereenkomsten" gives one word; other text needs two ("précitée" is not a subject).
+        if words.size >= (opened ? 1 : 2)
+          agreeing = LawCitationLinking.agreeing(family, words, opened)
+          return LawCitationLinking.only(agreeing, kind) if agreeing.any? || opened
+        end
+        LawCitationLinking.only(family, kind)
+      end
+    end
+
+    # Reads, once per render of a page's articles, what their citations need: the acts of every date the texts cite
+    # (one query on the language and date index), then the article titles of the acts an article reference resolves
+    # to. Sets @law_citation_index for linkify_law_citations; nil when the texts cite nothing or the tables cannot be
+    # read, and then nothing is linked.
+    def prefetch_law_citations(texts, language_id, own_numac: nil)
+      @law_citation_index = nil
+      citations = texts.flat_map { |text| LawCitationLinking.scan_citations(text.to_s) }
+      codes = texts.flat_map { |text| LawCitationLinking.scan_code_citations(text.to_s) }
+      return if citations.empty? && codes.empty?
+
+      dates = citations.map { |cite| cite[:date] }.uniq
+      rows = if dates.empty?
+               []
+             else
+               Legislation.where(language_id: language_id, date: dates)
+                          .pluck(:numac, :date, Arel.sql('substr(title, 1, 600)'))
+             end
+      index = Index.new(rows, own_numac: own_numac, language_id: language_id)
+      cited = citations.filter_map do |cite|
+        cite[:lead]&.[](:number) && index.resolve(cite[:kind], cite[:date], cite[:subject])&.first
+      end
+      parts = codes.flat_map { |cite| LawCitationLinking.code_numacs(cite[:code]) }
+      index.anchors = law_citation_anchors((cited.uniq.first(MAX_ANCHOR_ACTS) + parts).uniq, language_id)
+      @law_citation_index = index
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.warn("prefetch_law_citations: #{e.class}: #{e.message}")
+      @law_citation_index = nil
+    end
+
+    # { numac => Set of the article ids its page gives, "art-39" } for the given acts, from the article titles, or the
+    # opening of the text where a title names no article (as LawsHelper#article_permalink_for does).
+    def law_citation_anchors(numacs, language_id)
+      return {} if numacs.empty?
+
+      Article.where(language_id: language_id, content_numac: numacs).where("article_type IS NULL OR article_type <> 'LNK'")
+             .pluck(:content_numac, :article_title, Arel.sql('substr(article_text, 1, 40)'))
+             .each_with_object({}) do |(numac, title, head), anchors|
+        anchor = article_id_from_toc_line(title) || article_id_from_toc_line(head)
+        (anchors[numac] ||= Set.new) << anchor if anchor
+      end
+    end
+
+    # One article's HTML with its citations linked from @law_citation_index (see prefetch_law_citations). Text inside
+    # a tag or an existing link is left as it is.
+    def linkify_law_citations(html, index = @law_citation_index)
+      return html if index.nil? || html.blank?
+
+      source = html.to_str
+      return html unless source.match?(MONTH_WORD) || source.match?(CODE_HINT)
+
+      depth = 0
+      linked = source.split(/(<[^>]*>)/).map do |part|
+        if part.start_with?('<')
+          depth += 1 if part.match?(/\A<a[[:space:]>]/i)
+          depth -= 1 if depth.positive? && part.match?(%r{\A</a[[:space:]]*>}i)
+          part
+        else
+          depth.zero? ? link_law_citations_in_text(part, index) : part
+        end
+      end.join
+      html.html_safe? ? linked.html_safe : linked
+    end
+
+    # One run of text between tags, already escaped, with each citation the index resolves linked: the act from its
+    # kind to its date ("wet van 3 juli 1978") or a code's name, and the article named before it ("artikel 39") when
+    # that act's page has the article. A code is linked only through one of its articles. On the page's own act only
+    # the article is linked, as an anchor on the page.
+    def link_law_citations_in_text(text, index)
+      out = +''
+      cursor = 0
+      citations = LawCitationLinking.scan_citations(text) + LawCitationLinking.scan_code_citations(text)
+      citations.sort_by { |cite| cite[:core].begin }.each do |cite|
+        next if cite[:core].begin < cursor
+
+        numac, title = law_citation_act(cite, index)
+        next unless numac
+
+        range, anchor = law_citation_article(cite, numac, index)
+        if range && range.begin >= cursor
+          out << text[cursor...range.begin] << law_citation_link(text[range], numac, title, index, anchor: anchor)
+          cursor = range.end
+        end
+        next if numac == index.own_numac
+
+        out << text[cursor...cite[:core].begin] << law_citation_link(text[cite[:core]], numac, title, index)
+        cursor = cite[:core].end
+      end
+      out << text[cursor..].to_s
+    end
+
+    # The act a citation names, as [numac, title]: by its kind and date, or the part of the code holding its article.
+    def law_citation_act(cite, index)
+      return index.resolve(cite[:kind], cite[:date], cite[:subject]) unless cite[:code]
+
+      index.code_part(cite[:code], "art-#{normalize_article_token(cite[:lead][:number])}")
+    end
+
+    # The range of the article reference before a citation ("artikel 39") and its anchor on the act's page, when the
+    # page has that article.
+    def law_citation_article(cite, numac, index)
+      lead = cite[:lead]
+      number = lead && lead[:number]
+      return unless number
+
+      anchor = "art-#{normalize_article_token(number)}"
+      return unless index.anchors.fetch(numac, nil)&.include?(anchor)
+
+      [(cite[:lead_start] + lead.begin(:article))...(cite[:lead_start] + lead.end(:article)), anchor]
+    end
+
+    def law_citation_link(text, numac, title, index, anchor: nil)
+      href = if anchor && numac == index.own_numac
+               "##{anchor}"
+             else
+               "#{law_path(numac, language_id: index.language_id)}#{"##{anchor}" if anchor}"
+             end
+      %(<a href="#{ERB::Util.html_escape(href)}" class="#{LINK_CLASSES}" ) +
+        %(title="#{ERB::Util.html_escape(LawCitationLinking.display_title(title))}" ) +
+        %(data-law-citation="#{ERB::Util.html_escape(numac)}">#{text}</a>)
+    end
+
+    # The functions on text and titles, kept off the view: as module functions they would become private methods of
+    # every view (one of them was named kind_of?).
+    class << self
+      # A title as a link's tooltip: without Justel's notes ("(NOTA : ...", "<Opschrift gewijzigd ...").
+      def display_title(title)
+        title.to_s.sub(/[[:space:]]*\((?:NOTA|NOTE)\b.*\z/mi, '').sub(/[[:space:]]*<.*\z/m, '').squish.truncate(200)
+      end
+
+      def normalize(text)
+        I18n.transliterate(text.to_s.unicode_normalize(:nfc), replacement: '').downcase.gsub(/[[:space:]]+/, ' ').strip
+      rescue StandardError
+        text.to_s.downcase.gsub(/[[:space:]]+/, ' ').strip
+      end
+
+      # A title without its date: "3 juli 1978. - wet betreffende ..." and "(1978-07-03) wet betreffende ..." both give
+      # "wet betreffende ...".
+      # Justel's notes after the title ("(nota : ...", "<opschrift gewijzigd ...") are left out too.
+      def title_rest(normalized_title)
+        normalized_title.sub(/\A\(\d{4}-\d{2}-\d{2}\)[[:space:]]*/, '')
+                        .sub(/\A\d{1,2}(?:er)?[[:space:]]+[[:alpha:]]+[[:space:]]+\d{4}\.?[[:space:]]*-[[:space:]]*/, '')
+                        .sub(/[[:space:]]*(?:\((?:nota|note)\b|<).*\z/, '')
+      end
+
+      def exact_kind?(kind, rest) = rest.match?(/\A#{Regexp.escape(kind)}(?![[:alpha:]-])/)
+
+      # The title is of the cited kind: exactly, or as one of its family. A generic kind ("besluit", "arrêté") stands
+      # for every kind of decision; "wet" and "loi" for every law ("organieke wet", "programmawet", "loi spéciale",
+      # "loi-programme").
+      def kind_matches?(kind, rest)
+        return true if exact_kind?(kind, rest)
+
+        case kind
+        when 'besluit' then rest.match?(/\A(?:[[:alpha:]]+[[:space:]]+)?besluit(?![[:alpha:]])/)
+        when 'arrete' then rest.match?(/\Aarrete(?![[:alpha:]])/)
+        when 'wet' then rest.match?(/\A(?:[[:alpha:]]+[[:space:]]+)?[[:alpha:]]*wet(?![[:alpha:]])/)
+        when 'loi' then rest.match?(/\A(?:[[:alpha:]]+[[:space:]]+)?loi(?![[:alpha:]])/)
+        else false
+        end
+      end
+
+      # One act out of pool: the only one, the only one of exactly the cited kind, or the act whose versions the pool
+      # holds.
+      def only(pool, kind)
+        return pool.first.first(2) if pool.size == 1
+
+        exact = pool.select { |_numac, _title, rest| exact_kind?(kind, rest) }
+        return exact.first.first(2) if exact.size == 1
+
+        versions_of_one(pool)
+      end
+
+      # The versions Justel keeps of one act for a region or a period carry a letter in its NUMAC (1976A70810,
+      # 1976B70810, 1976C70810 beside 1976070810, the organic law on the public centres for social welfare): when the
+      # pool is that act and its versions, the act.
+      def versions_of_one(pool)
+        bases = pool.map { |numac, _title, _rest| numac.sub(/\A(\d{4})[A-Z](\d{5})\z/, '\10\2') }.uniq
+        return unless bases.size == 1
+
+        pool.find { |numac, _title, _rest| numac == bases.first }&.first(2)
+      end
+
+      # The words a citation gives after its date, as [up to SUBJECT_WORDS words other than STOP_WORDS, whether they
+      # open with a subject word such as "betreffende" or "relative" (left out)].
+      def subject_words(subject)
+        words = normalize(subject).split(/[^[:alnum:]]+/).reject(&:empty?)
+        opened = SUBJECT_OPENERS.include?(words.first)
+        words = words.drop(1) if opened
+        [words.reject { |word| STOP_WORDS.include?(word) }.first(SUBJECT_WORDS), opened]
+      end
+
+      # The acts whose titles hold the subject: its first two words in order. When none does and the citation opened
+      # its subject ("betreffende", "relative"), those whose own subject begins with its first word, since the text
+      # often runs on into its sentence ("betreffende de arbeidsovereenkomsten wordt opgeheven"). A first word found
+      # elsewhere in a title is not enough: "relative au statut des entreprises d'investissement" is not the law
+      # "modifiant la loi du 22 décembre 1989 relative au statut des miliciens" (measured on the sample, 8 December).
+      def agreeing(family, words, opened)
+        if words.size >= 2
+          both = family.select { |_numac, _title, rest| subject_agrees?(words.first(2), rest) }
+          return both if both.any? || !opened
+        end
+        family.select { |_numac, _title, rest| subject_start(rest) == words.first }
+      end
+
+      # The first word of a title's subject: the first word after its first subject word, STOP_WORDS left out.
+      def subject_start(rest)
+        words = rest.split(/[^[:alnum:]]+/).reject(&:empty?)
+        at = words.index { |word| SUBJECT_OPENERS.include?(word) }
+        at && words.drop(at + 1).find { |word| !STOP_WORDS.include?(word) }
+      end
+
+      # The title holds the citation's words in order among its first ten words other than STOP_WORDS.
+      def subject_agrees?(words, rest)
+        title_words = rest.split(/[^[:alnum:]]+/).reject { |word| word.empty? || STOP_WORDS.include?(word) }.first(10)
+        title_words.each_cons(words.size).include?(words)
+      end
+
+      # The acts of a code named as written in a text ("Code d&#39;instruction criminelle", "GERECHTELIJK WETBOEK").
+      def code_numacs(name)
+        @code_numacs ||= CODES.transform_keys { |key| code_key(key) }
+        @code_numacs.fetch(code_key(name), [])
+      end
+
+      def code_key(name) = normalize(name.to_s.gsub(/&#?[[:alnum:]]+;/, ' ')).gsub(/[^[:alnum:]]+/, '')
+
+      # The codes a text names right after an article ("artikel 1.1.2, 7°, van de Vlaamse Codex Ruimtelijke Ordening",
+      # "l'article 1382 du Code civil"): [{ core: range of the name, code:, lead: (CITATION_LEAD match), lead_start: }].
+      def scan_code_citations(text)
+        return [] unless text.match?(CODE_HINT)
+
+        found = []
+        text.scan(CODE_FOUND) do
+          name = Regexp.last_match
+          before = text[[0, name.begin(0) - 160].max...name.begin(0)]
+          lead = before.match(CITATION_LEAD)
+          next unless lead && lead[:number]
+
+          found << { core: name.begin(0)...name.end(0), code: name[:code], lead: lead,
+                     lead_start: name.begin(0) - before.length }
+        end
+        found
+      end
+
+      # The citations in a text segment: [{ core: range of kind to date, kind:, date: (YYYY-MM-DD), subject: (the text
+      # after the date to its first punctuation), lead: (CITATION_LEAD match in the text before), lead_start: }], in
+      # order.
+      def scan_citations(text)
+        citations = []
+        text.scan(DATE_FOUND) do
+          found = Regexp.last_match
+          citation = citation_at(text, found)
+          citations << citation if citation
+        end
+        citations
+      end
+
+      def citation_at(text, found)
+        month = MONTHS[found[:month].downcase]
+        day = found[:day].to_i
+        return unless month && day.between?(1, 31) && !text[found.begin(0) - 1].to_s.match?(/[[:alnum:]]/)
+        return unless text[[0, found.begin(0) - 16].max...found.begin(0)].match?(CONNECTOR_BEFORE)
+
+        window = [0, found.begin(0) - 120].max
+        kind = text[window...found.begin(0)].match(KIND_BEFORE)
+        return unless kind
+
+        start = window + kind.begin(0)
+        before = text[[0, start - 160].max...start]
+        { core: start...found.end(0), kind: kind[:kind],
+          date: format('%<year>04d-%<month>02d-%<day>02d', year: found[:year].to_i, month: month, day: day),
+          subject: text[found.end(0), 160].to_s.sub(/\A[[:space:]]+/, '')[/\A[^,;:.()\[\]<>]*/].to_s,
+          lead: before.match(CITATION_LEAD), lead_start: start - before.length }
+      end
+    end
+  end
+end
