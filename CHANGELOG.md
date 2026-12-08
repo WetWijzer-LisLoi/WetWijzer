@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.16] - 2026-12-08
+
+### Added
+
+- A code cited by its abbreviation links as by its name: "VCRO", "BWRO" and "CoBAT", "CoDT", "CDLD", "Ger.W." (also "Ger. W."), "WVV" and "W.Venn.", with or without "van" or "du" before it ("artikel 432 Ger. W.", "l'article 275 du CoBAT", "artikel 7:211 WVV"). The royal decree that implements the companies code ("KB WVV") and compounds ("VCRO-besluit") are not read as the code.
+
 ## [1.3.15] - 2026-12-08
 
 ### Added

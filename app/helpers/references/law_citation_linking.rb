@@ -92,6 +92,17 @@ module References
       (?:(?:de|het|la|le|een|une?)[[:space:]]+|l#{APOSTROPHE}[[:space:]]?)?
       \z
     /ix
+    # Before a code's abbreviation the connector may be left out: "artikel 432 Ger. W.", "art. 574, 2° Ger. W.",
+    # "artikel 488, eerste lid, Ger.W.", beside "l'article 275 du CoBAT" and "artikel 7:87 van het WVV".
+    ABBREVIATION_LEAD = /
+      (?:
+        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?
+        (?<parts>#{PARTS})
+        ,?[[:space:]]+(?:(?:van|de|du|des)[[:space:]]+)?
+      )?
+      (?:(?:de|het|la|le)[[:space:]]+|l#{APOSTROPHE}[[:space:]]?)?
+      \z
+    /ix
 
     # The words that open the subject after the date in a title or a citation. Anything else after the date ("en",
     # "et", a comma) means the citation gives no subject.
@@ -177,14 +188,33 @@ module References
       'Code wallon du Tourisme' => TOURISM_CODE, 'Waals Toerismewetboek' => TOURISM_CODE,
       'Waalse Toerismewetboek' => TOURISM_CODE
     }.freeze
+    # The codes most often cited by an abbreviation in production articles (8 December 2026: "BWRO" or "CoBAT" 839,
+    # "CoDT" 268, "VCRO" 225, "Ger.W." 106, "CDLD" 106, "W.Venn." 23, "WVV" 20), read only as written, and often
+    # after the article with nothing between ("artikel 432 Ger. W.", "art. 2.6.18 VCRO"; see ABBREVIATION_LEAD).
+    # "KB WVV" is the royal decree that implements the code, and "VCRO-besluit" another act: neither is read.
+    ABBREVIATIONS = {
+      'VCRO' => %w[2009A35738], 'BWRO' => %w[2004A31182], 'CoBAT' => %w[2004A31182],
+      'CoDT' => TERRITORIAL_DEVELOPMENT_CODE, 'CDLD' => %w[2004A27184], 'Ger.W.' => JUDICIAL_CODE,
+      'WVV' => %w[2019A40586], 'W.Venn.' => %w[1999A09646]
+    }.freeze
     # A code's name as a pattern: its first letter as written ("Constitution", not "la constitution d'une société"),
     # the rest in any case.
     def self.code_pattern(name)
       "(?-i:#{Regexp.escape(name[0])})(?i:#{kind_pattern(name[1..].downcase)})"
     end
+
+    # An abbreviation as a pattern: as written, with or without a space after an inner dot ("Ger. W.").
+    def self.abbreviation_pattern(abbreviation)
+      abbreviation.split(/(?<=\.)(?=.)/).map { |part| Regexp.escape(part) }.join('[[:space:]]?')
+    end
     # "Kieswetboek", "Spoorcodex": the hint is read in any case.
-    CODE_HINT = /wetboek|code|grondwet|constitution|codex/i
-    CODE_FOUND = /(?<![[:alpha:]])(?<code>#{CODES.keys.sort_by { |name| -name.length }.map { |name| code_pattern(name) }.join('|')})(?![[:alpha:]])/
+    CODE_HINT = /wetboek|code|grondwet|constitution|codex|#{ABBREVIATIONS.keys.map { |key| abbreviation_pattern(key) }.join('|')}/i
+    CODE_FOUND = %r{
+      (?<![[:alpha:]])(?<code>#{CODES.keys.sort_by { |name| -name.length }.map { |name| code_pattern(name) }.join('|')})(?![[:alpha:]])
+      |
+      (?<![[:alpha:].\-/])(?<!KB[[:space:]])(?<!K\.B\.[[:space:]])
+      (?<code>#{ABBREVIATIONS.keys.map { |key| abbreviation_pattern(key) }.join('|')})(?![[:alpha:]\-/])
+    }x
     # A code named without an article is read only after a determiner ("van de Grondwet", "à la Constitution", "du Code
     # des sociétés et des associations"): "Constitution d'une société" at the start of a sentence is not the code.
     DETERMINER_BEFORE = /(?<![[:alpha:]])(?:de|het|la|le|du|au|l#{APOSTROPHE})[[:space:]]*\z/i
@@ -488,17 +518,23 @@ module References
         title_words.each_cons(words.size).include?(words)
       end
 
-      # The acts of a code named as written in a text ("Code d&#39;instruction criminelle", "GERECHTELIJK WETBOEK").
+      # The acts of a code named as written in a text ("Code d&#39;instruction criminelle", "GERECHTELIJK WETBOEK", "Ger. W.").
       def code_numacs(name)
-        @code_numacs ||= CODES.transform_keys { |key| code_key(key) }
+        @code_numacs ||= CODES.merge(ABBREVIATIONS).transform_keys { |key| code_key(key) }
         @code_numacs.fetch(code_key(name), [])
       end
 
       def code_key(name) = normalize(name.to_s.gsub(/&#?[[:alnum:]]+;/, ' ')).gsub(/[^[:alnum:]]+/, '')
 
+      def abbreviation?(name)
+        @abbreviation_keys ||= ABBREVIATIONS.keys.to_set { |key| code_key(key) }
+        @abbreviation_keys.include?(code_key(name))
+      end
+
       # The codes a text names right after an article ("artikel 1.1.2, 7°, van de Vlaamse Codex Ruimtelijke Ordening",
-      # "l'article 1382 du Code civil"), and the codes of one act named after a determiner ("het Wetboek van
-      # vennootschappen en verenigingen"): [{ core: range of the name, code:, lead: (CITATION_LEAD match), lead_start: }].
+      # "l'article 1382 du Code civil", "art. 404 Ger. W."), and the codes of one act named after a determiner ("het
+      # Wetboek van vennootschappen en verenigingen", "de VCRO"): [{ core: range of the name, code:, lead:
+      # (CITATION_LEAD or ABBREVIATION_LEAD match), lead_start: }].
       def scan_code_citations(text)
         return [] unless text.match?(CODE_HINT)
 
@@ -506,7 +542,7 @@ module References
         text.scan(CODE_FOUND) do
           name = Regexp.last_match
           before = text[[0, name.begin(0) - 160].max...name.begin(0)]
-          lead = before.match(CITATION_LEAD)
+          lead = before.match(abbreviation?(name[:code]) ? ABBREVIATION_LEAD : CITATION_LEAD)
           next unless lead
           next unless lead[:number] || (code_numacs(name[:code]).size == 1 && before.match?(DETERMINER_BEFORE))
 
