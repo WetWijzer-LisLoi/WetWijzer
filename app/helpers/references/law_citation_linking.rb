@@ -164,6 +164,21 @@ module References
     WELLBEING_CODE = %w[2017A10461].freeze
     WATER_CODE = %w[2004A02818 2005A27314].freeze
     WALLOON_HOUSING_CODE = %w[1998A27652].freeze
+    # The Brussels Housing Code (added in 1.3.19; named in 684 production articles): the ordinance of 17 July 2003 as
+    # the ordinance of 11 July 2013 rewrote it (its article 2 replaced articles 1 to 198 with new ones), which
+    # Justel holds as "version 2013", 2013A31614. Its "version 2003", 2003031392, has no article, only a French note
+    # that the text was rewritten. Acts until 2022 give former numbers or former texts (RENUMBERED_UNTIL): the
+    # ordinance of 31 March 2022 replaced articles 15 to 23 and that of 22 June 2023 article 11, so the solidarity
+    # fund that an act of 2021 places in article 16, § 1, is now article 11. Of the 320 article links that acts from
+    # 2014 on would give, 73 led to an article replaced after the act's year, none from an act of 2023 on (measured
+    # on production, 8 December 2026). Their articles of the code are not linked, its name is.
+    BRUSSELS_HOUSING_CODE = %w[2013A31614].freeze
+    # The codes whose articles were renumbered or rewritten, and the last year of the acts that cite the former ones.
+    RENUMBERED_UNTIL = { CONSTITUTION => 1993, BRUSSELS_HOUSING_CODE => 2022 }.freeze
+    # Acts whose text Justel holds under another NUMAC, as the names of the code that text is: a citation by date
+    # leads there. "ordonnantie van 17 juli 2003" finds only the empty "version 2003", since the title of "version
+    # 2013" names the erratum that replaced its text (NOT_THE_ACT).
+    REPLACED_BY = { '2003031392' => ['Brusselse Huisvestingscode', 'Code bruxellois du Logement'] }.freeze
     # The codes of two parts whose first part, made by decree, is the code itself, the second its regulatory part: the
     # code named without an article leads to the first (Index#code_act).
     MAIN_PART_CODES = [WALLOON_SOCIAL_ACTION_CODE, TERRITORIAL_DEVELOPMENT_CODE, TOURISM_CODE, WATER_CODE].freeze
@@ -213,7 +228,8 @@ module References
       "Code wallon du logement et de l'habitat durable" => WALLOON_HOUSING_CODE,
       'Code wallon du logement' => WALLOON_HOUSING_CODE, 'Waalse Huisvestingscode' => WALLOON_HOUSING_CODE,
       'Waalse Wetboek van Duurzame Wonen' => WALLOON_HOUSING_CODE, 'Waals Wetboek van Duurzame Wonen' => WALLOON_HOUSING_CODE,
-      'Wetboek van de Huisvesting en het Duurzame Wonen' => WALLOON_HOUSING_CODE
+      'Wetboek van de Huisvesting en het Duurzame Wonen' => WALLOON_HOUSING_CODE,
+      'Brusselse Huisvestingscode' => BRUSSELS_HOUSING_CODE, 'Code bruxellois du Logement' => BRUSSELS_HOUSING_CODE
     }.freeze
     # The codes most often cited by an abbreviation in production articles (8 December 2026: "BWRO" or "CoBAT" 839,
     # "CoDT" 268, "VCRO" 225, "Gw." 178, "BW" 177, "Sv." 127, "Ger.W." 106, "CDLD" 106, "W.Venn." 23, "WVV" 20,
@@ -288,6 +304,8 @@ module References
       def code_part(name, anchor)
         numacs = LawCitationLinking.code_numacs(name)
         return if renumbered_constitution?(numacs)
+        # A renumbered code's former number: the code, without the article (renumbered_act?).
+        return code_act(name) if renumbered?(numacs)
 
         holding = numacs.select { |numac| article_id(numac, anchor) }
         holding.size == 1 ? [holding.first, LawCitationLinking.code_title(name, language_id)] : nil
@@ -321,13 +339,33 @@ module References
       # The page's act is from before the coordinated Constitution of 17 February 1994, which renumbered every article:
       # its references to the Constitution are not linked, its own text calls the former one by that name.
       def renumbered_constitution?(numacs)
-        numacs.equal?(CONSTITUTION) && own_numac[/\A\d{4}/].to_i.between?(1800, 1993)
+        numacs.equal?(CONSTITUTION) && renumbered?(numacs)
       end
 
-      # The one act a citation names, as [numac, title], or nil. The acts of that date and kind; when the citation
-      # gives a subject, those whose title holds it. A subject that opens with "betreffende", "relative" and the like
-      # must agree; other words after the date ("précitée", "en") only help when they do.
+      # The page's act is from before a code's renumbering (RENUMBERED_UNTIL): the article numbers it gives are the
+      # former ones, so its references to that code's articles are not linked.
+      def renumbered?(numacs)
+        until_year = RENUMBERED_UNTIL.find { |code, _year| code.equal?(numacs) }&.last
+        !until_year.nil? && own_numac[/\A\d{4}/].to_i.between?(1800, until_year)
+      end
+
+      # The act is one of those codes, so the article a citation of it gives is not linked.
+      def renumbered_act?(numac) = RENUMBERED_UNTIL.keys.any? { |code| code.include?(numac) && renumbered?(code) }
+
+      # The one act a citation names, as [numac, title], or nil (dated_act); for an act whose text Justel holds under
+      # another NUMAC (REPLACED_BY), that text with the code's name in the page's language.
       def resolve(kind, date, subject)
+        found = dated_act(kind, date, subject)
+        names = found && REPLACED_BY[found.first]
+        return found unless names
+
+        [LawCitationLinking.code_numacs(names.first).first, language_id.to_i == 2 ? names.last : names.first]
+      end
+
+      # The acts of the citation's date and kind; when the citation gives a subject, those whose title holds it. A
+      # subject that opens with "betreffende", "relative" and the like must agree; other words after the date
+      # ("précitée", "en") only help when they do.
+      def dated_act(kind, date, subject)
         kind = LawCitationLinking.normalize(kind)
         family = (@by_date[date] || []).select { |_numac, _title, rest| LawCitationLinking.kind_matches?(kind, rest) }
         return if family.empty?
@@ -450,7 +488,7 @@ module References
     def law_citation_article(cite, numac, index)
       lead = cite[:lead]
       number = lead && lead[:number]
-      return unless number
+      return if number.nil? || index.renumbered_act?(numac)
 
       anchor = index.article_id(numac, "art-#{normalize_article_token(number)}")
       return unless anchor

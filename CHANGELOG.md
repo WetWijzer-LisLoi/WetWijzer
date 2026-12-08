@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.19] - 2026-12-08
+
+### Added
+
+- The comparison page links the acts and articles its texts cite, as the law page does, each column in its own language.
+- The Brussels Housing Code links when a text names it ("Brusselse Huisvestingscode", "Code bruxellois du Logement"), and so does the ordinance of 17 July 2003 cited by its date. The article cited with it links too when the citing act is from 2023 on. Older acts give former numbers or former texts: the recast of 2013 renumbered the code, and articles 15 to 23 were replaced in 2022 and article 11 in 2023.
+
+### Fixed
+
+- "ordonnantie van 17 juli 2003" led to Justel's "version 2003" of the Brussels Housing Code, a row without text, and so its article was never linked. It now leads to the code's current text.
+
 ## [1.3.18] - 2026-12-08
 
 ### Added
