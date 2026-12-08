@@ -73,8 +73,10 @@ module References
     /ix
 
     # An article's number, also with the book in Roman numerals before it, as the Code of Economic Law numbers its
-    # articles ("XI.66").
-    NUMBER = '(?:[IVXL]+\.)?\d+(?:[.:\/]\d+)*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?(?:\/\d+)?'
+    # articles ("XI.66"), and as the Walloon codes do: a part's letter and the book ("D.IV.4", "R.IV.113/1-1"), or the
+    # Code of Local Democracy's "L" ("L1122-30"), their letters as written.
+    NUMBER = '(?:(?-i:[A-Z]{1,2}\.[IVXLC]+)\.\d+(?:[.\-\/]\d+)*|(?-i:L)\d+(?:-\d+)+|(?:[IVXL]+\.)?\d+(?:[.:\/]\d+)*)' \
+             '(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?(?:\/\d+)?'
     # The parts that may stand between an article's number and the act: "§ 1", "1°", "eerste lid", "alinéa 2", "a)".
     PARTS = '(?:,?[[:space:]]*(?:§+[[:space:]]*\d+(?:er)?|\d+°(?:\/\d+)?|[a-z]\)|' \
             '(?:eerste|tweede|derde|vierde|vijfde|zesde|\d+(?:ste|de|e))[[:space:]]+lid|' \
@@ -129,9 +131,13 @@ module References
     # The codes added on 8 December 2026, the most often named in production articles after those above (a full-text
     # count of the articles that name each), read on production that day: the act whose page holds the code's
     # articles, not the act that enacted it. Left out: the Nieuwe Gemeentewet (a general, a Flemish and a Brussels
-    # version, 1988062450, 1988062453 and 1988062452), the Brussels Housing Code (two versions), the Walloon Code of
-    # Territorial Development and the Walloon Environment Code (parts whose article numbers the page's anchors do not
-    # keep, or that several parts share).
+    # version, 1988062450, 1988062453 and 1988062452), the Brussels Housing Code (two versions) and the Walloon
+    # Environment Code (parts that share article numbers).
+    # The Walloon Code of Territorial Development and the Walloon Tourism Code (added in 1.3.15, once their pages
+    # kept the numbers "D.IV.4" and "R.IV.4-9" in their anchors, open item 61): their decretal and regulatory parts,
+    # told apart by the "D." or "R." of the article.
+    TERRITORIAL_DEVELOPMENT_CODE = %w[2016A05561 2017A70033].freeze
+    TOURISM_CODE = %w[2024A03183 2024A11316].freeze
     CODES = {
       'Gerechtelijk Wetboek' => JUDICIAL_CODE, 'Code judiciaire' => JUDICIAL_CODE,
       'Burgerlijk Wetboek' => CIVIL_CODE, 'Code civil' => CIVIL_CODE,
@@ -154,8 +160,7 @@ module References
       'Consulair Wetboek' => %w[2014A15009], 'Code consulaire' => %w[2014A15009],
       'Militair Strafwetboek' => %w[1870052751], 'Code pénal militaire' => %w[1870052751],
       'Veldwetboek' => %w[1886100750], 'Code rural' => %w[1886100750],
-      # Its articles ("L1122-30") have no anchor of their own on its page (ApplicationHelper#article_id_from_toc_line
-      # keeps "art-l1122"), so only the code's name is linked.
+      # Its articles ("L1122-30") have their own anchor on its page since 1.3.15 (open item 61).
       'Wetboek van de plaatselijke democratie en de decentralisatie' => %w[2004A27184],
       'Wetboek van de plaatselijke democratie en decentralisatie' => %w[2004A27184],
       'Code de la démocratie locale et de la décentralisation' => %w[2004A27184],
@@ -163,7 +168,14 @@ module References
       "Code bruxellois de l'aménagement du territoire" => %w[2004A31182],
       'Waals Wetboek van Sociale Actie en Gezondheid' => WALLOON_SOCIAL_ACTION_CODE,
       "Code wallon de l'action sociale et de la santé" => WALLOON_SOCIAL_ACTION_CODE,
-      "Code réglementaire wallon de l'action sociale et de la santé" => %w[2013A27132]
+      "Code réglementaire wallon de l'action sociale et de la santé" => %w[2013A27132],
+      'Code wallon du Développement territorial' => TERRITORIAL_DEVELOPMENT_CODE,
+      'Code du Développement territorial' => TERRITORIAL_DEVELOPMENT_CODE,
+      'Waals Wetboek van Ruimtelijke Ontwikkeling' => TERRITORIAL_DEVELOPMENT_CODE,
+      'Waalse Wetboek van Ruimtelijke Ontwikkeling' => TERRITORIAL_DEVELOPMENT_CODE,
+      'Wetboek van Ruimtelijke Ontwikkeling' => TERRITORIAL_DEVELOPMENT_CODE,
+      'Code wallon du Tourisme' => TOURISM_CODE, 'Waals Toerismewetboek' => TOURISM_CODE,
+      'Waalse Toerismewetboek' => TOURISM_CODE
     }.freeze
     # A code's name as a pattern: its first letter as written ("Constitution", not "la constitution d'une société"),
     # the rest in any case.
@@ -284,15 +296,16 @@ module References
     end
 
     # { numac => Set of the article ids its page gives, "art-39" } for the given acts, from the article titles, or the
-    # opening of the text where a title names no article (as LawsHelper#article_permalink_for does).
+    # opening of the text where a title names no article (as LawsHelper#article_permalink_for does), with the general
+    # id a Community's version also answers to (ApplicationHelper#article_link_ids).
     def law_citation_anchors(numacs, language_id)
       return {} if numacs.empty?
 
       Article.where(language_id: language_id, content_numac: numacs).where("article_type IS NULL OR article_type <> 'LNK'")
              .pluck(:content_numac, :article_title, Arel.sql('substr(article_text, 1, 40)'))
              .each_with_object({}) do |(numac, title, head), anchors|
-        anchor = article_id_from_toc_line(title) || article_id_from_toc_line(head)
-        (anchors[numac] ||= Set.new) << anchor if anchor
+        ids = article_link_ids(title).presence || article_link_ids(head)
+        (anchors[numac] ||= Set.new).merge(ids) if ids.any?
       end
     end
 

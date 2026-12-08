@@ -193,12 +193,49 @@ module ApplicationHelper
     variant.present? ? "#{base_id}-#{variant}" : base_id
   end
 
+  # A Community's version of an article, by the marker its title or contents line
+  # carries (see extract_article_variant_from_line); Justel misspells the Dutch
+  # German-speaking one in seven titles ("_DUITSTAALIGE", "_UITSTALIGE_GEMEENSCHAP").
+  COMMUNITY_VARIANTS = {
+    'duitstalige_gemeenschap' => /UITSTA+LIGE/, 'communaute_germanophone' => /GERMANOPHONE/,
+    'franse_gemeenschap' => /FRANSE[_ ]GEMEENSCHAP/, 'communaute_francaise' => /COMMUNAUT[EÉ][_ ]FRAN[CÇ]AISE/,
+    'vlaamse_gemeenschap' => /VLAAMSE?[_ ]GEMEENSCHAP/, 'communaute_flamande' => /COMMUNAUT[EÉ][_ ]FLAMANDE/
+  }.freeze
+  COMMUNITY_VARIANT = /-(?:#{COMMUNITY_VARIANTS.keys.join('|')})\z/
+
+  # The ids under which a link to the article a title names lands: its own and,
+  # for a Community's version, the general article's, which the page gives that
+  # version when it has no general one (LawsHelper#law_body_anchors). Until
+  # 1.3.15 a Community's version had the general id itself, so a citation of
+  # such an article keeps landing on it.
+  def article_link_ids(line)
+    id = article_id_from_toc_line(line)
+    return [] unless id
+
+    base = id.sub(COMMUNITY_VARIANT, '')
+    base == id ? [id] : [id, base]
+  end
+
+  def community_variant(line_upper)
+    COMMUNITY_VARIANTS.find { |_variant, marker| line_upper.match?(marker) }&.first
+  end
+
   # Extracts article variant from a TOC line or article title
   # Returns normalized variant string like "toekomstig", "waals_gewest", etc.
   def extract_article_variant_from_line(line)
     return nil if line.blank?
 
     line_upper = line.upcase
+
+    # A Community's version ("Art.7_DUITSTALIGE_GEMEENSCHAP", "Art.606_COMMUNAUTE_FRANCAISE",
+    # "Art.1_VLAAMS_GEMEENSCHAP"): first, because
+    # the Flemish Region's rule below reads "FLAMANDE", and before the
+    # future-law markers it can carry ("Art.14_DUITSTALIGE_GEMEENSCHAP TOEKOMSTIG
+    # RECHT"). Without an id of its own it shared the general article's and took
+    # it where it came first, and "COMMUNAUTE_FLAMANDE" was read as the Flemish
+    # Region (open item 61).
+    community = community_variant(line_upper)
+    return community if community
 
     # Regional variants (Dutch)
     return 'waals_gewest' if line_upper.include?('WAALS') && line_upper.include?('GEWEST')
@@ -235,11 +272,22 @@ module ApplicationHelper
   def article_token_pattern
     # NOTE: [a-z]* (bis/ter/quater) appears both after the initial digits AND
     # after slash-digits so both "32quater /1" and "5/4bis" are captured.
-    %r{\b((?:[IVXLCDM]+\.)?[[:space:]\u00A0\u202F]*\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+)*|[A-Za-z]\.??\d+(?:[.:]\d+)*|\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+)*|[A-Za-z]+)\.?}ix
+    # The first two forms are the Walloon codes' (open item 61): capitals, a dot
+    # or an underscore, a book in Roman numerals and the number ("D.IV.4",
+    # "D_IV.81", "R.IV.113/1-1", "AM.IV.21", "XI.IV.1"), and an "L" with
+    # hyphenated digits ("L1122-30", "L1123-27/1"). Their letters are read as
+    # written: under /i the suffix letters would take a title's "DUITSTALIGE"
+    # ("Art.D.II.57.1DUITSTALIGE_GEMEENSCHAP"), and "N_VLAAMS_GEWEST" is no book.
+    # A dotted number keeps the letters and slashed parts of its last part
+    # ("13.2bis", "5.4.6/1", "10:7/1"): until 1.3.15 they were cut off, and the
+    # article took the id of the one it was inserted after.
+    %r{\b((?-i:[A-Z]{1,5})[._](?-i:[IVXLC]+)\.\d+(?-i:[a-z]*)(?:[.\-/]+\d+(?-i:[a-z]*))*|(?-i:L)\d+(?:-\d+(?-i:[a-z]*))+(?:[./]\d+)*|(?:[IVXLCDM]+\.)?[[:space:]\u00A0\u202F]*\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]\.??\d+(?:[.:]\d+)*|\d+[a-z]*(?:[[:space:]\u00A0\u202F]*/\d+[a-z]*(?:-\d+)?)*(?:[.:]\d+(?-i:[a-z]*)(?:/\d+(?-i:[a-z]*))*)*|[A-Za-z]+)\.?}ix
   end
 
+  # The underscore separates only in the Walloon form "D_IV.81" (the only token
+  # that can hold one): "art-d-iv-81", as "D.IV.81".
   def normalize_article_token(token)
-    token.to_s.downcase.gsub(%r{[./:]+}, '-').gsub(/[^a-z0-9-]/, '').gsub(/-+/, '-').gsub(/^-|-$/, '')
+    token.to_s.downcase.gsub(%r{[./:_]+}, '-').gsub(/[^a-z0-9-]/, '').gsub(/-+/, '-').gsub(/^-|-$/, '')
   end
 
   # Generates a short, stable permalink slug from a line of text.

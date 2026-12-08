@@ -8,6 +8,18 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.15] - 2026-12-08
+
+### Added
+
+- The articles of the Walloon Code of Territorial Development and of the Walloon Tourism Code that a law's text cites ("l'article D.IV.4 du Code du Développement territorial", "artikel R.II.5-1 van het Waals Toerismewetboek") link to the part of the code that has them, and those of the Code of Local Democracy and Decentralisation ("L1122-30") to that article.
+
+### Fixed
+
+- The Walloon codes' articles have an anchor of their own: "D.IV.4" was `art-d` and "L1122-30" `art-l1122`, so the page numbered them `art-d-2`, `art-d-3` and so on, and their contents links led to the first article of the group.
+- A Community's version of an article ("Art.7_DUITSTALIGE_GEMEENSCHAP", "Art.606_COMMUNAUTE_FRANCAISE") has its own anchor, as the regional versions have. It shared the general article's, which it took where it came first, and "COMMUNAUTE_FLAMANDE" was read as the Flemish Region.
+- A dotted article number keeps the letters and slashed part of its last part ("2.4.2/1", "2:22/1", "13.2bis"). They were cut off, and the article took the anchor of the one it was inserted after.
+
 ## [1.3.14] - 2026-12-08
 
 ### Added

@@ -41,7 +41,7 @@ module LawsHelper
 
   # A variant article's anchor suffix. Contents lines carry no variant, so the
   # base id stays reachable as an alias.
-  ARTICLE_VARIANT_SUFFIX = /-(toekomstig|futur|vlaams_gewest|waals_gewest|brussels_hoofdstedelijk_gewest|region_wallonne|region_flamande|region_bruxelles_capitale)$/
+  ARTICLE_VARIANT_SUFFIX = /-(toekomstig|futur|vlaams_gewest|waals_gewest|brussels_hoofdstedelijk_gewest|region_wallonne|region_flamande|region_bruxelles_capitale|duitstalige_gemeenschap|communaute_germanophone|franse_gemeenschap|communaute_francaise|vlaamse_gemeenschap|communaute_flamande)$/
   HEADING_TYPES = %i[section_heading abolished_section].freeze
 
   # The VAT Code, the W.Reg. and the W.Succ. (ledger item 29): the July 2026

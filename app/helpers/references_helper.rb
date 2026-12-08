@@ -1272,7 +1272,7 @@ module ReferencesHelper
 
     anchor = "art-#{normalize_article_fragment(token)}"
     titles = Article.where(content_numac: numac, language_id: current_language_id(numac: numac)).pluck(:article_title)
-    "##{anchor}" if titles.any? { |title| article_id_from_toc_line(title) == anchor }
+    "##{anchor}" if titles.any? { |title| article_link_ids(title).include?(anchor) }
   end
 
   def compute_article_fragment(text, fallback_art_num)
