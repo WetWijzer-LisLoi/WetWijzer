@@ -19,7 +19,9 @@ module References
       'augustus' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'december' => 12,
       'janvier' => 1, 'février' => 2, 'fevrier' => 2, 'mars' => 3, 'avril' => 4, 'mai' => 5, 'juin' => 6,
       'juillet' => 7, 'août' => 8, 'aout' => 8, 'septembre' => 9, 'octobre' => 10, 'novembre' => 11,
-      'décembre' => 12, 'decembre' => 12
+      'décembre' => 12, 'decembre' => 12,
+      # German (1.3.20), beside the names it shares with Dutch or French.
+      'januar' => 1, 'februar' => 2, 'märz' => 3, 'maerz' => 3, 'august' => 8, 'dezember' => 12
     }.freeze
 
     # "#" is escaped: the patterns below are extended (/x), where a bare "#" opens a comment.
@@ -37,8 +39,33 @@ module References
       'arrêté du gouvernement wallon', 'arrêté du gouvernement flamand',
       'arrêté du gouvernement de la région de bruxelles-capitale', 'arrêté du gouvernement de la communauté française',
       'arrêté du collège réuni', 'arrêté royal', 'arrêté ministériel', 'loi spéciale', 'loi-programme',
-      'accord de coopération', 'décret spécial', 'ordonnance', 'décret', 'arrêté', 'loi'
+      'accord de coopération', 'décret spécial', 'ordonnance', 'décret', 'arrêté', 'loi',
+      # German, as the text inflects it ("des Königlichen Erlasses vom"); GERMAN_KINDS gives the form a title opens with.
+      'erlass der regierung der deutschsprachigen gemeinschaft', 'erlasses der regierung der deutschsprachigen gemeinschaft',
+      'erlass der wallonischen regierung', 'erlasses der wallonischen regierung', 'erlass der regierung',
+      'erlasses der regierung', 'königlicher erlass', 'königlichen erlasses', 'königlichen erlass', 'königliche erlass',
+      'königlichem erlass', 'ministerieller erlass', 'ministeriellen erlasses', 'ministeriellen erlass',
+      'ministerielle erlass', 'ministeriellem erlass',
+      'sondergesetz', 'sondergesetzes', 'programmgesetz', 'programmgesetzes', 'sonderdekret', 'sonderdekrets',
+      'sonderdekretes', 'programmdekret', 'programmdekrets', 'programmdekretes', 'zusammenarbeitsabkommen',
+      'zusammenarbeitsabkommens', 'ordonnanz', 'dekret', 'dekrets', 'dekretes', 'gesetz', 'gesetzes', 'erlass', 'erlasses'
     ].freeze
+    # The German kinds as a title gives them (the kind without accents, in lower case): "3. JULI 1978 - Gesetz über die
+    # Arbeitsverträge", "Königlicher Erlass über ...", "Erlass der Regierung zur ...".
+    GERMAN_KINDS = {
+      'erlass der regierung der deutschsprachigen gemeinschaft' => 'erlass der regierung',
+      'erlasses der regierung der deutschsprachigen gemeinschaft' => 'erlass der regierung',
+      'erlasses der regierung' => 'erlass der regierung',
+      'erlasses der wallonischen regierung' => 'erlass der wallonischen regierung',
+      'koniglichen erlasses' => 'koniglicher erlass', 'koniglichen erlass' => 'koniglicher erlass',
+      'konigliche erlass' => 'koniglicher erlass', 'koniglichem erlass' => 'koniglicher erlass',
+      'ministeriellen erlasses' => 'ministerieller erlass', 'ministeriellen erlass' => 'ministerieller erlass',
+      'ministerielle erlass' => 'ministerieller erlass', 'ministeriellem erlass' => 'ministerieller erlass',
+      'sondergesetzes' => 'sondergesetz', 'programmgesetzes' => 'programmgesetz', 'sonderdekrets' => 'sonderdekret',
+      'sonderdekretes' => 'sonderdekret', 'programmdekrets' => 'programmdekret', 'programmdekretes' => 'programmdekret',
+      'zusammenarbeitsabkommens' => 'zusammenarbeitsabkommen', 'dekrets' => 'dekret', 'dekretes' => 'dekret',
+      'gesetzes' => 'gesetz', 'erlasses' => 'erlass'
+    }.freeze
 
     # A kind as a pattern: accented letters also unaccented, spaces any run of white space, an apostrophe any form.
     def self.kind_pattern(kind)
@@ -53,7 +80,8 @@ module References
       end.join
     end
 
-    DAY = '(?<day>[123]?\d)(?:er|ste|de|e)?'
+    # The German day takes a dot ("vom 3. Juli 1978").
+    DAY = '(?<day>[123]?\d)(?:er|ste|de|e|\.)?'
     MONTH = "(?<month>#{MONTHS.keys.sort_by { |month| -month.length }.map { |month| Regexp.escape(month) }.join('|')})"
             .freeze
     DATE = "#{DAY}#{SPACE}#{MONTH}#{SPACE}(?<year>1[789]\\d\\d|20\\d\\d)(?!\\d)".freeze
@@ -66,8 +94,11 @@ module References
     DATE_FOUND = /#{DATE}/i
     # Most dates in a law ("op 1 januari 2020", "le 1er janvier") follow no "van" or "du": a short look rules them out.
     CONNECTOR_BEFORE = /(?:van|du|la|l#{APOSTROPHE}|vom)#{SPACE}\z/i
+    # "Not right after a letter", read without /i: in a case-insensitive pattern Ruby's lookbehind fails when a "ß"
+    # stands one or two characters before ("gemäß Artikel 5 des ..." read no article; measured 8 December 2026).
+    NOT_AFTER_LETTER = '(?-i:(?<![[:alpha:]]))'
     KIND_BEFORE = /
-      (?<![[:alpha:]])
+      #{NOT_AFTER_LETTER}
       (?<kind>#{KINDS.map { |kind| kind_pattern(kind) }.join('|')})
       #{SPACE}(?:van|du|de#{SPACE}la|de#{SPACE}l#{APOSTROPHE}|vom)#{SPACE}\z
     /ix
@@ -83,17 +114,20 @@ module References
              '(?:quinquiesdecies|sexiesdecies|septiesdecies|octiesdecies|noviesdecies|quaterdecies|novodecies|' \
              'octodecies|septdecies|duodecies|terdecies|quindecies|sexdecies|undecies|quinquies|quater|sexies|' \
              'septies|octies|novies|decies|vicies|bis|ter)?(?:\/\d+)?'
-    # The parts that may stand between an article's number and the act: "§ 1", "1°", "eerste lid", "alinéa 2", "a)".
+    # The parts that may stand between an article's number and the act: "§ 1", "1°", "eerste lid", "alinéa 2", "a)",
+    # and in German "Absatz 2", "Nr. 3" (with its capital), "Buchstabe a)", "Satz 1".
     PARTS = '(?:,?[[:space:]]*(?:§+[[:space:]]*\d+(?:er)?|\d+°(?:\/\d+)?|[a-z]\)|' \
             '(?:eerste|tweede|derde|vierde|vijfde|zesde|\d+(?:ste|de|e))[[:space:]]+lid|' \
-            '(?:alinéa|al\.)[[:space:]]*\d+(?:er)?|inleidende[[:space:]]+zin|phrase[[:space:]]+liminaire))*'
+            '(?:alinéa|al\.)[[:space:]]*\d+(?:er)?|inleidende[[:space:]]+zin|phrase[[:space:]]+liminaire|' \
+            '(?:Absatz|Abs\.)[[:space:]]*\d+|(?-i:Nr\.)[[:space:]]*\d+|Buchstabe[[:space:]]+[a-z]\)?|Satz[[:space:]]+\d+))*'
     # What may come right before the kind, read at the end of the text before the core: an optional article reference
     # with its parts and connector, then the determiner. Only one article ("artikel", "article", "art.") is linked.
+    # "der" is German ("Artikel 2 der Ordonnanz") and old Dutch ("artikel 2 der wet van ..."), "dem" German.
     CITATION_LEAD = /
       (?:
-        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?\.?
+        (?<article>#{NOT_AFTER_LETTER}(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?\.?
         (?<parts>#{PARTS})
-        ,?[[:space:]]+(?:van|de|du|des)[[:space:]]*
+        ,?[[:space:]]+(?:van|de|du|des|der|dem)[[:space:]]*
       )?
       (?:(?:de|het|la|le|een|une?)[[:space:]]+|l#{APOSTROPHE}[[:space:]]?)?
       \z
@@ -102,7 +136,7 @@ module References
     # "artikel 488, eerste lid, Ger.W.", beside "l'article 275 du CoBAT" and "artikel 7:87 van het WVV".
     ABBREVIATION_LEAD = /
       (?:
-        (?<article>(?<![[:alpha:]])(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?\.?
+        (?<article>#{NOT_AFTER_LETTER}(?:artikel|article|art\.)[[:space:]]+(?<number>#{NUMBER}))(?:er)?\.?
         (?<parts>#{PARTS})
         ,?[[:space:]]+(?:(?:van|de|du|des)[[:space:]]+)?
       )?
@@ -116,6 +150,7 @@ module References
       betreffende tot houdende op inzake over met waarbij omtrent aangaande ter voor
       relative relatif relatives relatifs portant concernant sur visant modifiant instituant fixant creant organisant
       reglant determinant etablissant contenant de pour approuvant coordonnant reglementant
+      uber zur zum betreffend bezuglich hinsichtlich fur zwecks mit
     ].to_set.freeze
 
     # Rows that are not the act itself.
@@ -123,7 +158,9 @@ module References
 
     # Words left out when a citation's subject is compared with a title: articles and the like, which the two often
     # write differently ("sur le financement des Communautés", "relative au financement des Communautés").
-    STOP_WORDS = %w[de het een der den des du la le les l d au aux et en van the a].to_set.freeze
+    STOP_WORDS = %w[
+      de het een der den des du la le les l d au aux et en van the a die das dem und ein eine einer eines einem im vom von
+    ].to_set.freeze
     # How many of the subject's other words, in order, the title must hold among its first ten (the text often runs on
     # into the sentence after the subject: "tot hervorming der instellingen kunnen die personeelsleden ...").
     SUBJECT_WORDS = 2
@@ -275,7 +312,7 @@ module References
     }x
     # A code named without an article is read only after a determiner ("van de Grondwet", "à la Constitution", "du Code
     # des sociétés et des associations"): "Constitution d'une société" at the start of a sentence is not the code.
-    DETERMINER_BEFORE = /(?<![[:alpha:]])(?:de|het|la|le|du|au|l#{APOSTROPHE})[[:space:]]*\z/i
+    DETERMINER_BEFORE = /#{NOT_AFTER_LETTER}(?:de|het|la|le|du|au|l#{APOSTROPHE})[[:space:]]*\z/i
 
     LINK_CLASSES = 'text-(--link-color) hover:text-(--link-hover-color) hover:underline'
     MONTH_WORD = /#{MONTHS.keys.map { |month| Regexp.escape(month) }.join('|')}/i
@@ -364,9 +401,12 @@ module References
 
       # The acts of the citation's date and kind; when the citation gives a subject, those whose title holds it. A
       # subject that opens with "betreffende", "relative" and the like must agree; other words after the date
-      # ("précitée", "en") only help when they do.
+      # ("précitée", "en") only help when they do. A German act needs a subject that agrees: the corpus holds German
+      # texts of only some acts (of 173 dated citations in 186 random German articles, 61 named a date with no German
+      # act of that kind; 8 December 2026), so the only German act of a date may not be the one cited.
       def dated_act(kind, date, subject)
         kind = LawCitationLinking.normalize(kind)
+        kind = GERMAN_KINDS.fetch(kind, kind)
         family = (@by_date[date] || []).select { |_numac, _title, rest| LawCitationLinking.kind_matches?(kind, rest) }
         return if family.empty?
 
@@ -376,7 +416,7 @@ module References
           agreeing = LawCitationLinking.agreeing(family, words, opened)
           return LawCitationLinking.only(agreeing, kind) if agreeing.any? || opened
         end
-        LawCitationLinking.only(family, kind)
+        LawCitationLinking.only(family, kind) unless language_id.to_i == 3
       end
     end
 
@@ -521,20 +561,20 @@ module References
         text.to_s.downcase.gsub(/[[:space:]]+/, ' ').strip
       end
 
-      # A title without its date: "3 juli 1978. - wet betreffende ..." and "(1978-07-03) wet betreffende ..." both give
-      # "wet betreffende ...".
+      # A title without its date: "3 juli 1978. - wet betreffende ...", "(1978-07-03) wet betreffende ..." and the
+      # German "3. juli 1978 - gesetz uber ..." give "wet betreffende ..." and "gesetz uber ...".
       # Justel's notes after the title ("(nota : ...", "<opschrift gewijzigd ...") are left out too.
       def title_rest(normalized_title)
         normalized_title.sub(/\A\(\d{4}-\d{2}-\d{2}\)[[:space:]]*/, '')
-                        .sub(/\A\d{1,2}(?:er)?[[:space:]]+[[:alpha:]]+[[:space:]]+\d{4}\.?[[:space:]]*-[[:space:]]*/, '')
+                        .sub(/\A\d{1,2}(?:er|\.)?[[:space:]]+[[:alpha:]]+[[:space:]]+\d{4}\.?[[:space:]]*-[[:space:]]*/, '')
                         .sub(/[[:space:]]*(?:\((?:nota|note)\b|<).*\z/, '')
       end
 
       def exact_kind?(kind, rest) = rest.match?(/\A#{Regexp.escape(kind)}(?![[:alpha:]-])/)
 
-      # The title is of the cited kind: exactly, or as one of its family. A generic kind ("besluit", "arrêté") stands
-      # for every kind of decision; "wet" and "loi" for every law ("organieke wet", "programmawet", "loi spéciale",
-      # "loi-programme").
+      # The title is of the cited kind: exactly, or as one of its family. A generic kind ("besluit", "arrêté",
+      # "Erlass") stands for every kind of decision; "wet", "loi" and "Gesetz" for every law ("organieke wet",
+      # "programmawet", "loi spéciale", "loi-programme", "Programmgesetz"); "Dekret" for "Programmdekret".
       def kind_matches?(kind, rest)
         return true if exact_kind?(kind, rest)
 
@@ -543,6 +583,9 @@ module References
         when 'arrete' then rest.match?(/\Aarrete(?![[:alpha:]])/)
         when 'wet' then rest.match?(/\A(?:[[:alpha:]]+[[:space:]]+)?[[:alpha:]]*wet(?![[:alpha:]])/)
         when 'loi' then rest.match?(/\A(?:[[:alpha:]]+[[:space:]]+)?loi(?![[:alpha:]])/)
+        when 'gesetz' then rest.match?(/\A(?:[[:alpha:]]+[[:space:]]+)?[[:alpha:]]*gesetz(?![[:alpha:]])/)
+        when 'erlass' then rest.match?(/\A(?:[[:alpha:]]+[[:space:]]+)?erlass(?![[:alpha:]])/)
+        when 'dekret' then rest.match?(/\A[[:alpha:]]*dekret(?![[:alpha:]])/)
         else false
         end
       end

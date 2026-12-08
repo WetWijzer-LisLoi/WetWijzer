@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.20] - 2026-12-08
+
+### Added
+
+- A German text links the act it cites by its date ("Artikel 19 des Gesetzes vom 16. April 1963 über die soziale Wiedereingliederung der Behinderten") to that act's German text, and the article named before it, when the corpus holds the German text and the subject the citation gives agrees with its title. The kinds are read as German inflects them ("des Königlichen Erlasses", "des Dekrets", "des Erlasses der Regierung"), with German parts ("Absatz 1", "Nr. 6").
+
+### Fixed
+
+- An article cited with the old Dutch genitive ("artikel 17 der wet van 5 juli 1956") links its article.
+
 ## [1.3.19] - 2026-12-08
 
 ### Added
