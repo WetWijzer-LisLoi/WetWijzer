@@ -72,7 +72,9 @@ module References
       #{SPACE}(?:van|du|de#{SPACE}la|de#{SPACE}l#{APOSTROPHE}|vom)#{SPACE}\z
     /ix
 
-    NUMBER = '\d+(?:[.:\/]\d+)*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?(?:\/\d+)?'
+    # An article's number, also with the book in Roman numerals before it, as the Code of Economic Law numbers its
+    # articles ("XI.66").
+    NUMBER = '(?:[IVXL]+\.)?\d+(?:[.:\/]\d+)*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?(?:\/\d+)?'
     # The parts that may stand between an article's number and the act: "§ 1", "1°", "eerste lid", "alinéa 2", "a)".
     PARTS = '(?:,?[[:space:]]*(?:§+[[:space:]]*\d+(?:er)?|\d+°(?:\/\d+)?|[a-z]\)|' \
             '(?:eerste|tweede|derde|vierde|vijfde|zesde|\d+(?:ste|de|e))[[:space:]]+lid|' \
@@ -110,9 +112,10 @@ module References
     # Codes cited by name, with the acts that make them up in the corpus: their parts or books, read on production on
     # 8 December 2026, translations, coordinations and separately cited sections (the lease and mortgage laws inside
     # the old Civil Code) left out. A reference to one of their articles leads to the one part whose page has that
-    # article; a code named without an article, or an article two parts have, stays text. The Criminal Code is not
-    # here: the corpus holds the code of 1867, repealed in 2026, and of the code of 2024 only its German translation,
-    # so a reference to the new code could land on the old one.
+    # article; an article two parts have, or one no part has, stays text. A code named without an article ("de Vlaamse
+    # Codex Ruimtelijke Ordening") leads to the code when it is one act (Index#code_act). The Criminal Code is not
+    # here: the code of 1867 is repealed from 1 September 2026, and the code of 2024 is held inside the acts that
+    # enacted its books, beside their own articles, so an article number a text gives may belong to either code.
     JUDICIAL_CODE = %w[1967101052 1967101053 1967101054 1967101055 1967101056 1967101057 1967101063 1967101064].freeze
     CIVIL_CODE = %w[1804032150 1804032151 1804032152 1804032153 1804032154 1804032155 1804032156 2022A32057 2022A30600
                     2022B30600 2020A20347 2022A32058 2024A01600 2026A05775 2019A12168 2025A05089].freeze
@@ -120,6 +123,15 @@ module References
     # The coordinated Constitution of 17 February 1994 renumbered every article: an act from before then cites the
     # former numbers (its article 6 is today's article 10), so its references are not linked (see Index#code_part).
     CONSTITUTION = %w[1994021048].freeze
+    # The Walloon Code of Social Action and Health: its part made by decree and its regulatory part, both numbered
+    # from article 1.
+    WALLOON_SOCIAL_ACTION_CODE = %w[2011A27223 2013A27132].freeze
+    # The codes added on 8 December 2026, the most often named in production articles after those above (a full-text
+    # count of the articles that name each), read on production that day: the act whose page holds the code's
+    # articles, not the act that enacted it. Left out: the Nieuwe Gemeentewet (a general, a Flemish and a Brussels
+    # version, 1988062450, 1988062453 and 1988062452), the Brussels Housing Code (two versions), the Walloon Code of
+    # Territorial Development and the Walloon Environment Code (parts whose article numbers the page's anchors do not
+    # keep, or that several parts share).
     CODES = {
       'Gerechtelijk Wetboek' => JUDICIAL_CODE, 'Code judiciaire' => JUDICIAL_CODE,
       'Burgerlijk Wetboek' => CIVIL_CODE, 'Code civil' => CIVIL_CODE,
@@ -129,15 +141,41 @@ module References
       "Code flamand de l'aménagement du territoire" => %w[2009A35738],
       'Wetboek van vennootschappen en verenigingen' => %w[2019A40586],
       'Code des sociétés et des associations' => %w[2019A40586],
-      'Sociaal Strafwetboek' => %w[2010A09589], 'Code pénal social' => %w[2010A09589]
+      'Sociaal Strafwetboek' => %w[2010A09589], 'Code pénal social' => %w[2010A09589],
+      'Wetboek van economisch recht' => %w[2013A11134], 'Code de droit économique' => %w[2013A11134],
+      # The Companies Code of 1999, repealed from 1 May 2019 by the code above; the longer name is read first.
+      'Wetboek van vennootschappen' => %w[1999A09646], 'Code des sociétés' => %w[1999A09646],
+      'Kieswetboek' => %w[1894041255], 'Code électoral' => %w[1894041255],
+      # Another act ("Code électoral communal bruxellois"): read so that it is not taken for the Electoral Code.
+      'Code électoral communal' => [],
+      'Spoorcodex' => %w[2013014641], 'Code ferroviaire' => %w[2013014641],
+      'Wetboek van internationaal privaatrecht' => %w[2004009511], 'Code de droit international privé' => %w[2004009511],
+      'Wetboek van de Belgische nationaliteit' => %w[1984900065], 'Code de la nationalité belge' => %w[1984900065],
+      'Consulair Wetboek' => %w[2014A15009], 'Code consulaire' => %w[2014A15009],
+      'Militair Strafwetboek' => %w[1870052751], 'Code pénal militaire' => %w[1870052751],
+      'Veldwetboek' => %w[1886100750], 'Code rural' => %w[1886100750],
+      # Its articles ("L1122-30") have no anchor of their own on its page (ApplicationHelper#article_id_from_toc_line
+      # keeps "art-l1122"), so only the code's name is linked.
+      'Wetboek van de plaatselijke democratie en de decentralisatie' => %w[2004A27184],
+      'Wetboek van de plaatselijke democratie en decentralisatie' => %w[2004A27184],
+      'Code de la démocratie locale et de la décentralisation' => %w[2004A27184],
+      'Brussels Wetboek van Ruimtelijke Ordening' => %w[2004A31182],
+      "Code bruxellois de l'aménagement du territoire" => %w[2004A31182],
+      'Waals Wetboek van Sociale Actie en Gezondheid' => WALLOON_SOCIAL_ACTION_CODE,
+      "Code wallon de l'action sociale et de la santé" => WALLOON_SOCIAL_ACTION_CODE,
+      "Code réglementaire wallon de l'action sociale et de la santé" => %w[2013A27132]
     }.freeze
     # A code's name as a pattern: its first letter as written ("Constitution", not "la constitution d'une société"),
     # the rest in any case.
     def self.code_pattern(name)
       "(?-i:#{Regexp.escape(name[0])})(?i:#{kind_pattern(name[1..].downcase)})"
     end
-    CODE_HINT = /Wetboek|Code|Grondwet|Constitution|Codex/
+    # "Kieswetboek", "Spoorcodex": the hint is read in any case.
+    CODE_HINT = /wetboek|code|grondwet|constitution|codex/i
     CODE_FOUND = /(?<![[:alpha:]])(?<code>#{CODES.keys.sort_by { |name| -name.length }.map { |name| code_pattern(name) }.join('|')})(?![[:alpha:]])/
+    # A code named without an article is read only after a determiner ("van de Grondwet", "à la Constitution", "du Code
+    # des sociétés et des associations"): "Constitution d'une société" at the start of a sentence is not the code.
+    DETERMINER_BEFORE = /(?<![[:alpha:]])(?:de|het|la|le|du|au|l#{APOSTROPHE})[[:space:]]*\z/i
 
     LINK_CLASSES = 'text-(--link-color) hover:text-(--link-hover-color) hover:underline'
     MONTH_WORD = /#{MONTHS.keys.map { |month| Regexp.escape(month) }.join('|')}/i
@@ -165,10 +203,36 @@ module References
       # The one part of a cited code whose page has the article, as [numac, the code's name], or nil.
       def code_part(name, anchor)
         numacs = LawCitationLinking.code_numacs(name)
-        return if numacs.equal?(CONSTITUTION) && own_numac[/\A\d{4}/].to_i.between?(1800, 1993)
+        return if renumbered_constitution?(numacs)
 
-        holding = numacs.select { |numac| anchors.fetch(numac, nil)&.include?(anchor) }
+        holding = numacs.select { |numac| article_id(numac, anchor) }
         holding.size == 1 ? [holding.first, name] : nil
+      end
+
+      # The id the act's page gives the article, or nil: the anchor itself ("art-39"), or for a first article the
+      # French "art-1er" (Justel titles it "Art. 1er", and the text cites "l'article 1er").
+      def article_id(numac, anchor)
+        ids = anchors.fetch(numac, nil)
+        return unless ids
+        return anchor if ids.include?(anchor)
+
+        'art-1er' if anchor == 'art-1' && ids.include?('art-1er')
+      end
+
+      # A code named without an article, as [numac, the code's name], when the code is one act: the Flemish Spatial
+      # Planning Code, the Code of Companies and Associations, the Social Criminal Code and the Constitution. A code in
+      # parts has no one page to lead to.
+      def code_act(name)
+        numacs = LawCitationLinking.code_numacs(name)
+        return unless numacs.size == 1 && !renumbered_constitution?(numacs)
+
+        [numacs.first, name]
+      end
+
+      # The page's act is from before the coordinated Constitution of 17 February 1994, which renumbered every article:
+      # its references to the Constitution are not linked, its own text calls the former one by that name.
+      def renumbered_constitution?(numacs)
+        numacs.equal?(CONSTITUTION) && own_numac[/\A\d{4}/].to_i.between?(1800, 1993)
       end
 
       # The one act a citation names, as [numac, title], or nil. The acts of that date and kind; when the citation
@@ -210,7 +274,8 @@ module References
       cited = citations.filter_map do |cite|
         cite[:lead]&.[](:number) && index.resolve(cite[:kind], cite[:date], cite[:subject])&.first
       end
-      parts = codes.flat_map { |cite| LawCitationLinking.code_numacs(cite[:code]) }
+      # A code named without an article needs no article titles.
+      parts = codes.select { |cite| cite[:lead][:number] }.flat_map { |cite| LawCitationLinking.code_numacs(cite[:code]) }
       index.anchors = law_citation_anchors((cited.uniq.first(MAX_ANCHOR_ACTS) + parts).uniq, language_id)
       @law_citation_index = index
     rescue ActiveRecord::ActiveRecordError => e
@@ -254,8 +319,8 @@ module References
 
     # One run of text between tags, already escaped, with each citation the index resolves linked: the act from its
     # kind to its date ("wet van 3 juli 1978") or a code's name, and the article named before it ("artikel 39") when
-    # that act's page has the article. A code is linked only through one of its articles. On the page's own act only
-    # the article is linked, as an anchor on the page.
+    # that act's page has the article. A code in parts is linked only through one of its articles. On the page's own
+    # act only the article is linked, as an anchor on the page.
     def link_law_citations_in_text(text, index)
       out = +''
       cursor = 0
@@ -279,11 +344,15 @@ module References
       out << text[cursor..].to_s
     end
 
-    # The act a citation names, as [numac, title]: by its kind and date, or the part of the code holding its article.
+    # The act a citation names, as [numac, title]: by its kind and date, the part of the code holding its article, or a
+    # code named without an article.
     def law_citation_act(cite, index)
       return index.resolve(cite[:kind], cite[:date], cite[:subject]) unless cite[:code]
 
-      index.code_part(cite[:code], "art-#{normalize_article_token(cite[:lead][:number])}")
+      number = cite[:lead][:number]
+      return index.code_act(cite[:code]) unless number
+
+      index.code_part(cite[:code], "art-#{normalize_article_token(number)}")
     end
 
     # The range of the article reference before a citation ("artikel 39") and its anchor on the act's page, when the
@@ -293,8 +362,8 @@ module References
       number = lead && lead[:number]
       return unless number
 
-      anchor = "art-#{normalize_article_token(number)}"
-      return unless index.anchors.fetch(numac, nil)&.include?(anchor)
+      anchor = index.article_id(numac, "art-#{normalize_article_token(number)}")
+      return unless anchor
 
       [(cite[:lead_start] + lead.begin(:article))...(cite[:lead_start] + lead.end(:article)), anchor]
     end
@@ -415,7 +484,8 @@ module References
       def code_key(name) = normalize(name.to_s.gsub(/&#?[[:alnum:]]+;/, ' ')).gsub(/[^[:alnum:]]+/, '')
 
       # The codes a text names right after an article ("artikel 1.1.2, 7°, van de Vlaamse Codex Ruimtelijke Ordening",
-      # "l'article 1382 du Code civil"): [{ core: range of the name, code:, lead: (CITATION_LEAD match), lead_start: }].
+      # "l'article 1382 du Code civil"), and the codes of one act named after a determiner ("het Wetboek van
+      # vennootschappen en verenigingen"): [{ core: range of the name, code:, lead: (CITATION_LEAD match), lead_start: }].
       def scan_code_citations(text)
         return [] unless text.match?(CODE_HINT)
 
@@ -424,7 +494,8 @@ module References
           name = Regexp.last_match
           before = text[[0, name.begin(0) - 160].max...name.begin(0)]
           lead = before.match(CITATION_LEAD)
-          next unless lead && lead[:number]
+          next unless lead
+          next unless lead[:number] || (code_numacs(name[:code]).size == 1 && before.match?(DETERMINER_BEFORE))
 
           found << { core: name.begin(0)...name.end(0), code: name[:code], lead: lead,
                      lead_start: name.begin(0) - before.length }

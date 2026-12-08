@@ -8,6 +8,18 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.14] - 2026-12-08
+
+### Added
+
+- The Classic page links the acts and articles a law's text cites, as the modern page has done since 1.3.12.
+- A code of one act named without an article ("de Vlaamse Codex Ruimtelijke Ordening", "du Code des sociétés et des associations", "de Grondwet" in an act from 1994 on) is a link to the code. A code in parts named without an article stays text.
+- More codes are linked by name, with their articles: the Code of Economic Law (its articles numbered by book, "artikel XI.66"), the Companies Code of 1999, the Electoral Code, the Rail Code, the Code of Private International Law, the Belgian Nationality Code, the Consular Code, the Military Criminal Code, the Rural Code, the Brussels Spatial Planning Code (CoBAT), the Walloon Code of Social Action and Health, and by name only the Walloon Code of Local Democracy and Decentralisation.
+
+### Fixed
+
+- A French first article cited as "l'article 1er" now links to that article: Justel titles it "Art. 1er", and the link looked for article 1.
+
 ## [1.3.13] - 2026-12-08
 
 ### Fixed

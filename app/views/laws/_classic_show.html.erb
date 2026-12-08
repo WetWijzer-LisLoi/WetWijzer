@@ -164,6 +164,9 @@
 <h2 id="law-text" class="classic-law-text-heading"><%= t(:articles_text).capitalize %></h2>
 
 <% if @articles.present? %>
+  <%# Open item 57: the acts these texts cite, read once for the page and linked in each article's text below, as on
+      the modern page (ReferencesHelper#apply_content_formatting). %>
+  <% prefetch_law_citations(@articles.map(&:article_text), @language_id, own_numac: @content&.legislation_numac || params[:numac]) %>
   <% canonical_ids = body_ids.to_set %>
   <% @articles.each_with_index do |article, index| %>
     <% anchor = anchors[index] %>
@@ -195,7 +198,7 @@
           <% if @reviewed_article_holds&.include?(article.article_title) %>
             <p role="status"><%= t('reviewed_history.source_changed') %></p>
           <% else %>
-            <%= classic_contain_tables(safe_db_content(article.article_text.to_s, art_type)) %>
+            <%= classic_contain_tables(linkify_law_citations(safe_db_content(article.article_text.to_s, art_type))) %>
           <% end %>
         </div>
         <% if reviewed_variant %>
