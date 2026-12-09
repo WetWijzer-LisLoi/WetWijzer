@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.23] - 2026-12-09
+
+### Fixed
+
+- The law page shows 47 more articles of the Flemish Spatial Planning Code as in force, in Dutch and in French. The decree of 26 April 2024 changed or repealed them on 1 April 2026: the enforcement title (6.1.1 to 6.3.17), and 1.4.9, 5.1.2, 5.2.5, 5.2.6 and 7.7.2 to 7.7.10. Justel still gives their former wording and prints the text in force apart, as future law; 36 of them are repealed. Each now shows that text under the article's own number, with a note naming the decree's article. The Dutch was checked against the Flemish Codex and the French against the decree. Justel's text comes back by itself when Justel changes either row.
+
 ## [1.3.22] - 2026-12-09
 
 ### Fixed
