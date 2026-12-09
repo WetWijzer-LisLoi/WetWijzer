@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.22] - 2026-12-09
+
+### Fixed
+
+- The law page shows article 6.2.1 of the Flemish Spatial Planning Code (the urban planning offences) as in force since 14 August 2026, in Dutch and in French. Justel's consolidated text still gives the wording that article 67 of the decree of 26 April 2024 replaced on 1 April 2026, with point 6°/1 of the decree of 3 July 2026 added to it, and prints article 67's change apart, as future law; in French that row applies article 67 only in part. The page now shows, in place of both rows, the text composed from those two articles and checked against the Flemish Codex, with a note that names them. Justel's text comes back by itself when Justel changes either row.
+
 ## [1.3.21] - 2026-12-08
 
 ### Fixed

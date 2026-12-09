@@ -431,6 +431,9 @@ class LawsController < ApplicationController
     # Materialize with .to_a to prevent re-querying on each iteration in the view
     # (the view iterates articles 3+ times: references check, doc number prefetch, main render loop)
     @articles = Article.where(language_id: @language_id, content_numac: params[:numac]).in_document_order.to_a
+    # Open item 59: an article Justel's consolidation left behind gets its reviewed wording (in memory only) before
+    # the digest below, so the cached page changes with it.
+    @reviewed_wordings = ReviewedWording.apply!(@articles, params[:numac], @language_id)
     # Content signal for the fragment cache and the ETag, computed once here
     # because the rows are in memory anyway (see CacheVersionHelper).
     @articles_digest = CacheVersionHelper.rows_cache_version(@articles)

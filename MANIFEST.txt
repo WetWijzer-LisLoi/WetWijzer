@@ -297,6 +297,7 @@ app/models/pending_second_factor_challenge.rb
 app/models/platform_invoice.rb
 app/models/readonly_record.rb
 app/models/reviewed_article_edition.rb
+app/models/reviewed_wording.rb
 app/models/sample_question_click.rb
 app/models/saved_answer.rb
 app/models/subscription.rb
@@ -623,6 +624,7 @@ app/views/laws/_popular_laws.html.erb
 app/views/laws/_related_sources.html.erb
 app/views/laws/_related_sources_card.html.erb
 app/views/laws/_related_sources_content.html.erb
+app/views/laws/_reviewed_wording_notice.html.erb
 app/views/laws/_search_field_choices.html.erb
 app/views/laws/_search_hints.html.erb
 app/views/laws/_search_results.html.erb
@@ -824,6 +826,7 @@ config/locales/public_ui_accessibility_labels.yml
 config/locales/pwa.yml
 config/locales/research_depth.yml
 config/locales/reviewed_article_history.yml
+config/locales/reviewed_wording.yml
 config/locales/search_fields.yml
 config/locales/search_sources.yml
 config/locales/site_tour.yml
@@ -845,6 +848,7 @@ config/quality/retrieval_recall_fixture_v1.json
 config/queue.yml
 config/recurring.yml
 config/regional_faiss_health_contract_v1.json
+config/reviewed_wordings.json
 config/route_security_matrix.yml
 config/routes.rb
 config/schedule.rb

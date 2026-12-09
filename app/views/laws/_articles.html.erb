@@ -425,6 +425,14 @@
                 <% end %>
               <% end %>
             <% end %>
+            <%# A row a reviewed wording folds in (ReviewedWording) keeps its anchors here, for the TOC and old links. %>
+            <% @reviewed_wordings&.folded_into(article.article_title)&.each do |folded_row| %>
+              <% [article_permalink_for(folded_row), *reviewed_article_aliases([folded_row.article_title, folded_row.id])].uniq.each do |old_anchor| %>
+                <% if !real_article_ids.include?(old_anchor) && emitted_article_ids.add?(old_anchor) %>
+                  <span id="<%= old_anchor %>" class="block h-0 scroll-mt-24" aria-hidden="true"></span>
+                <% end %>
+              <% end %>
+            <% end %>
             <% # Add a base-ID alias anchor for variant articles so TOC links (which lack variant info) still work %>
             <% base_permalink = permalink.sub(LawsHelper::ARTICLE_VARIANT_SUFFIX, '') %>
             <% if base_permalink != permalink && !real_article_ids.include?(base_permalink) && emitted_article_ids.add?(base_permalink) %>
@@ -457,6 +465,9 @@
                              live: [article.article_text, article.article_title, article.article_type] %>
                 <% else %>
                   <%= print_article(article.article_text, article.article_title, article.article_type, source_numac: article.content_numac) %>
+                  <% if (wording = @reviewed_wordings&.entry(article.article_title)) %>
+                    <%= render 'laws/reviewed_wording_notice', wording: wording %>
+                  <% end %>
                 <% end %>
               </div>
             </div>

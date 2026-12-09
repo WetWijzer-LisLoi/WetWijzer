@@ -154,6 +154,9 @@ module CacheVersionHelper
     app/helpers/laws_helper.rb
     app/helpers/article_references_helper.rb
     app/services/law_toc_entries.rb
+    app/models/reviewed_wording.rb
+    config/reviewed_wordings.json
+    config/locales/reviewed_wording.yml
   ].freeze
 
   # The home page's popular-laws and concordance block renders through its own

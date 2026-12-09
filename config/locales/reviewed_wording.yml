@@ -1,0 +1,32 @@
+nl:
+  reviewed_wording:
+    date_format: "%-d %B %Y"
+    title: "Herziene tekst."
+    notice: "De gecoördineerde tekst van Justel bevat %{omitted}, in werking sinds %{date}, nog niet. Deze tekst past de wijzigende bepalingen toe:"
+    act: "artikel %{article} van het decreet van %{date}"
+    act_link: "Decreet van %{date}, art. %{article}"
+    codex: "Vlaamse Codex op %{date} (NL)"
+fr:
+  reviewed_wording:
+    date_format: "%-d %B %Y"
+    title: "Texte revu."
+    notice: "Le texte coordonné de Justel n’intègre pas encore %{omitted}, en vigueur depuis le %{date}. Ce texte applique les dispositions modificatives :"
+    act: "l’article %{article} du décret du %{date}"
+    act_link: "Décret du %{date}, art. %{article}"
+    codex: "Vlaamse Codex au %{date} (NL)"
+de:
+  reviewed_wording:
+    date_format: "%-d. %B %Y"
+    title: "Geprüfter Wortlaut."
+    notice: "Der koordinierte Text von Justel enthält %{omitted}, in Kraft seit dem %{date}, noch nicht. Dieser Wortlaut wendet die Änderungsbestimmungen an:"
+    act: "Artikel %{article} des Dekrets vom %{date}"
+    act_link: "Dekret vom %{date}, Art. %{article}"
+    codex: "Vlaamse Codex am %{date} (NL)"
+en:
+  reviewed_wording:
+    date_format: "%B %-d, %Y"
+    title: "Reviewed wording."
+    notice: "Justel's consolidated text does not yet include %{omitted}, in force since %{date}. This wording applies the amending provisions:"
+    act: "article %{article} of the decree of %{date}"
+    act_link: "Decree of %{date}, art. %{article}"
+    codex: "Flemish Codex on %{date} (NL)"
