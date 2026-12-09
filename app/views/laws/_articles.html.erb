@@ -345,7 +345,8 @@
         <% cache_if @article_exdec_mapping.blank? && @history_pilot.nil?,
                     ["law_articles", "v8", content&.legislation_numac || params[:numac], @language_id, I18n.locale,
                      @show_colors, @law&.justel.to_s, @reviewed_article_links, @reviewed_article_holds&.to_a&.sort,
-                     @articles_digest || rows_cache_version(articles), laws_links_version, render_code_version],
+                     @articles_digest || rows_cache_version(articles), laws_links_version,
+                     (german_rows_version if @language_id.to_i == HasLanguage::GERMAN_LANGUAGE_ID), render_code_version],
                     expires_in: 7.days do %>
       <%# Use short canonical article ids (e.g., "art-1") for anchors %>
 

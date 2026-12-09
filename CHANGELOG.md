@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.27] - 2026-12-09
+
+### Fixed
+
+- A German law page links a code the German site has just added in German straight away. The page cache now also follows the German texts, so a page cached before a code arrived no longer keeps its old links for up to a week, and browsers holding the page fetch it anew.
+
 ## [1.3.26] - 2026-12-09
 
 ### Added

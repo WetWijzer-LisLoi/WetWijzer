@@ -308,6 +308,8 @@ class LawsController < ApplicationController
     expires_in 1.hour, public: true
     return unless stale?(etag: ['law_articles_v3', CacheVersionHelper.render_code_version, params[:numac], @language_id, @articles_digest,
                                 @exdec_count.to_i, CacheVersionHelper.laws_links_version,
+                                # a German page's links to the codes' German texts (open items 57 and 62)
+                                (CacheVersionHelper.german_rows_version if @language_id.to_i == HasLanguage::GERMAN_LANGUAGE_ID),
                                 # the abolished / no-articles branch renders these from the law row
                                 CacheVersionHelper.text_cache_version(@law&.justel, @law&.is_abolished, @law&.repeal_info)])
 

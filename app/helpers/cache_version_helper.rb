@@ -121,6 +121,20 @@ module CacheVersionHelper
     '0'
   end
 
+  # Stamp for the German texts a German law page links its codes to (open items 57 and 62): their articles' anchors
+  # come from rows the page does not load. A merge of German rows changes their count or their latest updated_at (the
+  # merge stamps the rows it writes), so a citing German page takes a newly merged code's anchors at once instead of
+  # when its fragment expires. In the German pages' key only: a German merge leaves the Dutch and French caches warm.
+  # The aggregate reads the language and date index (18 ms on production, 9 December 2026), once a minute.
+  def german_rows_version
+    Rails.cache.fetch('cache_version/german_rows', expires_in: 60.seconds) do
+      row = Legislation.where(language_id: HasLanguage::GERMAN_LANGUAGE_ID).pick(Arel.sql('COUNT(*), MAX(updated_at)'))
+      "#{row&.first}-#{row&.last}"
+    end
+  rescue StandardError
+    '0'
+  end
+
   # Mtime stamp over arbitrary files (other corpora, YAML data files). Missing
   # files contribute 0 rather than raising: a missing corpus is already handled
   # by the block that reads it, and must not take the page down through its key.
