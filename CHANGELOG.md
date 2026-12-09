@@ -8,6 +8,22 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.28] - 2026-12-09
+
+### Added
+
+- The German import reads the Judicial Code, which the federal translation service offers as a PDF only, from the layout of its pages: a line the PDF splits at a wide gap is one line again, a paragraph ends where its layout ends it, and a word hyphenated at a line's end is joined, while a compound such as "Arbeits- und Sozialgerichte" keeps its hyphen.
+- An article a code inserts from a date still to come opens its own row, with the sentence that announces it, as the Dutch and French texts hold it.
+- The Code of Criminal Procedure's Book II Title II, whose file writes its article heads without a dash, has its German text: such a head is read where the Dutch articles of the code's parts guide it.
+
+### Fixed
+
+- A code's file that carries a second act is split by the order of its articles, not by their numbers alone. The Code of Criminal Procedure's file holds the Preliminary Title between the Code's first lines and its Book I, both numbering their articles 8 to 32; the German Code showed the Preliminary Title's articles under those numbers. The Preliminary Title now has its own German text, and so does the Mortgage Law of 1851, whose articles the old Civil Code's German Book I showed where its own were missing.
+- A note on an article numbered with a hyphen or a period ("[Art. 344-3 eingefügt durch ...]", "[Art. I.2. einziger Absatz ... aufgehoben durch ...]") is no longer read as the head of another article, so the article keeps its note.
+- The headings of an act the German site does not hold (the old Civil Code's lease and pledge rules) no longer open the part that follows them.
+- An article whose Dutch number is written unusually ("Art. 1701/1", "Art.46BIS/1", "Art.8.1.") is matched to its German text.
+- A German article that the Dutch and French texts mark repealed, the repeal in effect, is no longer shown unless the German text marks the repeal too. A consolidated translation can lag behind a repeal: on 9 December 75 German articles still printed a text the law had repealed, one of them since 2016.
+
 ## [1.3.27] - 2026-12-09
 
 ### Fixed
