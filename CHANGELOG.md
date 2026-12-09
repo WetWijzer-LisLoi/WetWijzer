@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.29] - 2026-12-09
+
+### Fixed
+
+- The chatbot reads an article of the Flemish Codex Spatial Planning in the reviewed wording its law page shows, where Justel's consolidation omits an amendment in force: once, as the version in force since the day the amendment took effect, instead of the former wording beside a future block that is not the text in force either. As on the law page, a wording applies only while the Justel rows it was composed from are stored as reviewed.
+
 ## [1.3.28] - 2026-12-09
 
 ### Added

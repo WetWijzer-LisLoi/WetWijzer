@@ -3689,10 +3689,16 @@ module LegalChatbot
 
     def sanitize_future_law(articles)
       rows = self.class.without_review_holds(Array(articles))
+      reviewed = reviewed_wordings_for(rows)
       as_of = Date.current
-      versions = commenced_versions_for(rows, as_of: as_of)
+      versions = commenced_versions_for(rows.reject { |article| reviewed.key?(reviewed_key(article)) }, as_of: as_of)
       emitted = Set.new
       rows.filter_map do |article|
+        if (entry = reviewed[reviewed_key(article)])
+          next unless emitted.add?([:reviewed, entry.numac, entry.language_id, entry.article_title])
+
+          next reviewed_version(article, entry)
+        end
         key = future_law_key(article)
         version = versions[key]
         if LegalChatbot::FutureLaw.variant_future?(article[:article_variant]) ||
@@ -3712,6 +3718,59 @@ module LegalChatbot
 
         in_force_article(article, as_of)
       end
+    end
+
+    # Open item 59: an article the law page shows in a reviewed wording (ReviewedWording, config/reviewed_wordings.json:
+    # 48 VCRO articles whose Justel consolidation omits an amendment in force) reaches the model in that wording too,
+    # once, under its plain title, in place of the Justel rows it was composed from. Those are the plain row and the
+    # future-labelled row it folds in, which the future-law keys keep apart ("Art.6_2.1.TOEKOMSTIG_RECHT" is art6_21,
+    # the plain row art621): until 9 December 2026 the model read the former wording of art. 6.2.1 and a future block
+    # without the change of 3 July 2026 side by side, and neither is the text in force. As on the page, a wording
+    # applies only while every row it pins is stored exactly as reviewed. Returns { reviewed_key => entry }.
+    def reviewed_wordings_for(rows)
+      found = {}
+      rows.map { |article| [article[:numac].to_s, article[:language_id].to_i] }.uniq.each do |numac, language|
+        entries = ReviewedWording.entries.select { |entry| entry.numac == numac && entry.language_id == language }
+        next if entries.empty?
+
+        stored = reviewed_rows_for(numac, language, entries.flat_map { |entry| entry.pins.keys }.uniq)
+                 .group_by(&:article_title)
+        entries.each do |entry|
+          next unless entry.applies_to?(stored)
+
+          ([entry.article_title] + entry.folds).each do |title|
+            found[reviewed_key(numac: numac, language_id: language, article_title: title)] = entry
+          end
+        end
+      end
+      found
+    end
+
+    # The stored rows a reviewed wording pins (one query per law and language that has wordings).
+    def reviewed_rows_for(numac, language, titles)
+      Article.where(content_numac: numac, language_id: language, article_title: titles).to_a
+    end
+
+    def reviewed_key(article)
+      [article[:numac].to_s, article[:language_id].to_i,
+       LegalChatbot::FutureLaw.title_key(LegalChatbot::FutureLaw.base_title(article[:article_title]))]
+    end
+
+    # A reviewed wording that repeals the whole article ("Art. 6.2.3. <Opgeheven bij DVR 2024-04-26/52, ...>": 36 of
+    # the 48, the VCRO's enforcement articles, which the framework decree replaced from 1 April 2026).
+    # The French rows put no-break spaces before the repeal ("Art. 6.1.1.\n  <Abrogé par DCFL ..."), which \s does
+    # not match.
+    REVIEWED_REPEAL = /\A[[:space:]]*(?:Art(?:ikel|icle)?\.?[[:space:]]*)?[^[:space:]]+?\.?[[:space:]]*
+                       (?:<[[:space:]]*(?:Opgeheven[[:space:]]+bij|Abrogé[[:space:]]+par)\b|
+                          \([[:space:]]*(?:opgeheven|abrogé)[[:space:]]*\))/ix
+
+    # The reviewed wording as the version in force since the day it took effect (the header line says so); a repeal is
+    # flagged as Justel's consolidated repeals are, so it is no evidence and carries the repeal warning.
+    def reviewed_version(article, entry)
+      article.merge(article_title: entry.article_title, article_text: entry.text, article_variant: nil,
+                    commenced_amendment: true, commenced_on: entry.since, future_amendment: false,
+                    future_effective_date: nil, uncommenced_insertion: false, reviewed_wording: true,
+                    is_abolished: entry.text.match?(REVIEWED_REPEAL))
     end
 
     # One row's text in force: its in-force half with the pending block flagged, a future block whose
