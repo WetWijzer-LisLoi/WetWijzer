@@ -49,6 +49,10 @@ Justel: <%= @law.justel %>
 <%= article.article_title.strip %>
 <%- end -%>
 <%= raw html_to_plain_text(body).gsub(/\r\n?/, "\n").gsub(/\n{3,}/, "\n\n").strip %>
+<%- if (wording = @reviewed_wordings&.entry(article.article_title)) -%>
+
+<%= raw wording.note %>
+<%- end -%>
 
 <%- end -%>
 <%- end -%>

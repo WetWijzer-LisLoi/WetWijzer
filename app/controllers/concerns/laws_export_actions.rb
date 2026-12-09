@@ -18,7 +18,7 @@ module LawsExportActions
     return export_word_fisconet if @is_fisconet
 
     load_articles_data
-    @articles = reviewed_export_articles(@articles, @language_id, plain: false)
+    @articles = reviewed_export_articles(@articles, @language_id, plain: false, wordings: @reviewed_wordings)
 
     unless @articles.present?
       SecurityLog.warn('law_export_empty', request: request, format: 'word', numac: params[:numac])
@@ -57,8 +57,10 @@ module LawsExportActions
   def export_word_compare
     law_nl = Legislation.find_by(numac: params[:numac], language_id: 1)
     law_fr = Legislation.find_by(numac: params[:numac], language_id: 2)
-    articles_nl = reviewed_export_articles(Article.for_language_and_content(1, params[:numac]), 1, plain: false)
-    articles_fr = reviewed_export_articles(Article.for_language_and_content(2, params[:numac]), 2, plain: false)
+    rows, wordings = reviewed_comparison(params[:numac], Article.for_language_and_content(1, params[:numac]),
+                                         Article.for_language_and_content(2, params[:numac]))
+    articles_nl = reviewed_export_articles(rows[1], 1, plain: false, wordings: wordings[1])
+    articles_fr = reviewed_export_articles(rows[2], 2, plain: false, wordings: wordings[2])
 
     unless articles_nl.present? || articles_fr.present?
       redirect_to root_path, alert: t('laws.no_articles_to_export', default: 'Deze wet heeft geen artikelen om te exporteren.')
@@ -107,7 +109,7 @@ module LawsExportActions
     return export_typst_fisconet if @is_fisconet
 
     load_articles_data
-    @articles = reviewed_export_articles(@articles, @language_id, plain: true)
+    @articles = reviewed_export_articles(@articles, @language_id, plain: true, wordings: @reviewed_wordings)
 
     unless @articles.present?
       SecurityLog.warn('law_export_empty', request: request, format: 'typst', numac: params[:numac])
@@ -142,8 +144,10 @@ module LawsExportActions
   def export_typst_compare
     law_nl = Legislation.find_by(numac: params[:numac], language_id: 1)
     law_fr = Legislation.find_by(numac: params[:numac], language_id: 2)
-    articles_nl = reviewed_export_articles(Article.for_language_and_content(1, params[:numac]), 1, plain: true)
-    articles_fr = reviewed_export_articles(Article.for_language_and_content(2, params[:numac]), 2, plain: true)
+    rows, wordings = reviewed_comparison(params[:numac], Article.for_language_and_content(1, params[:numac]),
+                                         Article.for_language_and_content(2, params[:numac]))
+    articles_nl = reviewed_export_articles(rows[1], 1, plain: true, wordings: wordings[1])
+    articles_fr = reviewed_export_articles(rows[2], 2, plain: true, wordings: wordings[2])
 
     unless articles_nl.present? || articles_fr.present?
       redirect_to root_path, alert: t('laws.no_articles_to_export', default: 'Deze wet heeft geen artikelen om te exporteren.')
@@ -192,7 +196,7 @@ module LawsExportActions
     return export_odt_fisconet if @is_fisconet
 
     load_articles_data
-    @articles = reviewed_export_articles(@articles, @language_id, plain: true)
+    @articles = reviewed_export_articles(@articles, @language_id, plain: true, wordings: @reviewed_wordings)
 
     unless @articles.present?
       SecurityLog.warn('law_export_empty', request: request, format: 'odt', numac: params[:numac])
@@ -227,8 +231,10 @@ module LawsExportActions
   def export_odt_compare
     law_nl = Legislation.find_by(numac: params[:numac], language_id: 1)
     law_fr = Legislation.find_by(numac: params[:numac], language_id: 2)
-    articles_nl = reviewed_export_articles(Article.for_language_and_content(1, params[:numac]), 1, plain: true)
-    articles_fr = reviewed_export_articles(Article.for_language_and_content(2, params[:numac]), 2, plain: true)
+    rows, wordings = reviewed_comparison(params[:numac], Article.for_language_and_content(1, params[:numac]),
+                                         Article.for_language_and_content(2, params[:numac]))
+    articles_nl = reviewed_export_articles(rows[1], 1, plain: true, wordings: wordings[1])
+    articles_fr = reviewed_export_articles(rows[2], 2, plain: true, wordings: wordings[2])
 
     unless articles_nl.present? || articles_fr.present?
       redirect_to root_path, alert: t('laws.no_articles_to_export', default: 'Deze wet heeft geen artikelen om te exporteren.')
@@ -275,7 +281,8 @@ module LawsExportActions
   # Justel uses angle brackets around legislative provenance. The two plain
   # exporters strip HTML. Escape only those verified notes before that step.
   # The stored article, raw source pair and dated historical wording stay exact.
-  def reviewed_export_articles(articles, language_id, plain:)
+  def reviewed_export_articles(articles, language_id, plain:, wordings: nil)
+    with_reviewed_wording_notes(articles, wordings, language_id) if wordings
     numac = params[:numac].to_s
     if numac == LogiesAnnex6::NUMAC && LogiesAnnex6.held?(language_id)
       return articles.map do |article|
@@ -305,6 +312,17 @@ module LawsExportActions
       next article if replacement.nil? || replacement == article.article_text
 
       article.dup.tap { |copy| copy.article_text = replacement }
+    end
+  end
+
+  # Open item 59: an exported reviewed wording (its text already in place, see ReviewedWording.apply!) ends with the
+  # law page's notice as its own paragraph, in the language of the text like the "source changed" line above, and
+  # escaped like the stored text it follows. The rows are this request's own, read for the export.
+  def with_reviewed_wording_notes(articles, wordings, language_id)
+    locale = language_id.to_i == 1 ? :nl : :fr
+    articles.each do |article|
+      wording = wordings.entry(article.article_title)
+      article.article_text = "#{article.article_text}\n\n#{ERB::Util.html_escape(wording.note(locale))}" if wording
     end
   end
 

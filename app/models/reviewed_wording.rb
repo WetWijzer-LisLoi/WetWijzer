@@ -20,6 +20,17 @@ class ReviewedWording
 
     # The provision Justel's consolidation leaves out.
     def omitted = basis.find { |act| act['omitted_by_justel'] }
+
+    # The reader's notice as one plain paragraph, for the plain-text page and the exports.
+    def note(locale = I18n.locale)
+      I18n.with_locale(locale) do
+        day = ->(date) { I18n.l(date.is_a?(Date) ? date : Date.iso8601(date), format: I18n.t('reviewed_wording.date_format')) }
+        act = I18n.t('reviewed_wording.act', article: omitted['article'], date: day.call(omitted['date']))
+        acts = basis.map { |row| I18n.t('reviewed_wording.act_link', article: row['article'], date: day.call(row['date'])) }
+        [I18n.t('reviewed_wording.title'), I18n.t('reviewed_wording.notice', omitted: act, date: day.call(omitted['in_force'])),
+         "#{acts.join('; ')}; #{I18n.t('reviewed_wording.codex', date: day.call(checked_on))}: #{checked_against}"].join(' ')
+      end
+    end
   end
 
   # The wordings shown on one page, by article title, and the rows they fold in (title => [owner title, row]).

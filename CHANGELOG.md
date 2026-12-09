@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.25] - 2026-12-09
+
+### Fixed
+
+- The 48 articles of the Flemish Spatial Planning Code that the law page shows in their reviewed wording since 1.3.22 and 1.3.23 read the same on the Classic page, on the plain-text page and in the side-by-side comparison, which still gave Justel's rows, and in the comparison's downloads. Each carries the law page's note, and the downloads (Word, Typst, ODT) print it after the article.
+
 ## [1.3.24] - 2026-12-09
 
 ### Fixed

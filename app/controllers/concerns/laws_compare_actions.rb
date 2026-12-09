@@ -46,12 +46,28 @@ module LawsCompareActions
     @content_nl = Content.includes(:legislation).find_by(legislation_numac: params[:numac], language_id: 1)
     @content_fr = Content.includes(:legislation).find_by(legislation_numac: params[:numac], language_id: 2)
 
-    # Load articles for both languages
-    @articles_nl = Article.where(content_numac: params[:numac], language_id: 1).in_document_order
-    @articles_fr = Article.where(content_numac: params[:numac], language_id: 2).in_document_order
+    # Load articles for both languages, with the reviewed wordings of open item 59
+    rows, @comparison_wordings = reviewed_comparison(params[:numac],
+                                                     Article.where(content_numac: params[:numac], language_id: 1).in_document_order,
+                                                     Article.where(content_numac: params[:numac], language_id: 2).in_document_order)
+    @articles_nl, @articles_fr = rows.values_at(1, 2)
   end
 
   private
+
+  # Open item 59: the reviewed wordings, as on the law page. The two columns pair rows by position, so the rows the
+  # wordings fold in leave only when both languages fold the same positions; otherwise every row stays and only the
+  # reviewed texts change. Returns the rows and the overlays (nil where none applies) by language. The bilingual
+  # exports (LawsExportActions) read the same.
+  def reviewed_comparison(numac, rows_nl, rows_fr)
+    rows = { 1 => rows_nl.to_a, 2 => rows_fr.to_a }
+    unfolded = rows.transform_values(&:dup)
+    overlays = rows.to_h { |language, list| [language, ReviewedWording.apply!(list, numac, language)] }
+    folded_at = overlays.to_h do |language, overlay|
+      [language, (overlay&.folded || {}).values.map { |_owner, row| unfolded[language].index(row) }.sort]
+    end
+    [folded_at[1] == folded_at[2] ? rows : unfolded, overlays]
+  end
 
   def load_german_edition
     @german_edition = Legislation.german_with_provenance.find_by(numac: @law.numac)

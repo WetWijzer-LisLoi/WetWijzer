@@ -1,21 +1,23 @@
-<%# Open item 59 (ReviewedWording): why this article's text is not Justel's row, and what the wording rests on. %>
+<%# Open item 59 (ReviewedWording): why this article's text is not Justel's row, and what the wording rests on.
+    Classic (classic: true) gets the same text in its own plain markup, without Turbo or new tabs. %>
+<% classic = local_assigns.fetch(:classic, false) %>
 <% date_format = t('reviewed_wording.date_format') %>
 <% omitted = wording.omitted %>
-<aside class="not-prose mt-3 rounded-lg border border-yellow-200 bg-yellow-50 p-2 text-xs text-yellow-800 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200"
-       role="note" data-reviewed-wording>
+<%= tag.aside(class: classic ? 'classic-flash' : 'not-prose mt-3 rounded-lg border border-yellow-200 bg-yellow-50 p-2 text-xs text-yellow-800 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200',
+              role: 'note', lang: I18n.locale, data: { reviewed_wording: true }) do %>
   <p>
     <strong><%= t('reviewed_wording.title') %></strong>
     <%= t('reviewed_wording.notice',
           omitted: t('reviewed_wording.act', article: omitted['article'], date: l(Date.iso8601(omitted['date']), format: date_format)),
           date: l(Date.iso8601(omitted['in_force']), format: date_format)) %>
   </p>
-  <p class="mt-1">
+  <%= tag.p(class: (classic ? nil : 'mt-1')) do %>
     <% wording.basis.each do |act| %>
       <%= link_to t('reviewed_wording.act_link', article: act['article'], date: l(Date.iso8601(act['date']), format: date_format)),
                   law_path(numac: act['numac'], language_id: wording.language_id, anchor: "art-#{act['article']}"),
-                  data: { turbo_frame: '_top' } %> ·
+                  data: (classic ? {} : { turbo_frame: '_top' }) %> ·
     <% end %>
     <%= link_to t('reviewed_wording.codex', date: l(wording.checked_on, format: date_format)), wording.checked_against,
-                rel: 'noopener', target: '_blank' %>
-  </p>
-</aside>
+                rel: 'noopener', target: (classic ? nil : '_blank') %>
+  <% end %>
+<% end %>

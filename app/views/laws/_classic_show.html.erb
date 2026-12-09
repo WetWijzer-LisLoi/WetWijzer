@@ -188,6 +188,12 @@
           <% end %>
         <% end %>
         <% if legacy_id %><span id="<%= legacy_id %>"></span><% end %>
+        <%# A row a reviewed wording folds in (open item 59) keeps its anchors here, as on the law page. %>
+        <% @reviewed_wordings&.folded_into(article.article_title)&.each do |folded_row| %>
+          <% [article_permalink_for(folded_row), *reviewed_article_aliases([folded_row.article_title, folded_row.id], classic: true)].uniq.each do |old_anchor| %>
+            <% if canonical_ids.add?(old_anchor) %><span id="<%= old_anchor %>"></span><% end %>
+          <% end %>
+        <% end %>
         <% if article.article_title.present? && article.article_title.strip != '#' &&
               (@reviewed_article_holds&.include?(article.article_title) || !classic_article_title_repeated_in_text?(article.article_title, article.article_text)) %>
           <div class="classic-article-number">
@@ -201,6 +207,9 @@
             <%= classic_contain_tables(linkify_law_citations(safe_db_content(article.article_text.to_s, art_type))) %>
           <% end %>
         </div>
+        <% if (wording = @reviewed_wordings&.entry(article.article_title)) %>
+          <%= render 'laws/reviewed_wording_notice', wording: wording, classic: true %>
+        <% end %>
         <% if reviewed_variant %>
           <%= link_to t('reviewed_history.history'), reviewed_article_history_path(numac: article.content_numac, language_id: @language_id, article: article.article_title) %>
         <% end %>

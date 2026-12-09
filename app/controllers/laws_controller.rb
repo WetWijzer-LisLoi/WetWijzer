@@ -889,6 +889,8 @@ class LawsController < ApplicationController
     # mode and for the plain-text (curl) format
     if classic_host? || request.format.text?
       @articles = load_articles
+      # Open item 59: the reviewed wordings and their notices, as on the law page (#load_articles_data).
+      @reviewed_wordings = ReviewedWording.apply!(@articles, params[:numac], @language_id)
     else
       @articles = []
       # Lightweight COUNT for estimated load time in the skeleton UI
