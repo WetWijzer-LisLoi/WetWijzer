@@ -28,6 +28,15 @@ worker_timeout ENV.fetch('PUMA_WORKER_TIMEOUT', 120).to_i
 # Allow puma to be restarted by `bin/rails restart` command.
 plugin :tmp_restart
 
+# Open item 60: the nightly SIGUSR2 re-executes the master in place (its socket kept, so requests wait instead of being
+# refused). Re-enter through `bundle exec` without Puma's added RUBYOPT, which the deploy receiver refuses
+# (config/puma_restart_environment.rb).
+unless Gem.win_platform?
+  require_relative 'puma_restart_environment'
+  restart_command PumaRestartEnvironment::RESTART_COMMAND
+  before_restart { PumaRestartEnvironment.drop_bundler_setup! }
+end
+
 # Run the Solid Queue supervisor inside of Puma for single-server deployments
 plugin :solid_queue if ENV['SOLID_QUEUE_IN_PUMA']
 

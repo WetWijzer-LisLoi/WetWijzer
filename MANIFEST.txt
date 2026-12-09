@@ -836,6 +836,7 @@ config/main_faiss_health_contract_v1.json
 config/parliamentary_historical_import_20261009.json
 config/parliamentary_relations.yml
 config/puma.rb
+config/puma_restart_environment.rb
 config/quality/chatbot_challenge_211_historical_v1.json
 config/quality/chatbot_challenge_211_v2.json
 config/quality/chatbot_judge_prompt_v1.txt

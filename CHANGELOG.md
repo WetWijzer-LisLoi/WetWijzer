@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.24] - 2026-12-09
+
+### Fixed
+
+- The nightly restart, which keeps the site answering while Puma reloads, no longer blocks the next deploy. Puma restarted with an extra Ruby option in its environment, and the deploy checks refuse any Puma started that way. It now restarts through Bundler as the service does at boot, so nothing is added.
+
 ## [1.3.23] - 2026-12-09
 
 ### Fixed
