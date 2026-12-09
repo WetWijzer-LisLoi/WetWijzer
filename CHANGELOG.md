@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.26] - 2026-12-09
+
+### Added
+
+- A German text links the codes it names to their German text: the Constitution ("Artikel 74 der Verfassung"), the Code of Companies and Associations ("Artikel 7:53 des Gesetzbuches der Gesellschaften und Vereinigungen"), the Social Criminal Code and the Electoral Code, also in the genitive and named alone after a determiner ("zur Abänderung des Sozialstrafgesetzbuchs"). The link is made only where the German text holds the article. The codes the German site does not hold in German yet (the Judicial, Civil and Criminal Procedure Codes and the Code of Economic Law) stay text.
+- The German site holds those four codes in German, from the consolidated texts of the federal translation service, each with the service and the date of its text. The German import reads such a consolidated code as a code: inserted articles, section headings, transitional provisions and annex tables each have their own place.
+
+### Fixed
+
+- A deploy right after the nightly Puma restart no longer stops the site. The deploy's check compared the started Puma with the one before it, including the listener the restart hands over, which a fresh start never has; on 9 December it refused the started Puma and stopped it until it was started again.
+
 ## [1.3.25] - 2026-12-09
 
 ### Fixed

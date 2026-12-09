@@ -266,7 +266,24 @@ module References
       'Code wallon du logement' => WALLOON_HOUSING_CODE, 'Waalse Huisvestingscode' => WALLOON_HOUSING_CODE,
       'Waalse Wetboek van Duurzame Wonen' => WALLOON_HOUSING_CODE, 'Waals Wetboek van Duurzame Wonen' => WALLOON_HOUSING_CODE,
       'Wetboek van de Huisvesting en het Duurzame Wonen' => WALLOON_HOUSING_CODE,
-      'Brusselse Huisvestingscode' => BRUSSELS_HOUSING_CODE, 'Code bruxellois du Logement' => BRUSSELS_HOUSING_CODE
+      'Brusselse Huisvestingscode' => BRUSSELS_HOUSING_CODE, 'Code bruxellois du Logement' => BRUSSELS_HOUSING_CODE,
+      # German (1.3.26): the names of the translation service's texts (scta.be, open item 62), with the genitive forms
+      # German cites them in ("Artikel 2 des Sozialstrafgesetzbuches"). A German page links a code to its German text
+      # only: an article the German page of a part holds (Index#code_part), a code named alone that has a German text
+      # (Index#code_act). The codes without one yet stay text until item 62 loads them.
+      'Verfassung' => CONSTITUTION,
+      'Gerichtsgesetzbuch' => JUDICIAL_CODE, 'Gerichtsgesetzbuches' => JUDICIAL_CODE, 'Gerichtsgesetzbuchs' => JUDICIAL_CODE,
+      'Zivilgesetzbuch' => CIVIL_CODE, 'Zivilgesetzbuches' => CIVIL_CODE, 'Zivilgesetzbuchs' => CIVIL_CODE,
+      'Strafprozessgesetzbuch' => CRIMINAL_PROCEDURE_CODE, 'Strafprozessgesetzbuches' => CRIMINAL_PROCEDURE_CODE,
+      'Strafprozessgesetzbuchs' => CRIMINAL_PROCEDURE_CODE,
+      'Wirtschaftsgesetzbuch' => %w[2013A11134], 'Wirtschaftsgesetzbuches' => %w[2013A11134],
+      'Wirtschaftsgesetzbuchs' => %w[2013A11134],
+      'Sozialstrafgesetzbuch' => %w[2010A09589], 'Sozialstrafgesetzbuches' => %w[2010A09589],
+      'Sozialstrafgesetzbuchs' => %w[2010A09589],
+      'Wahlgesetzbuch' => %w[1894041255], 'Wahlgesetzbuches' => %w[1894041255], 'Wahlgesetzbuchs' => %w[1894041255],
+      'Gesetzbuch der Gesellschaften und Vereinigungen' => %w[2019A40586],
+      'Gesetzbuches der Gesellschaften und Vereinigungen' => %w[2019A40586],
+      'Gesetzbuchs der Gesellschaften und Vereinigungen' => %w[2019A40586]
     }.freeze
     # The codes most often cited by an abbreviation in production articles (8 December 2026: "BWRO" or "CoBAT" 839,
     # "CoDT" 268, "VCRO" 225, "Gw." 178, "BW" 177, "Sv." 127, "Ger.W." 106, "CDLD" 106, "W.Venn." 23, "WVV" 20,
@@ -302,8 +319,8 @@ module References
       abbreviation.split(/(?<=\.)(?=.)/).map { |part| Regexp.escape(part) }.join('[[:space:]]?')
     end
     ABBREVIATION_PATTERNS = ABBREVIATIONS.keys.sort_by { |key| -key.length }.map { |key| abbreviation_pattern(key) }
-    # "Kieswetboek", "Spoorcodex": the hint is read in any case.
-    CODE_HINT = /wetboek|code|grondwet|constitution|codex|#{ABBREVIATION_PATTERNS.join('|')}/i
+    # "Kieswetboek", "Spoorcodex", "Sozialstrafgesetzbuch": the hint is read in any case.
+    CODE_HINT = /wetboek|code|grondwet|constitution|codex|verfassung|gesetzbuch|#{ABBREVIATION_PATTERNS.join('|')}/i
     CODE_FOUND = %r{
       (?<![[:alpha:]])(?<code>#{CODES.keys.sort_by { |name| -name.length }.map { |name| code_pattern(name) }.join('|')})(?![[:alpha:]])
       |
@@ -311,8 +328,9 @@ module References
       (?<code>#{ABBREVIATION_PATTERNS.join('|')})(?![[:alpha:]\-/])
     }x
     # A code named without an article is read only after a determiner ("van de Grondwet", "à la Constitution", "du Code
-    # des sociétés et des associations"): "Constitution d'une société" at the start of a sentence is not the code.
-    DETERMINER_BEFORE = /#{NOT_AFTER_LETTER}(?:de|het|la|le|du|au|l#{APOSTROPHE})[[:space:]]*\z/i
+    # des sociétés et des associations", "gemäß der Verfassung"): "Constitution d'une société" at the start of a
+    # sentence is not the code.
+    DETERMINER_BEFORE = /#{NOT_AFTER_LETTER}(?:de|het|la|le|du|au|der|die|das|des|dem|den|l#{APOSTROPHE})[[:space:]]*\z/i
 
     LINK_CLASSES = 'text-(--link-color) hover:text-(--link-hover-color) hover:underline'
     MONTH_WORD = /#{MONTHS.keys.map { |month| Regexp.escape(month) }.join('|')}/i
@@ -323,7 +341,8 @@ module References
     # date (YYYY-MM-DD), title]; anchors: { numac => Set of article ids such as "art-39" }; own_numac: the page's act,
     # whose own articles are linked on the page and which is not linked to itself.
     class Index
-      attr_accessor :anchors, :own_numac, :language_id
+      # held: on a German page, the cited codes that have a German text (prefetch_law_citations), for #code_act.
+      attr_accessor :anchors, :own_numac, :language_id, :held
 
       def initialize(rows, anchors: {}, own_numac: nil, language_id: 1)
         @by_date = rows.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |(numac, date, title), hash|
@@ -369,6 +388,8 @@ module References
       def code_act(name)
         numacs = LawCitationLinking.code_numacs(name)
         return if renumbered_constitution?(numacs) || !LawCitationLinking.named_alone?(numacs)
+        # A German page leads only to a German text.
+        return if language_id.to_i == 3 && !held.to_a.include?(numacs.first)
 
         [numacs.first, LawCitationLinking.code_title(name, language_id)]
       end
@@ -441,9 +462,12 @@ module References
       cited = citations.filter_map do |cite|
         cite[:lead]&.[](:number) && index.resolve(cite[:kind], cite[:date], cite[:subject])&.first
       end
-      # A code named without an article needs no article titles.
+      # A code named without an article needs no article titles; on a German page, only whether it has a German text.
       parts = codes.select { |cite| cite[:lead][:number] }.flat_map { |cite| LawCitationLinking.code_numacs(cite[:code]) }
       index.anchors = law_citation_anchors((cited.uniq.first(MAX_ANCHOR_ACTS) + parts).uniq, language_id)
+      alone = codes.reject { |cite| cite[:lead][:number] }
+                   .filter_map { |cite| LawCitationLinking.code_numacs(cite[:code]).first }.uniq
+      index.held = Legislation.where(language_id: 3, numac: alone).pluck(:numac).to_set if language_id.to_i == 3 && alone.any?
       @law_citation_index = index
     rescue ActiveRecord::ActiveRecordError => e
       Rails.logger.warn("prefetch_law_citations: #{e.class}: #{e.message}")
