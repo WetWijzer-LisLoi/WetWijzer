@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.34] - 2026-12-10
+
+### Fixed
+
+- A French question on meal vouchers in the plural ("Les chèques-repas sont-ils imposables ?") or in the statute's own term (titre-repas) now reaches the meal-voucher rule, art. 19bis of the royal decree of 28 November 1969, as the Dutch questions already did. The answer cited that article without having it among its sources, so the citation check withheld it.
+
 ## [1.3.33] - 2026-12-10
 
 ### Changed

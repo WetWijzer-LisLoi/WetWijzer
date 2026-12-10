@@ -48,7 +48,9 @@ module LegalChatbot
       'vennootschapsbelasting' => ['vennootschapsbelasting', 'isoc', 'corporate tax', 'körperschaftsteuer'],
       'roerende_voorheffing' => ['roerende voorheffing', 'dividenden', 'précompte mobilier', 'withholding tax', 'vvprbis'],
       'pensioensparen' => ['pensioensparen', 'épargne-pension', 'pension savings'],
-      'maaltijdcheques' => ['maaltijdcheque', 'chèque-repas', 'meal voucher'],
+      # keyword_pattern takes a plural ending only at the end: the French plural ("Les chèques-repas sont-ils imposables ?")
+      # missed the pack and its art. 19bis until 10 December 2026, and the statute's own term is titre-repas.
+      'maaltijdcheques' => ['maaltijdcheque', 'chèque-repas', 'chèques-repas', 'titre-repas', 'titres-repas', 'meal voucher'],
       # 'wettelijke rente' is what lay users actually type; its absence sent
       # interest-rate questions to the pension pack via the bare 'rente'
       # keyword there (2026-07-29 spot check).
