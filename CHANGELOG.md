@@ -8,6 +8,13 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.33] - 2026-12-10
+
+### Changed
+
+- When the chatbot's search results are clearly about one law, the keyword places of the answer's context go first to the question's own phrases inside that law ("instances de réparation" in the Flemish Codex Spatial Planning), and only then to single-word hits across the whole corpus. A French question on who the repair authorities are now gets art. 1.4.9; it was answered from unrelated decrees before. Measured on 51 questions at the site's default setting, two runs each: the 1.4.9 questions went from 0 of 4 to 4 of 4 right, no other answer got worse, and answers withheld by the citation check fell from 6 to 3.
+- French "sont" no longer counts as a search word.
+
 ## [1.3.32] - 2026-12-10
 
 ### Fixed

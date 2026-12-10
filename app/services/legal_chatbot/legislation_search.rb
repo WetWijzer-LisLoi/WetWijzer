@@ -184,7 +184,7 @@ module LegalChatbot
                                  zijn mijn ik recht hebben rechten onder aan naar tot dit deze die dat jaar jaren er iemand thuis wil willen
                                  weten graag name namelijk rond volgens niet iedere elke zelf bepaalt tijdens gaat valt om nu ook zo nog
                                  kunnen zou wordt worden geeft bestaat bestaan zeggen vraag vragen eigenlijk dus mij uw je jouw onze
-                                 le la les un une des du au aux en est ce que qui quoi quel quelle quels quelles pour avec dans par sur
+                                 le la les un une des du au aux en est sont ce que qui quoi quel quelle quels quelles pour avec dans par sur
                                  sous comment procédure peut peux puis doit dois où quand pourquoi combien mon ma mes votre vos son sa ses
                                  cette ces être avoir quelqu'un quelqu quelquune savoir voudrais souhaite concernant notamment pendant
                                  der das ein eine einer eines den dem und oder zu zum zur im auf von mit für ist sind war
@@ -955,6 +955,8 @@ module LegalChatbot
         keyword_articles = (0...batches.map(&:length).max.to_i).flat_map do |rank|
           batches.filter_map { |batch| batch[rank] }
         end.uniq { |article| article[:id] }
+        in_law = in_law_phrase_hits(top_articles, question, limit: lexical_quota)
+        keyword_articles = (in_law + keyword_articles).uniq { |article| article[:id] } if in_law.any?
         if keyword_articles.any?
           top_articles = merge_search_results(top_articles, keyword_articles, limit: limit * 3, lexical_quota: lexical_quota)
         end
@@ -3540,6 +3542,89 @@ module LegalChatbot
       find_by_keywords_like(keywords, limit)
     end
 
+    # Open item 59 (10 December 2026): when the semantic hits are about one law, the lexical slots go first to the
+    # question's phrases inside that law. The global pass is an OR of single words over the whole corpus, so for "Qui
+    # sont les instances de réparation en matière d'aménagement du territoire en Flandre ?" its slots went to articles
+    # of two environment decrees, while VCRO art. 1.4.9, the one article naming those instances, reached the model or
+    # not depending on its semantic rank (4th or 5th of four semantic slots). A law is the subject when it holds at
+    # least IN_LAW_MIN_ROWS of the first IN_LAW_WINDOW semantic hits and more than twice any other law's count.
+    IN_LAW_WINDOW = 20
+    IN_LAW_MIN_ROWS = 5
+    # FTS rowids ranked before the law filter. Measured on production: 0.04 s for the 354 matches of the example's
+    # phrases, 0.1 to 0.55 s for a full window of common phrases. Bounding the MATCH by the law's rowids instead took
+    # 22 s.
+    IN_LAW_FTS_WINDOW = 2000
+    # Phrase hits kept: the lexical places of the context (lexical_quota 2 at every depth but thorough).
+    IN_LAW_SLOTS = 2
+    # Words that may join two words of a phrase ("instances de réparation", "matière d'aménagement").
+    PHRASE_CONNECTIVES = Set.new(%w[de du des d la le les l van der het den von dem of the]).freeze
+
+    def in_law_phrase_hits(semantic, question, limit:)
+      numac, law_title = dominant_law(semantic)
+      return [] unless numac
+
+      phrases = question_phrases(question, law_title)
+      return [] if phrases.empty?
+
+      ranked = in_law_ranked_ids(phrases.map { |phrase| "\"#{phrase}\"" }.join(' OR '))
+      return [] if ranked.empty?
+
+      # Articles only: a heading row (LNK, "Division 4. ... Les instances de réparation") ranked first for the example.
+      in_law = Article.where(id: ranked, content_numac: numac, language_id: @language_id, article_type: 'ART').pluck(:id).to_set
+      ids = ranked.select { |id| in_law.include?(id) }
+      Rails.logger.info("[Search] In-law phrase pass: #{numac}, #{phrases.size} phrases, #{ids.size} hits")
+      return [] if ids.empty?
+
+      # Flagged, so the context's lexical places take them first (SearchFanOut#retain_final_hybrid_quota):
+      # on the first evaluation every phrase hit became an ordinary keyword row and the places went by semantic score.
+      keyword_hits_for(ids, [limit, IN_LAW_SLOTS].min).map { |hit| hit.merge(in_law_phrase: true) }
+    rescue StandardError => e
+      Rails.logger.warn("[Search] In-law phrase pass skipped (#{e.class})")
+      []
+    end
+
+    # [numac, law title] of the law the semantic hits are about, or nil.
+    def dominant_law(semantic)
+      top = Array(semantic).first(IN_LAW_WINDOW)
+      counts = top.group_by { |row| row[:numac].to_s }.except('').transform_values(&:size)
+      numac, count = counts.max_by { |_numac, size| size }
+      return unless numac && count >= IN_LAW_MIN_ROWS && count > 2 * counts.except(numac).values.max.to_i
+
+      row = top.find { |hit| hit[:numac].to_s == numac && hit[:language_id].to_i == @language_id } ||
+            top.find { |hit| hit[:numac].to_s == numac }
+      [numac, row[:law_title].to_s]
+    end
+
+    # Two meaningful question words, side by side or joined by one connective, as FTS phrases. A phrase that starts or
+    # ends with a word of the law's title ("aménagement du territoire", "matière d'aménagement" in the VCRO) matches
+    # much of that law and is left out.
+    def question_phrases(question, law_title)
+      tokens = fts_tokens(question)
+      title_words = fts_tokens(law_title).to_set
+      meaningful = ->(token) { token.present? && (token.length >= 4 || IMPORTANT_SHORT_QUERY_WORDS.include?(token)) && !QUERY_STOP_WORDS.include?(token) }
+      phrases = tokens.each_with_index.filter_map do |first, index|
+        next unless meaningful.call(first)
+
+        second = tokens[index + 1]
+        if meaningful.call(second)
+          [first, second]
+        elsif PHRASE_CONNECTIVES.include?(second) && meaningful.call(tokens[index + 2])
+          [first, second, tokens[index + 2]]
+        end
+      end
+      phrases.reject { |words| title_words.include?(words.first) || title_words.include?(words.last) }
+             .map { |words| words.join(' ') }.uniq.take(MAX_LEXICAL_TERMS)
+    end
+
+    # FTS rowids for the phrases in BM25 order, from the primary laws database, whose FTS rowids are article ids.
+    def in_law_ranked_ids(match_expr)
+      path = primary_fts_search_database_path
+      return [] unless path && File.file?(path)
+
+      fts_search_database(path).execute('SELECT rowid FROM articles_fts WHERE articles_fts MATCH ? ORDER BY rank LIMIT ?',
+                                        [match_expr, IN_LAW_FTS_WINDOW]).map(&:first)
+    end
+
     # Merge semantic and lexical results while reserving a small lexical slice.
     # FTS is especially valuable for terminology/morphology misses; without the
     # quota, high-scoring semantic neighbours can push every lexical hit out of
@@ -4449,6 +4534,11 @@ module LegalChatbot
 
       return [] if article_ids.empty?
 
+      keyword_hits_for(article_ids, limit)
+    end
+
+    # Keyword rows for FTS rowids in rank order, in the search's language, with the BM25 stand-in score.
+    def keyword_hits_for(article_ids, limit)
       articles_by_id = keyword_articles_with_metadata
                        .where(articles: { id: article_ids, language_id: @language_id })
                        .index_by(&:id)

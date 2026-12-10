@@ -524,7 +524,9 @@ module LegalChatbot
       room = [limit - governing.length, 0].max
       pins = rest.select { |article| article[:pinned] }.take(room)
       remaining = rest.reject { |article| pins.include?(article) }
+      # Phrase hits inside the question's law first, in their own order (LegislationSearch#in_law_phrase_hits).
       lexical = remaining.select { |article| article[:keyword_hit] }
+                         .sort_by.with_index { |article, index| [article[:in_law_phrase] ? 0 : 1, index] }
                          .take([lexical_quota.clamp(0, limit), room - pins.length].min)
       semantic_pool = remaining.reject { |article| lexical.include?(article) }
       if diversify_injected
