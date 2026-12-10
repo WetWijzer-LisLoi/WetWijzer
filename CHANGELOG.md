@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.31] - 2026-12-10
+
+### Fixed
+
+- The chatbot's regional search also recognises a future-labelled copy of a Flemish Codex Spatial Planning article ("6_3.1.DROIT_FUTUR") as that article, so it gives the reviewed wording instead of a block presented as future law.
+
 ## [1.3.30] - 2026-12-10
 
 ### Security

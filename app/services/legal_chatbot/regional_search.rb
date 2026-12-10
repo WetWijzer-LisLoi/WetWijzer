@@ -404,10 +404,14 @@ module LegalChatbot
       {}
     end
 
-    # The article number a regional hit names ("6.3.3"): its sidecar number, else a three-part anchor.
+    # The article number a regional hit names ("6.3.3"): its sidecar number, else a three-part anchor. A future-labelled
+    # copy names its base article ("6_3.1.DROIT_FUTUR" is 6.3.1): on 10 December French questions still received
+    # 6.3.1's future-labelled row through this search, as "Article 6 (3.1.DROIT FUTUR)", beside the reviewed wording.
     def vcro_document_number(document)
-      number = document.dig(:metadata, 'article_number').to_s.sub(/\AArt\.\s*/i, '').delete_suffix('.').tr('_', '.')
-      return number if number.present?
+      number = document.dig(:metadata, 'article_number').to_s.sub(/\AArt\.\s*/i, '').delete_suffix('.')
+      base = number[%r{\A(\d+[._]\d+[._]\d+(?:/\d+)*)(?=\z|[._ ]+[[:alpha:]])}i, 1]
+      return base.tr('_', '.') if base
+      return number.tr('_', '.') if number.present?
 
       URI.parse(document[:url].to_s).fragment.to_s[/\Aart-(\d+-\d+-\d+)\z/i, 1].to_s.tr('-', '.')
     rescue URI::InvalidURIError
