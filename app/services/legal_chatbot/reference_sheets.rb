@@ -51,6 +51,8 @@ module LegalChatbot
       # keyword_pattern takes a plural ending only at the end: the French plural ("Les chèques-repas sont-ils imposables ?")
       # missed the pack and its art. 19bis until 10 December 2026, and the statute's own term is titre-repas.
       'maaltijdcheques' => ['maaltijdcheque', 'chèque-repas', 'chèques-repas', 'titre-repas', 'titres-repas', 'meal voucher'],
+      'aandelenopties' => ['warrant', 'aandelenoptie', 'stock option', 'option sur actions', 'options sur actions',
+                           'inschrijvingsrecht', 'droit de souscription', 'droits de souscription', 'aktienoption'],
       # 'wettelijke rente' is what lay users actually type; its absence sent
       # interest-rate questions to the pension pack via the bare 'rente'
       # keyword there (2026-07-29 spot check).
@@ -100,6 +102,12 @@ module LegalChatbot
                                   'démarchage téléphonique', 'appels non sollicités',
                                   'werbeanrufe', 'telefonwerbung']
     }.freeze
+
+    # The words a stock-option or warrant question carries beside "warrant" (contextually_applicable?): shares, a
+    # company, tax, an option, a subscription, an employer or a benefit. An arrest warrant carries none of them.
+    SHARE_OPTION_CONTEXT = /aandel|\bactions?\b|\bshares?\b|\bstock|aktie|vennootschap|soci[ée]t[ée]|company|fiscal|fiscaal|belast|
+                            impos|\btax|steuer|\bopties?\b|\boptions?\b|inschrijv|souscri|werkgever|employ|bonus|voordeel|
+                            avantage|benefit/ix
 
     # ── Semantic topic matching ──
     # Cosine similarity against precomputed topic embeddings supplements the
@@ -353,6 +361,9 @@ module LegalChatbot
       if key == 'herroepingsrecht' && question.to_s.match?(LegislationSearch::OFF_PREMISES_PATTERN) && !q.match?(DISTANCE_SALE_CONTEXT)
         return false
       end
+
+      # A warrant is also an arrest warrant: the option pack needs shares, a company or tax in the question.
+      return q.match?(SHARE_OPTION_CONTEXT) if key == 'aandelenopties'
 
       # The gates below exist because facts are injected with override
       # authority, so a wrong pack is worse than no pack (2026-07-29 spot

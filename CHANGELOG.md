@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.35] - 2026-12-10
+
+### Fixed
+
+- A question on warrants or stock options now gets art. 41 to 44 of the law of 26 March 1999, including art. 41's definition of an option, which covers the right to subscribe shares. The most-clicked sample question, on the taxation of warrants, had the taxation articles without that definition and said they did not appear to apply to warrants.
+
 ## [1.3.34] - 2026-12-10
 
 ### Fixed

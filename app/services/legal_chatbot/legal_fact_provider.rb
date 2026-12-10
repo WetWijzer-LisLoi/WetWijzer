@@ -1328,6 +1328,16 @@ module LegalChatbot
         label: 'Maaltijdcheques - Art. 19bis KB 28 november 1969'
       },
 
+      # ── Stock Options and Warrants ───────────────────────────────────
+      # Art. 41, 3° defines the option to include the right to subscribe shares on a capital increase, i.e. a warrant.
+      # Until 10 December 2026 the most-clicked sample question ("Hoe worden warrants fiscaal behandeld in België?")
+      # got art. 42 and 43 without art. 41, and the answer said those rules did not appear to cover warrants.
+      'aandelenopties' => {
+        numac: '1999012205',
+        article_patterns: ['Art. 41', 'Art. 42', 'Art. 43', 'Art. 44'],
+        label: 'Aandelenopties en warrants - Art. 41-44 Wet 26 maart 1999'
+      },
+
       # ── Legal Interest Rate ──────────────────────────────────────────
       'wettelijke_interest' => {
         numac: '2022A32058',
