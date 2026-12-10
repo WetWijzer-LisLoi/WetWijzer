@@ -287,7 +287,7 @@ module LegalChatbot
         }
       end
 
-      docs = current_vcro_documents(docs)
+      docs = reviewed_vcro_documents(current_vcro_documents(docs))
 
       # This source-level gate runs before stratification and before any
       # context/source-card formatting. It therefore removes irrelevant social
@@ -362,6 +362,56 @@ module LegalChatbot
     rescue ActiveRecord::ActiveRecordError => e
       Rails.logger.warn("[Regional] VCRO source check unavailable: #{e.class}")
       documents.reject { |doc| vcro_document?(doc) }
+    end
+
+    # Open item 59: a VCRO hit whose article the law page shows in a reviewed wording (ReviewedWording) carries that
+    # wording, as LegislationSearch gives it, and the hit of a reviewed repeal is dropped. current_vcro_documents
+    # corrects only the articles of the reviewed editions; any other hit kept the regional copy of the old text, so on
+    # 9 December a French question on art. 6.3.3 read its former wording here although LegislationSearch had the new.
+    # As on the page, a wording applies only while the rows it pins are stored as reviewed.
+    def reviewed_vcro_documents(documents)
+      return documents unless documents.any? { |doc| vcro_document?(doc) }
+
+      active = active_vcro_wordings
+      return documents if active.empty?
+
+      documents.filter_map do |doc|
+        next doc unless vcro_document?(doc)
+
+        entry = active[vcro_document_number(doc)]
+        next doc unless entry
+        next if entry.text.match?(LegalChatbot::LegislationSearch::REVIEWED_REPEAL)
+
+        anchor = "art-#{entry.article_title.delete_prefix('Art.').tr('.', '-')}"
+        doc.merge(text: entry.text, url: "/laws/#{ReviewedArticleEdition::VCRO}?language_id=#{@language_id}##{anchor}",
+                  metadata: doc[:metadata].to_h.except('text', 'article_text', 'content'), reviewed_wording: true)
+      end
+    end
+
+    # { "6.3.3" => entry } for the reviewed wordings of the search's language that apply now.
+    def active_vcro_wordings
+      entries = ReviewedWording.entries.select do |entry|
+        entry.numac == ReviewedArticleEdition::VCRO && entry.language_id == @language_id
+      end
+      return {} if entries.empty?
+
+      stored = Article.where(content_numac: ReviewedArticleEdition::VCRO, language_id: @language_id,
+                             article_title: entries.flat_map { |entry| entry.pins.keys }.uniq)
+                      .to_a.group_by(&:article_title)
+      entries.select { |entry| entry.applies_to?(stored) }.index_by { |entry| entry.article_title.delete_prefix('Art.') }
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.warn("[Regional] VCRO reviewed wordings unavailable: #{e.class}")
+      {}
+    end
+
+    # The article number a regional hit names ("6.3.3"): its sidecar number, else a three-part anchor.
+    def vcro_document_number(document)
+      number = document.dig(:metadata, 'article_number').to_s.sub(/\AArt\.\s*/i, '').delete_suffix('.').tr('_', '.')
+      return number if number.present?
+
+      URI.parse(document[:url].to_s).fragment.to_s[/\Aart-(\d+-\d+-\d+)\z/i, 1].to_s.tr('-', '.')
+    rescue URI::InvalidURIError
+      ''
     end
 
     def vcro_document?(document)

@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.30] - 2026-12-10
+
+### Security
+
+- addressable 2.10.0 (from 2.9.2) for the 14 advisories published on 10 December 2026 (CVE-2026-141524 to 141532 and CVE-2026-141535 to 141539, six of them medium): regular-expression denial of service in URI templates, template variables taken from the matched URI, and host names that display alike.
+
+### Fixed
+
+- The chatbot's regional search gives an article of the Flemish Codex Spatial Planning in its reviewed wording too, and drops the hit of an article the reviewed wording repeals. It had kept the regional index's copy of the old text, so a French question on art. 6.3.3 still read the former wording.
+
 ## [1.3.29] - 2026-12-09
 
 ### Fixed
