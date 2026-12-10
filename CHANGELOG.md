@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.32] - 2026-12-10
+
+### Fixed
+
+- A regional hit given its reviewed wording also takes that article's number, so the model and the source card no longer read it as "6_3.1.DROIT_FUTUR", future law, beside the text in force.
+
 ## [1.3.31] - 2026-12-10
 
 ### Fixed

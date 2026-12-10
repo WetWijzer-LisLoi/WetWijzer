@@ -382,9 +382,12 @@ module LegalChatbot
         next doc unless entry
         next if entry.text.match?(LegalChatbot::LegislationSearch::REVIEWED_REPEAL)
 
-        anchor = "art-#{entry.article_title.delete_prefix('Art.').tr('.', '-')}"
-        doc.merge(text: entry.text, url: "/laws/#{ReviewedArticleEdition::VCRO}?language_id=#{@language_id}##{anchor}",
-                  metadata: doc[:metadata].to_h.except('text', 'article_text', 'content'), reviewed_wording: true)
+        number = entry.article_title.delete_prefix('Art.')
+        # The number too: the context line ("Artikel 6_3.1.DROIT_FUTUR") and the source card read it, so on 1.3.31 the
+        # model was still told the reviewed text was future law.
+        doc.merge(text: entry.text, url: "/laws/#{ReviewedArticleEdition::VCRO}?language_id=#{@language_id}#art-#{number.tr('.', '-')}",
+                  metadata: doc[:metadata].to_h.except('text', 'article_text', 'content').merge('article_number' => number),
+                  reviewed_wording: true)
       end
     end
 
