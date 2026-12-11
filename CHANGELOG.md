@@ -8,6 +8,13 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.41] - 2026-12-11
+
+### Fixed
+
+- A question about gift tax gets the rules of all three regions, not only Wallonia's: Flanders from the Vlaamse Codex Fiscaliteit (art. 2.8.4.1.1, now a citable source whenever a gift question mentions tax), Brussels and Wallonia from their versions of art. 131 and 131bis of the registration duties code. The answer says that the donor's fiscal domicile decides which region applies, and gives Wallonia's 2028 table only as coming law.
+- Fisconet writes an article's coming version before the version in force. The chatbot took the coming version and dropped the text in force, leaving only the heading for 172 of the 197 tax-code articles that carry a coming version, Wallonia's gift rates among them. It now reads the text in force after the separator.
+
 ## [1.3.40] - 2026-12-11
 
 ### Added

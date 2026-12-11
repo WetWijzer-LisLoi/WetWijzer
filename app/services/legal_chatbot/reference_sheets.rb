@@ -68,6 +68,13 @@ module LegalChatbot
                                 'nalatigheidsinterest', 'intérêt légal', 'intérêt de retard', 'legal interest', 'interestvoet'],
       'registratierechten' => ['registratierecht', "droits d'enregistrement", 'registration fee', 'grunderwerbsteuer'],
       'erfbelasting' => ['erfbelasting', 'successierecht', 'droits de succession', 'inheritance tax', 'erbschaftsteuer'],
+      # Gift tax in every region (contextually_applicable? asks for a tax word beside a bare "schenking").
+      'schenkbelasting_vlaanderen' => ['schenkbelasting', 'schenkingsrecht', 'schenkingsbelasting', 'schenking',
+                                       'droit de donation', 'droits de donation', 'donation', 'gift tax',
+                                       'schenkungsteuer', 'schenkung'],
+      'schenkingsrechten_gewesten' => ['schenkbelasting', 'schenkingsrecht', 'schenkingsbelasting', 'schenking',
+                                       'droit de donation', 'droits de donation', 'donation', 'gift tax',
+                                       'schenkungsteuer', 'schenkung'],
       'garantie' => ['garantie', 'warranty', 'gewährleistung', 'wettelijke garantie'],
       'herroepingsrecht' => ['herroepingsrecht', 'herroeping', 'rétractation', 'withdrawal right', 'widerruf'],
       # 'arrest' was removed: in Dutch it is primarily a COURT JUDGMENT
@@ -123,6 +130,10 @@ module LegalChatbot
     # needs work in it. The bicycle pack stays out when another means of transport is named and the bicycle is not, the
     # public-transport pack when only the bicycle is named.
     COMMUTE_TAX_CONTEXT = /aftrek|fisca|belast|d[ée]ducti|imp[ôo]t|imposable|deduct|\btax|steuer|absetz/i
+    # A gift question is about gift tax only with a tax word: "Kan een schenking herroepen worden?" is civil law.
+    GIFT_TAX_PACKS = %w[schenkbelasting_vlaanderen schenkingsrechten_gewesten].freeze
+    GIFT_TAX_CONTEXT = /schenkbelasting|schenkingsrecht|schenkingsbelasting|belast|tarief|heff|fisca|registratierecht|
+                        droits?\s+de\s+donation|droits?\s+d.enregistrement|imp[ôo]t|tax|steuer|abgabe/xi
     COMMUTE_OWN_WORD = /woon-?werk|fietsvergoeding|treinabonnement|domicile[-\s]travail|indemnit[ée]\s+v[ée]lo|commut|
                         arbeitsweg|bicycle\s+allowance/ix
     COMMUTE_WORK_CONTEXT = /\bwerk|\bloon|\bbaas\b|\bjob\b|arbeid|travail|employeur|salari[ée]|\bwork|employ|arbeit/i
@@ -386,6 +397,8 @@ module LegalChatbot
 
       # A warrant is also an arrest warrant: the option pack needs shares, a company or tax in the question.
       return q.match?(SHARE_OPTION_CONTEXT) if key == 'aandelenopties'
+
+      return q.match?(GIFT_TAX_CONTEXT) if GIFT_TAX_PACKS.include?(key)
 
       if %w[woonwerk_openbaar_vervoer woonwerk_fiets].include?(key)
         return false if q.match?(COMMUTE_TAX_CONTEXT)

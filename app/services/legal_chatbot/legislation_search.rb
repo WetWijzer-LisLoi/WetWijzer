@@ -235,6 +235,15 @@ module LegalChatbot
     # it matches.
     REGIONAL_TAX_COMPETENCE_PATTERN =
       Regexp.union(SUCCESSION_TAX_PATTERN, REGISTRATION_TAX_PATTERN).freeze
+    # A gift with a tax word beside it (the gate of ReferenceSheets::GIFT_TAX_PACKS): the Flemish gift-tax rates,
+    # VCF art. 2.8.4.1.1, become a retrieved source. The fact pack shows them to the model but does not make them
+    # citable, and an answer citing them was withheld (evaluation of 11 December 2026). Brussels and Wallonia keep
+    # W.Reg. art. 131 and 131bis, which only Fisconet holds.
+    GIFT_TAX_RATE_PATTERN = /
+      (?=.*\b(?:schenk\p{L}*|droits?\s+de\s+donation|donations?|gifts?)\b)
+      (?=.*(?:belast|tarief|heff|fisca|registratierecht|droits?\s+(?:de\s+donation|d['’]enregistrement)|
+             imp[ôo]t|tax|steuer|abgabe))
+    /ixu
     FLANDERS_REGION_PATTERN = RegionalSearch::REGION_PATTERNS.fetch('vlaamse_codex')
     WALLONIA_REGION_PATTERN = RegionalSearch::REGION_PATTERNS.fetch('wallex')
     BRUSSELS_REGION_PATTERN = RegionalSearch::REGION_PATTERNS.fetch('brussels')
@@ -3332,6 +3341,7 @@ module LegalChatbot
       [FOREIGN_DECEASED_SUCCESSION_TAX_PATTERN, '1936033102', '1'],
       [FOREIGN_DECEASED_SUCCESSION_TAX_PATTERN, '1989021010', '5'],
       [FOREIGN_DECEASED_SUCCESSION_TAX_PATTERN, '2013036154', '2.7.3.2.2'],
+      [GIFT_TAX_RATE_PATTERN, '2013036154', '2.8.4.1.1'],
     ].freeze
 
     # What each row of ARTICLE_PINS is matched with (LookaheadAnchor). The row itself stays the answer, because later

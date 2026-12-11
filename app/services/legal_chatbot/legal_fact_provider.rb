@@ -1203,6 +1203,38 @@ module LegalChatbot
         article_patterns: ['Art. 2.7.4'],
         label: 'Erfbelasting - Art. 2.7.4 Vlaamse Codex Fiscaliteit'
       },
+      # Gift tax in every region (the owner, 11 December 2026: "Welke belastingen worden geheven op schenkingen?" got
+      # Wallonia only). Two packs, neither region-scoped: Flanders from the Vlaamse Codex Fiscaliteit, Brussels and
+      # Wallonia from the regional versions of the Registration Duties Code in Fisconet (no Justel rows: numac nil reads
+      # Fisconet straight away; its block labels every region). Rates read 2026-12-11: VCF art. 2.8.4.1.1; W.Reg. art.
+      # 131 (Brussels from 1 Jan 2024; Wallonia from 3 Sep 2018, and from 1 Jan 2028 its "TOEKOMSTIG RECHT") and 131bis
+      # (Brussels exemption for gifts named in an inheritance agreement; Wallonia's movable rates from 1 Jan 2022).
+      'schenkbelasting_vlaanderen' => {
+        numac: '2013036154',
+        article_patterns: ['Art. 2.8.4.1.1'],
+        label: 'Schenkbelasting in het Vlaamse Gewest - Art. 2.8.4.1.1 Vlaamse Codex Fiscaliteit'
+      },
+      'schenkingsrechten_gewesten' => {
+        numac: nil,
+        article_patterns: ['Art. 131', 'Art. 131bis'],
+        label: 'Schenkingsrechten in het Brussels Hoofdstedelijk en het Waals Gewest - Art. 131 en 131bis Wetboek der registratierechten',
+        fisconet_document_type: 'W.Reg.',
+        rule_note: <<~NOTE.strip
+          SCHENKINGSRECHTEN: ELK GEWEST HEEFT ZIJN EIGEN TARIEVEN.
+          - Noem altijd de drie gewesten: het Vlaamse Gewest (Vlaamse Codex Fiscaliteit, art. 2.8.4.1.1), het Brussels
+            Hoofdstedelijk Gewest en het Waals Gewest (hun versie van art. 131 en 131bis van het Wetboek der
+            registratierechten). Noem geen gewest als het enige, tenzij de vraag het gewest noemt.
+          - Welk gewest heft: dat van de fiscale woonplaats van de schenker op het ogenblik van de schenking; woonde hij
+            in de vijf jaar ervoor op meer dan één plaats in België, dan waar hij het langst woonde. Schenkt een
+            niet-inwoner een onroerend goed in België, dan het gewest waar het goed ligt (Bijzondere wet van 16 januari
+            1989 betreffende de financiering van de gemeenschappen en de gewesten).
+          - Waals Gewest, art. 131 (onroerende goederen): de tabel onder "TOEKOMSTIG RECHT (vanaf 01.01.2028)" geldt pas
+            voor akten vanaf 1 januari 2028. Het tarief dat vandaag geldt, is de versie "van toepassing vanaf
+            03.09.2018" onder de streepjeslijn. Geef het tarief van 2028 alleen als een komende regel, met die datum.
+          - De Vlaamse rij van art. 131 verwijst naar de Vlaamse Codex Fiscaliteit: de Vlaamse tarieven staan in het
+            Vlaamse blok, niet in het Wetboek der registratierechten.
+        NOTE
+      },
 
       # ── Employment & Labor (additional) ────────────────────────────────
       'ouderschapsverlof' => {
@@ -3095,7 +3127,7 @@ module LegalChatbot
         # tax_articles has no variant column, so the marker in the body is the only signal.
         # Splitting here also lands before the dedup key below, so a row is never deduped
         # on words that are not in force.
-        in_force, future_block = FutureLaw.split(text)
+        in_force, future_block = FutureLaw.fisconet_split(text)
         next if in_force.nil?
 
         text = in_force

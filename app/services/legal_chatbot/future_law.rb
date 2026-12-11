@@ -231,6 +231,30 @@ module LegalChatbot
       [before.empty? ? nil : before, body[match.begin(0)..].strip]
     end
 
+    # The line Fisconet puts between the coming version of an article and the version in force ("-----").
+    FISCONET_SEPARATOR = /^[[:blank:]]*-{5,}[[:blank:]]*$/
+
+    # Fisconet writes the coming version FIRST: "<heading> TOEKOMSTIG RECHT (vanaf 01.01.2028) <coming text> -----
+    # <the version in force, under its own 'van toepassing vanaf' date>". split, built for Justel's order, kept only the
+    # heading as in force and threw the text in force away with the coming block: measured 2026-12-11, 172 of the 197
+    # Fisconet articles with a marker (Dutch; 172 French) lost their text in force, the Walloon gift-tax rates of art.
+    # 131 W.Reg. among them. Here the coming block runs from the marker to its first separator and everything after it
+    # is in force (Fisconet keeps older versions behind its history link, not in the text). Without a separator the
+    # whole article is coming law, as split says.
+    def fisconet_split(text)
+      body = text.to_s
+      match = BLOCK_MARKER.match(body)
+      return [body, nil] unless match
+
+      rest = body[match.begin(0)..]
+      separator = FISCONET_SEPARATOR.match(rest)
+      return split(body) unless separator
+
+      heading = trim_dangling_brackets(body[0...match.begin(0)])
+      current = rest[separator.end(0)..].strip
+      [[heading, current].reject(&:empty?).join("\n"), rest[0...separator.begin(0)].strip]
+    end
+
     # The part a "what is the rule today" answer is allowed to see.
     def in_force(text)
       split(text).first

@@ -1163,7 +1163,7 @@ module LegalChatbot
       # keeping the text it introduced, which is the one outcome worse than doing nothing.
       # This runs ahead of scoring, dedup and select_per_article, so nothing downstream
       # ever ranks a row on words that are not in force.
-      in_force, future_block = LegalChatbot::FutureLaw.split(text.to_s)
+      in_force, future_block = LegalChatbot::FutureLaw.fisconet_split(text.to_s)
       art = {
         region: (use_french ? region_fr : region_nl).presence || jurisdiction.presence,
         jurisdiction: jurisdiction.presence || (use_french ? region_fr : region_nl).presence,

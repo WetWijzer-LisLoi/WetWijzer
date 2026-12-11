@@ -54,7 +54,14 @@ module LegalReferences
       facts = LegalChatbot::LegalFactProvider::FACT_SOURCES.filter_map do |topic, source|
         next if source[:numac].to_s.match?(NUMAC)
 
-        reason = source[:official_source_key] ? 'an official EU excerpt (EUR-Lex), outside the corpus' : 'no NUMAC'
+        # The regional versions of the Registration Duties Code exist only in Fisconet (the gift tax packs, item 63).
+        reason = if source[:official_source_key]
+                   'an official EU excerpt (EUR-Lex), outside the corpus'
+                 elsif source[:fisconet_document_type]
+                   "Fisconet text only (#{source[:fisconet_document_type]}), outside the Justel corpus"
+                 else
+                   'no NUMAC'
+                 end
         Unmapped.new(source: 'LegalFactProvider', key: topic.to_s, reason: reason)
       end
       citations + facts
