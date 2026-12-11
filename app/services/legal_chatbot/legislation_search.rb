@@ -3795,6 +3795,9 @@ module LegalChatbot
           next commenced_version(article, version[:title], version)
         end
         next if pending_laws.key?(article[:numac].to_s)
+        # An article inserted as a whole from a day still to come is future law without the marker
+        # (FutureLaw.pending_insertion_on): art. 7ter of the pension decree of 1996, from 1 July 2027.
+        next if LegalChatbot::FutureLaw.pending_insertion_on(article[:article_text], as_of: as_of)
 
         if version && version[:status] == :newer
           next unless emitted.add?(key)

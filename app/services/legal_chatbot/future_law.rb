@@ -122,6 +122,10 @@ module LegalChatbot
     # The note right after an article's heading: "Art. 65ter. <Ingevoegd bij ...>".
     HEAD_NOTE = /\A[[:space:]]*Art[^<\n]{0,40}<([^>]*)>/i
     INSERTION = /\A[[:blank:]]*(?:Ingevoegd[[:blank:]]+bij|Ins[ée]r[ée]e?[[:blank:]]+par)/i
+    # The line between an article's text and its footnotes ("  ----------"); Justel puts no-break spaces before it.
+    NOTES_SEPARATOR = /\n[[:blank:]]*-{4,}[[:blank:]]*(?:\n|\z)/
+    # "Art.7ter. [1 § 1. ...": the bracket that opens right after the heading, and its number.
+    WHOLE_TEXT_BRACKET = /\A[[:space:]]*Art(?:ikel|icle)?\.?[[:space:]]*[^[:space:]\[<]{1,30}?\.?[[:space:]]*\[(\d+)[[:space:]]/i
     HEADING_MARKER = /\A([^\n]*?)[[:blank:]_]*(?:TOEKOMSTIG[[:blank:]_]+RECHT|DROIT[[:blank:]_]+FUTUR)(?![[:alpha:]])/
     # Every observed title shape: "Art.33 TOEKOMSTIG RECHT", "Art. 2/6 DROIT FUTUR.", "Art.2_33/11.DROIT_FUTUR",
     # "Art.12/3_REGION_FLAMANDE_ DROIT FUTUR".
@@ -182,11 +186,13 @@ module LegalChatbot
     end
 
     # The classifier. A row is future law when no part of its act applies yet
-    # (pending_laws), or its variant or title says so and, given its text,
-    # its commencement has not passed (commenced_on). Without a text the variant
-    # and title decide, as before.
+    # (pending_laws), when it is inserted as a whole from a day still to come
+    # (pending_insertion_on), or when its variant or title says so and, given its
+    # text, its commencement has not passed (commenced_on). Without a text the
+    # variant and title decide, as before.
     def row_future?(variant: nil, title: nil, numac: nil, text: nil, as_of: Date.current)
       return true if law_future?(numac, as_of: as_of)
+      return true if text && pending_insertion_on(text, as_of: as_of)
       return false unless variant_future?(variant) || title_future?(title)
 
       text.nil? || commenced_on(text, as_of: as_of).nil?
@@ -282,12 +288,40 @@ module LegalChatbot
       plain_days.empty? || day >= plain_days.max
     end
 
-    # An ordinary row whose own head note inserts it with an undetermined commencement and no last day.
+    # An ordinary row inserted as a whole (insertion_note) with an undetermined commencement and no last day.
     def uncommenced_insertion?(text)
-      note = HEAD_NOTE.match(text.to_s)&.captures&.first
-      return false unless note&.match?(INSERTION)
+      note = insertion_note(text)
+      !note.nil? && commencements(note) == [:undetermined]
+    end
 
-      commencements(note) == [:undetermined]
+    # The day an ordinary row inserted as a whole (insertion_note) starts to apply, when that day is still to come;
+    # else nil. Justel files such an article without a future-law marker, so only its own note says it does not
+    # apply yet. Measured on production on 11 December 2026: 94 Dutch and 94 French rows in about fifteen acts,
+    # among them art. 7ter of the royal decree of 23 December 1996 (1997022010), inserted from 1 July 2027 by the
+    # law of 22 July 2026, which the chatbot gave as the rule in force on 1.3.36.
+    def pending_insertion_on(text, as_of: Date.current)
+      days = commencements(insertion_note(text))
+      day = days.first
+      day if days.size == 1 && day.is_a?(Date) && day > as_of
+    end
+
+    # The note that inserts a row as a whole, or nil: its head note ("Art. 65ter. <Ingevoegd bij ...>"), or the
+    # footnote of the bracket that holds its whole text ("Art.7ter. [1 § 1. ... ]1" over "(1)<Ingevoegd bij W
+    # 2026-07-22/03, art. 4, 032; Inwerkingtreding : 01-07-2027>"). Until 11 December 2026 only the head note was
+    # read, so the bracket shape was missed whatever its date: with no date set ("onbepaald") alone, 105 Dutch and
+    # 99 French rows in 43 acts, against 103 and 93 of the head-note shape. A bracket that does not hold the whole
+    # text inserts a part only, and a note that replaces rather than inserts keeps a text in force: neither counts.
+    def insertion_note(text)
+      text = text.to_s
+      head = HEAD_NOTE.match(text)&.captures&.first
+      return head if head&.match?(INSERTION)
+
+      body, notes = text.split(NOTES_SEPARATOR, 2)
+      number = notes && WHOLE_TEXT_BRACKET.match(body)&.captures&.first
+      return nil unless number && body.sub(/[[:space:]]+\z/, '').end_with?("]#{number}")
+
+      note = notes[/^[[:space:]]*\(#{number}\)[[:space:]]*<([^>]*)>/, 1]
+      note if note&.match?(INSERTION)
     end
 
     # "Art.33 TOEKOMSTIG RECHT" -> "Art.33": the plain row's title.
@@ -346,7 +380,8 @@ module LegalChatbot
         end
       end
       kept = plain.filter_map do |row|
-        next if pending.key?(row.try(:content_numac).to_s) || uncommenced_insertion?(row.article_text)
+        next if pending.key?(row.try(:content_numac).to_s) || uncommenced_insertion?(row.article_text) ||
+                pending_insertion_on(row.article_text, as_of: as_of)
 
         replacements.fetch(row, row)
       end

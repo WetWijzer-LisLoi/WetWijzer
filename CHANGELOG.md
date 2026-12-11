@@ -8,6 +8,13 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.37] - 2026-12-11
+
+### Fixed
+
+- The chatbot no longer gives an article as the rule in force when Justel inserted it as a whole with a start date still to come; Justel files such an article without its future-law marker, so only the article's own note says it does not apply yet. On 11 December 2026 this concerned 94 Dutch and 94 French articles in about fifteen acts, among them art. 7ter of the royal decree of 23 December 1996, the ceilings on assimilated days in the pension calculation, which apply from 1 July 2027: after 1.3.36 the answer to a pension question stated them as the rule today.
+- An article inserted as a whole with no start date set is now marked as not yet in force in both of the shapes Justel uses; one of them was missed (105 Dutch and 99 French articles in 43 acts).
+
 ## [1.3.36] - 2026-12-11
 
 ### Fixed
