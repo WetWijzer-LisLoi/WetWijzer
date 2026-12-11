@@ -55,7 +55,33 @@ module LegalChatbot
           url: numac.present? ? "/laws/#{numac}#{edition_language_query(numac, language_id)}#{source_article_anchor(article_title)}" : nil,
           language: SOURCE_LANGUAGE_LABELS[language_id.to_i]
         }.merge(source_metadata(article, source_kind: 'legislation', authority_kind: 'legislation'))
+          .merge(upcoming_card_label(article))
       end
+    end
+
+    UPCOMING_CARD_LABELS = {
+      'fr' => ['pas encore en vigueur, à partir du %s', 'pas encore en vigueur, par étapes à partir du %s'],
+      'de' => ['noch nicht in Kraft, ab %s', 'noch nicht in Kraft, schrittweise ab %s'],
+      'en' => ['not yet in force, from %s', 'not yet in force, in stages from %s'],
+      'nl' => ['nog niet in werking, vanaf %s', 'nog niet in werking, gefaseerd vanaf %s']
+    }.freeze
+
+    # A coming rule (LegislationSearch#sanitize_future_law, item 63) says so on its card. The card prints
+    # jurisdiction_label in brackets after the article number (settings_mixin.js #_sourceDisplayText), the only
+    # label it shows; a legislation card has none of its own.
+    def upcoming_card_label(article)
+      days = if article.respond_to?(:upcoming_days)
+               article.upcoming_days
+             elsif article.is_a?(Hash)
+               article[:upcoming_days]
+             end
+      days = Array(days)
+      return {} if days.empty?
+
+      single, staged = UPCOMING_CARD_LABELS.fetch(@language.to_s, UPCOMING_CARD_LABELS.fetch('nl'))
+      first = days.min
+      first = first.strftime('%d-%m-%Y') if first.respond_to?(:strftime)
+      { jurisdiction_label: format(days.size == 1 ? single : staged, first) }
     end
 
     # Format jurisprudence results as source citations

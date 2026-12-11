@@ -489,6 +489,24 @@ class LegalChatbotService
     @language == 'fr' ? " [version en vigueur depuis le #{date}]" : " [versie in werking sinds #{date}]"
   end
 
+  # A text that does not apply yet, kept as a coming rule (LegislationSearch#sanitize_future_law, item 63): its day,
+  # or its days when its act enters into force in stages. The prompt's rule for this header lets the answer name the
+  # coming rule, never as the rule today.
+  def upcoming_note(source)
+    dates = Array(source[:upcoming_days]).map { |day| day.respond_to?(:strftime) ? day.strftime('%d-%m-%Y') : day.to_s }
+    return '' if dates.empty?
+
+    if @language == 'fr'
+      return " [pas encore en vigueur : s'applique à partir du #{dates.first}]" if dates.one?
+
+      " [pas encore en vigueur : entre en vigueur par étapes, le #{dates.join(', le ')} ; le texte dit quelle disposition s'applique quand]"
+    else
+      return " [nog niet in werking: geldt pas vanaf #{dates.first}]" if dates.one?
+
+      " [nog niet in werking: treedt gefaseerd in werking, op #{dates.join(', op ')}; de tekst zegt welke bepaling wanneer]"
+    end
+  end
+
   # An article inserted with an undetermined commencement (FutureLaw.uncommenced_insertion?).
   def uncommenced_insertion_note(source)
     return '' unless source[:uncommenced_insertion]
@@ -1300,9 +1318,9 @@ class LegalChatbotService
     # The text is the IN-FORCE half; retrieval already removed any not-yet-applicable
     # block. Say so on the header line, so the model can tell the user a change is
     # coming instead of silently omitting it.
-    pending = commenced_amendment_note(article) + uncommenced_insertion_note(article) + future_amendment_note(article) +
-              deferred_penalties_note(article) + drug_fine_ceiling_note(article) + worker_contribution_note(article) +
-              debt_settlement_duration_note(article)
+    pending = upcoming_note(article) + commenced_amendment_note(article) + uncommenced_insertion_note(article) +
+              future_amendment_note(article) + deferred_penalties_note(article) + drug_fine_ceiling_note(article) +
+              worker_contribution_note(article) + debt_settlement_duration_note(article)
     # A pin whose governing provision sits deep in a long article names it
     # here; the text itself stays complete from its first character.
     governing = article[:context_excerpt_anchor].to_s
@@ -1835,6 +1853,7 @@ class LegalChatbotService
 
             TOEKOMSTIG RECHT: a source header marked [wijziging nog niet in werking] carries the text that is IN FORCE TODAY — the not-yet-applicable version has already been removed from it. Answer from the text you were given. You may say a change is coming, and give its date when the marker states one, but NEVER present it as the current rule and never quote text you were not given. If the user asks specifically about the future version, say the corpus holds it but that it is not yet in force, and point to the /laws/ link.
             A source header marked [versie in werking sinds DD-MM-JJJJ] carries the version in force since that day, although the /laws/ page may still file it as future law: answer from it as the current rule, and you may say since when it applies. A source header marked [nog niet in werking: inwerkingtreding onbepaald] carries an article that was inserted but never brought into force: never present it as the current rule.
+            A source header marked [nog niet in werking: geldt pas vanaf DD-MM-JJJJ] or [nog niet in werking: treedt gefaseerd in werking, ...] carries a text that does not apply today. Answer what applies today only from the other sources. You may give that coming rule, and quote it, but only as a coming rule: in its own sentence or paragraph that states the date or dates from its header, never in HOOFDREGEL as the law of today. When the header lists several dates, tie a date to a provision only where the text itself does.
 
             GEWESTELIJKE FISCALE BEVOEGDHEID (successierechten, schenkbelasting, registratierechten):
             Apply this block ONLY when the Bijzondere wet van 16 januari 1989 betreffende de financiering van de Gemeenschappen en de Gewesten is among the sources above. If it is not, state none of this and cite these articles nowhere.
@@ -2104,6 +2123,7 @@ class LegalChatbotService
 
       - DROIT FUTUR: un en-tête de source portant [modification pas encore en vigueur] contient le texte EN VIGUEUR AUJOURD'HUI — la version pas encore applicable en a déjà été retirée. Répondez à partir du texte fourni. Vous pouvez signaler qu'une modification est prévue, et en donner la date lorsque le marqueur l'indique, mais ne la présentez JAMAIS comme la règle actuelle et ne citez jamais un texte qui ne vous a pas été fourni. Si la question porte précisément sur la version future, dites que le corpus la contient mais qu'elle n'est pas encore en vigueur, et renvoyez au lien /laws/.
         Un en-tête portant [version en vigueur depuis le JJ-MM-AAAA] contient la version en vigueur depuis ce jour, même si la page /laws/ la présente encore comme droit futur : répondez-en comme de la règle actuelle, et vous pouvez dire depuis quand elle s'applique. Un en-tête portant [pas encore en vigueur : entrée en vigueur indéterminée] contient un article inséré mais jamais mis en vigueur : ne le présentez jamais comme la règle actuelle.
+        Un en-tête portant [pas encore en vigueur : s'applique à partir du JJ-MM-AAAA] ou [pas encore en vigueur : entre en vigueur par étapes, ...] contient un texte qui ne s'applique pas aujourd'hui. Répondez sur ce qui s'applique aujourd'hui uniquement à partir des autres sources. Vous pouvez donner cette règle à venir, et la citer, mais seulement comme règle à venir : dans une phrase ou un paragraphe à part qui donne la ou les dates de son en-tête, jamais dans la RÈGLE PRINCIPALE comme droit actuel. Lorsque l'en-tête donne plusieurs dates, n'attachez une date à une disposition que si le texte lui-même le fait.
 
       - COMPÉTENCE FISCALE RÉGIONALE (droits de succession, de donation, d'enregistrement):
         N'appliquez ce bloc que si la loi spéciale du 16 janvier 1989 relative au financement des Communautés et des Régions figure parmi les sources ci-dessus. Sinon, n'affirmez rien de ce qui suit et ne citez pas ces articles.

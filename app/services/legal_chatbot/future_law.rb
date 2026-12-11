@@ -155,14 +155,23 @@ module LegalChatbot
     # from 1 January 2027, next year's indexed amounts among them; a Flemish decree on adapted transport from 2028)
     # and could be quoted as the rule in force. An act partly in force, or with no date set, is not decided here.
     def pending_laws(numacs, as_of: Date.current)
+      pending_law_schedule(numacs, as_of: as_of).transform_values(&:first)
+    end
+
+    # The same acts, each with every day a part of it starts to apply, earliest first: one day for most, several for
+    # an act that enters into force in stages, as the law of 22 July 2026 on pensions (2026201987: 1 January and
+    # 1 July 2027). A coming rule is named with the days its act gives, so a source header never ties one of them to
+    # a provision the act itself puts on another (item 63).
+    def pending_law_schedule(numacs, as_of: Date.current)
       keys = Array(numacs).filter_map { |numac| numac.to_s.strip.presence }.uniq
       listed, others = keys.partition { |numac| LAW_COMMENCEMENTS.key?(numac) }
-      pending = listed.select { |numac| as_of < LAW_COMMENCEMENTS[numac] }.index_with { |numac| LAW_COMMENCEMENTS[numac] }
+      schedule = listed.select { |numac| as_of < LAW_COMMENCEMENTS[numac] }.index_with { |numac| [LAW_COMMENCEMENTS[numac]] }
       stored_entry_lines(others).each do |numac, values|
-        days = values.map { |value| EntryIntoForce.pending_from(value, as_of) }
-        pending[numac] = days.min if days.all?
+        next unless values.all? { |value| EntryIntoForce.pending_from(value, as_of) }
+
+        schedule[numac] = values.flat_map { |value| EntryIntoForce.lines(value).grep(Date) }.uniq.sort
       end
-      pending
+      schedule
     end
 
     # { numac => the stored values of its languages } for the acts that store one. One indexed read for all the

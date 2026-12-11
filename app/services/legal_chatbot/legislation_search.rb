@@ -3772,14 +3772,19 @@ module LegalChatbot
       end
     end
 
+    # Texts that do not apply yet, kept as coming rules per search (sanitize_future_law). An article counts once,
+    # whatever its languages.
+    UPCOMING_LIMIT = 2
+
     def sanitize_future_law(articles)
       rows = self.class.without_review_holds(Array(articles))
       reviewed = reviewed_wordings_for(rows)
       as_of = Date.current
       versions = commenced_versions_for(rows.reject { |article| reviewed.key?(reviewed_key(article)) }, as_of: as_of)
-      # The acts of which no part applies yet, read once for all the rows (FutureLaw.pending_laws).
-      pending_laws = LegalChatbot::FutureLaw.pending_laws(rows.map { |article| article[:numac] }, as_of: as_of)
+      # The acts of which no part applies yet, with their days, read once for all the rows (FutureLaw.pending_law_schedule).
+      pending_laws = LegalChatbot::FutureLaw.pending_law_schedule(rows.map { |article| article[:numac] }, as_of: as_of)
       emitted = Set.new
+      upcoming = Set.new
       rows.filter_map do |article|
         if (entry = reviewed[reviewed_key(article)])
           next unless emitted.add?([:reviewed, entry.numac, entry.language_id, entry.article_title])
@@ -3794,10 +3799,22 @@ module LegalChatbot
 
           next commenced_version(article, version[:title], version)
         end
-        next if pending_laws.key?(article[:numac].to_s)
-        # An article inserted as a whole from a day still to come is future law without the marker
-        # (FutureLaw.pending_insertion_on): art. 7ter of the pension decree of 1996, from 1 July 2027.
-        next if LegalChatbot::FutureLaw.pending_insertion_on(article[:article_text], as_of: as_of)
+        # A text that does not apply yet is kept as a coming rule, at most UPCOMING_LIMIT articles, under a header
+        # that names its day or days (LegalChatbotService#upcoming_note; the owner, 11 December 2026: "chatbot could
+        # quote future law as well"): a row of an act of which no part applies yet (1.3.36 left it out), and an
+        # article inserted as a whole from a day still to come, future law without Justel's marker
+        # (FutureLaw.pending_insertion_on; 1.3.37 left it out), art. 7ter of the pension decree of 1996 from
+        # 1 July 2027 among them. A future-labelled version of an article in force stays out (above): its number is
+        # the in-force article's, so a quote from it could pass for the current text.
+        days = pending_laws[article[:numac].to_s]
+        insertion_day = LegalChatbot::FutureLaw.pending_insertion_on(article[:article_text], as_of: as_of) unless days
+        if days || insertion_day
+          coming = [article[:numac].to_s, LegalChatbot::FutureLaw.title_key(article[:article_title])]
+          next unless upcoming.include?(coming) || upcoming.size < UPCOMING_LIMIT
+
+          upcoming << coming
+          next article.merge(upcoming_days: days || [insertion_day])
+        end
 
         if version && version[:status] == :newer
           next unless emitted.add?(key)

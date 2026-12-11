@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.38] - 2026-12-11
+
+### Changed
+
+- The chatbot can now name a rule that does not apply yet, as a coming rule with the day it starts. An act of which no part is in force yet, or an article inserted with a start date still to come, is no longer left out of the answer: at most two such articles reach the model, each marked "not yet in force, from" its day (or every day of an act that enters into force in stages). The prompt lets the answer quote such a rule only as coming, never as the rule today, and its source card says it is not yet in force. Measured before release on 59 questions, each asked twice on 1.3.37 and twice with the change: the future-law questions now give the start of Book 7 of the Civil Code (1 September 2027), the pension ceilings on assimilated days (from 1 July 2027) and the decree on adapted transport in Flanders (from 1 January 2028) as coming rules, and none of the 51 other questions gained a coming rule or lost a correct answer.
+
+### Fixed
+
+- The weekly refresh of the parliamentary index no longer reads the whole parliamentary database into memory. On 11 December it reached 14.1 GB beside the other indexes and stopped the site for about seven minutes. It now reads 200 documents at a time and writes the index without ever holding it whole; it stops itself, the served index untouched, when the server runs low on memory, and a run with more than 20,000 new chunks to embed refuses before it pays for any, so a backlog is measured first and run by hand.
+
 ## [1.3.37] - 2026-12-11
 
 ### Fixed
