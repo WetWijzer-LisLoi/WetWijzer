@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.39] - 2026-12-11
+
+### Changed
+
+- The parliamentary index is now stored at half precision. The regional parliamentary documents added on 7 to 9 December doubled it to 525,764 passages, which at full precision would have taken 6.46 GB of memory beside the other indexes; at half precision they take 3.23 GB, about what the index took before, and a search score moves by less than a thousandth. The refresh can also embed new passages without rebuilding the index (`--embed-only`), so a large backlog is paid for first and published afterwards.
+
 ## [1.3.38] - 2026-12-11
 
 ### Changed
