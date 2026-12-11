@@ -1259,10 +1259,32 @@ module LegalChatbot
       language = @law_context[:excerpt_language] || @language
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC) if @include_quality_evidence
       summary = ViewedLawSummary.fetch(context: current_law, language: language)
-      return unreadable_summary_response(language: language) unless summary
+      return pending_law_summary_response(current_law, language: language) || unreadable_summary_response(language: language) unless summary
 
       read_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round if started
       document_excerpt_response(summary.fetch(:answer), summary.fetch(:source), summary.fetch(:context), :legislation, read_ms, language: language)
+    end
+
+    # A viewed act of which no part applies yet has no text in force to summarise (FutureLaw.pending_laws leaves its
+    # rows out). Say so, with the day it starts to apply, in place of "too little readable text"; nil for any other act.
+    def pending_law_summary_response(current_law, language: @language)
+      day = LegalChatbot::FutureLaw.pending_laws([current_law.try(:reference)]).values.first
+      return unless day
+
+      date = day.strftime('%d-%m-%Y')
+      messages = {
+        'nl' => "Deze tekst is nog niet van kracht: hij treedt in werking vanaf #{date}. Ik vat alleen teksten samen die van kracht zijn; " \
+                'de volledige tekst staat op deze pagina.',
+        'fr' => "Ce texte n'est pas encore en vigueur : il entre en vigueur à partir du #{date}. Je ne résume que les textes en vigueur ; " \
+                'le texte complet figure sur cette page.',
+        'de' => "Dieser Text ist noch nicht in Kraft: Er tritt ab dem #{date} in Kraft. Ich fasse nur Texte zusammen, die in Kraft sind; " \
+                'der vollständige Text steht auf dieser Seite.',
+        'en' => "This text is not yet in force: it enters into force from #{date}. I only summarise texts that are in force; " \
+                'the full text is on this page.'
+      }
+      result = { answer: messages.fetch(language, messages['nl']), sources: [], language: language, retrieval_status: 'no_results' }
+      result[:quality_evidence] = ChatbotQualityEvidence.skipped(retrieval_status: 'no_results') if @include_quality_evidence
+      result
     end
 
     def unreadable_summary_response(language: @language)

@@ -8,6 +8,15 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.36] - 2026-12-11
+
+### Fixed
+
+- The chatbot no longer quotes an act as the rule in force while no part of it applies yet. It now reads each act's stored dates of entry into force, the same ones the law page's status shows; until now only Book 7 of the Civil Code was left out, by a fixed date. On 11 December 2026 this concerned 159 acts dated since 2022, 90 of them starting on 1 January 2027 (next year's indexed amounts among them). An act that is partly in force, or has no date set, is read as before.
+- The chatbot's regional search no longer returns a row filed as future law. Its index copies have lost the notes that say when a text starts to apply, so such a row is left to the main search, which reads the live text and gives either the version that has commenced or nothing. The regional index held 1,867 such rows.
+- Asked to summarise an act that is not yet in force, the chatbot says so, with the day it starts to apply, instead of reporting too little readable text.
+- A question on commuting costs now gets the general rules: the employer's contribution to public transport (collective agreement nr. 19/9 of the National Labour Council) and the bicycle allowance (nr. 164). The second most clicked sample question, "Verplaatsingskosten werk?", was answered from two regional schemes for persons with a disability only. The chatbot is told what these agreements do not settle: the train amounts are a table the corpus does not hold, a contribution for the car depends on the sector or the company, and the bicycle amount in the text is that of 2023. Tax questions and other kinds of travel costs are not affected.
+
 ## [1.3.35] - 2026-12-10
 
 ### Fixed

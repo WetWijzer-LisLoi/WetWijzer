@@ -285,6 +285,7 @@ app/models/credit_purchase.rb
 app/models/crypto_payment.rb
 app/models/document_number_lookup.rb
 app/models/email_outbox_entry.rb
+app/models/entry_into_force.rb
 app/models/exdec.rb
 app/models/gdpr_takedown_request.rb
 app/models/german_text_provenance.rb

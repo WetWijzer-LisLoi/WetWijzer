@@ -287,7 +287,7 @@ module LegalChatbot
         }
       end
 
-      docs = reviewed_vcro_documents(current_vcro_documents(docs))
+      docs = in_force_documents(reviewed_vcro_documents(current_vcro_documents(docs)))
 
       # This source-level gate runs before stratification and before any
       # context/source-card formatting. It therefore removes irrelevant social
@@ -362,6 +362,31 @@ module LegalChatbot
     rescue ActiveRecord::ActiveRecordError => e
       Rails.logger.warn("[Regional] VCRO source check unavailable: #{e.class}")
       documents.reject { |doc| vcro_document?(doc) }
+    end
+
+    # Open item 63: this lane had no future-law check at all. Its index copies have lost the commencement notes (3 of
+    # the 1,867 rows filed as future law still hold one; measured 11 December 2026), so it cannot tell a future row
+    # that has commenced from one that has not: judged on the live text, 420 had and 705 had not. A hit filed as
+    # future law is therefore left to LegislationSearch, which reads the live row and gives either its commenced
+    # version or nothing. A hit of an act of which no part applies yet is left out, as there (FutureLaw.pending_laws;
+    # the index holds the rows of more than 30 such acts). A reviewed wording has taken its article's number by now,
+    # so it stays.
+    def in_force_documents(documents)
+      pending = LegalChatbot::FutureLaw.pending_laws(documents.map { |doc| doc[:numac] })
+      documents.reject do |doc|
+        pending.key?(doc[:numac].to_s) || filed_as_future_law?(doc)
+      end
+    end
+
+    # The sidecar number ("6_3.1.DROIT_FUTUR", "1 TOEKOMSTIG RECHT") or, without one, the anchor ("art-63-1-droitfutur").
+    def filed_as_future_law?(document)
+      return false if document[:reviewed_wording]
+
+      number = document.dig(:metadata, 'article_number').to_s
+      label = number.presence || URI.parse(document[:url].to_s).fragment.to_s
+      LegalChatbot::FutureLaw.title_future?(label)
+    rescue URI::InvalidURIError
+      false
     end
 
     # Open item 59: a VCRO hit whose article the law page shows in a reviewed wording (ReviewedWording) carries that

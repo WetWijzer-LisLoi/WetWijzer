@@ -1338,6 +1338,46 @@ module LegalChatbot
         label: 'Aandelenopties en warrants - Art. 41-44 Wet 26 maart 1999'
       },
 
+      # ── Commuting: the employer's contribution ───────────────────────
+      # The general rules stand in two agreements of the National Labour Council, each declared generally binding.
+      # The search did not find them among the sector agreements on transport costs: on 10 December 2026 the second
+      # most clicked sample question, "Verplaatsingskosten werk?", was answered from two regional schemes for persons
+      # with a disability only. Both read in full on 11 December 2026 (2019A12031, arts. 1 to 15; 2023A01711, arts. 1
+      # to 10). The notes say what each agreement does not settle: the table of art. 3 is an image the corpus does
+      # not hold, private transport is left to sector and company agreements, and the bicycle amount is indexed while
+      # the text gives the amount of 2023.
+      'woonwerk_openbaar_vervoer' => {
+        numac: '2019A12031',
+        article_patterns: ['Art. 2', 'Art. 3', 'Art. 4', 'Art. 11'],
+        label: 'Woon-werkverkeer met het openbaar vervoer - Art. 2 tot 4 en 11 cao nr. 19/9 (Nationale Arbeidsraad)',
+        rule_note: <<~NOTE.strip
+          WERKGEVERSBIJDRAGE IN HET WOON-WERKVERKEER: WAT CAO NR. 19/9 WEL EN NIET REGELT.
+          - De cao regelt alleen het gemeenschappelijk openbaar vervoer: de trein (art. 3) en het andere openbaar
+            vervoer (art. 4).
+          - De tabel met de forfaitaire bedragen van art. 3 staat niet in deze tekst. Noem dus geen bedrag voor de
+            trein; de actuele bedragen maakt de Nationale Arbeidsraad bekend.
+          - Voor woon-werkverkeer met eigen vervoer, zoals de auto, legt deze cao geen bijdrage op. Ze laat alleen de
+            bijdragen bestaan die een sectorale of ondernemings-cao al voorziet (art. 11): of er een bijdrage is,
+            hangt af van de cao van de sector of de onderneming.
+          - De cao geldt niet waar een sectorale cao het openbaar vervoer al regelt met ten minste evenwaardige
+            voordelen (art. 2).
+        NOTE
+      },
+      'woonwerk_fiets' => {
+        numac: '2023A01711',
+        article_patterns: ['Art. 2', 'Art. 4', 'Art. 5', 'Art. 6'],
+        label: 'Fietsvergoeding voor het woon-werkverkeer - Art. 2 en 4 tot 6 cao nr. 164 (Nationale Arbeidsraad)',
+        rule_note: <<~NOTE.strip
+          FIETSVERGOEDING (CAO NR. 164): HET BEDRAG IS GEÏNDEXEERD.
+          - Art. 6 geeft het basisbedrag (0,145 EUR per kilometer) en het bedrag voor 2023 (0,27 EUR per kilometer); het
+            bedrag wordt elk jaar aangepast. Het bedrag van dit jaar staat niet in deze tekst: geef 0,27 EUR alleen als
+            het bedrag voor 2023 en zeg dat het jaarlijks wordt geïndexeerd.
+          - De vergoeding is er voor de werknemer die regelmatig met de fiets naar het werk gaat (art. 4) en is beperkt
+            tot 20 kilometer per enkel traject (art. 5).
+          - De cao is aanvullend: een sectorale of ondernemings-cao met een eigen fietsvergoeding gaat voor (art. 2).
+        NOTE
+      },
+
       # ── Legal Interest Rate ──────────────────────────────────────────
       'wettelijke_interest' => {
         numac: '2022A32058',

@@ -89,6 +89,9 @@ module LegalChatbot
     # 1-1-2026)"). A sourced, dated fallback: each entry names its official
     # commencement and stops applying on that day by itself; nothing is
     # deleted from the corpus, and the website keeps showing the text.
+    # Since 11 December 2026 the general rule is the act's stored lines of
+    # entry into force (pending_laws); a code listed here is decided by its
+    # entry alone, whatever its stored lines come to say.
     LAW_COMMENCEMENTS = {
       # Civil Code Book 7 "Bijzondere contracten" / "Les contrats spéciaux",
       # inserted by art. 2 of the Act of 22 July 2026 (B.S. 23 September 2026,
@@ -137,8 +140,37 @@ module LegalChatbot
     end
 
     def law_future?(numac, as_of: Date.current)
-      commencement = law_commencement(numac)
-      !commencement.nil? && as_of < commencement
+      pending_laws([numac], as_of: as_of).any?
+    end
+
+    # The acts among the given NUMACs of which no part applies yet on as_of, each with the day its first part starts
+    # to apply: a code listed above before its day, and an act whose stored lines of entry into force
+    # (contents.effective_date, what the law page's status badge reads) all lie ahead, in every language that stores
+    # them (EntryIntoForce.pending_from). Until 11 December 2026 only the listed Book 7 was left out of the answers:
+    # measured on production that day, 160 Dutch acts dated since 2022 were stored as not yet in force (88 of them
+    # from 1 January 2027, next year's indexed amounts among them; a Flemish decree on adapted transport from 2028)
+    # and could be quoted as the rule in force. An act partly in force, or with no date set, is not decided here.
+    def pending_laws(numacs, as_of: Date.current)
+      keys = Array(numacs).filter_map { |numac| numac.to_s.strip.presence }.uniq
+      listed, others = keys.partition { |numac| LAW_COMMENCEMENTS.key?(numac) }
+      pending = listed.select { |numac| as_of < LAW_COMMENCEMENTS[numac] }.index_with { |numac| LAW_COMMENCEMENTS[numac] }
+      stored_entry_lines(others).each do |numac, values|
+        days = values.map { |value| EntryIntoForce.pending_from(value, as_of) }
+        pending[numac] = days.min if days.all?
+      end
+      pending
+    end
+
+    # { numac => the stored values of its languages } for the acts that store one. One indexed read for all the
+    # rows of a search: 11 ms warm and 121 ms cold for 165 acts at once, measured on production. A failed read is
+    # logged and leaves only the listed codes decided: a search must not fail on it.
+    def stored_entry_lines(numacs)
+      numacs.each_slice(500).flat_map do |slice|
+        Content.where(legislation_numac: slice).where.not(effective_date: [nil, '']).pluck(:legislation_numac, :effective_date)
+      end.group_by(&:first).transform_values { |rows| rows.map(&:last) }
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.warn("[FutureLaw] stored entry into force unavailable: #{e.class}")
+      {}
     end
 
     def variant_future?(variant)
@@ -149,8 +181,8 @@ module LegalChatbot
       TITLE_MARKER.match?(title.to_s)
     end
 
-    # The classifier. A row is future law when its whole code has not commenced
-    # (LAW_COMMENCEMENTS), or its variant or title says so and, given its text,
+    # The classifier. A row is future law when no part of its act applies yet
+    # (pending_laws), or its variant or title says so and, given its text,
     # its commencement has not passed (commenced_on). Without a text the variant
     # and title decide, as before.
     def row_future?(variant: nil, title: nil, numac: nil, text: nil, as_of: Date.current)
@@ -288,15 +320,17 @@ module LegalChatbot
 
     # The rows of one law and language a verified fact may use. A commenced future version newer than its
     # plain row takes that row's place, one without a plain row stands in its own; a future row that has not
-    # commenced, an insertion without a commencement and a listed code before its day are left out.
+    # commenced, an insertion without a commencement and an act of which no part applies yet (pending_laws) are
+    # left out.
     def in_force_versions(rows, as_of: Date.current)
       rows = Array(rows)
+      pending = pending_laws(rows.map { |row| row.try(:content_numac) }, as_of: as_of)
       future, plain = rows.partition { |row| variant_future?(row.try(:article_variant)) || title_future?(row.article_title) }
       plain_by_key = plain.to_h { |row| [title_key(row.article_title), row] }
       replacements = {}
       extra = []
       future.each do |row|
-        next if law_future?(row.try(:content_numac), as_of: as_of)
+        next if pending.key?(row.try(:content_numac).to_s)
 
         day = commenced_on(row.article_text, as_of: as_of)
         next unless day
@@ -312,7 +346,7 @@ module LegalChatbot
         end
       end
       kept = plain.filter_map do |row|
-        next if law_future?(row.try(:content_numac), as_of: as_of) || uncommenced_insertion?(row.article_text)
+        next if pending.key?(row.try(:content_numac).to_s) || uncommenced_insertion?(row.article_text)
 
         replacements.fetch(row, row)
       end

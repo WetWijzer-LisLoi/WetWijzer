@@ -53,6 +53,14 @@ module LegalChatbot
       'maaltijdcheques' => ['maaltijdcheque', 'chèque-repas', 'chèques-repas', 'titre-repas', 'titres-repas', 'meal voucher'],
       'aandelenopties' => ['warrant', 'aandelenoptie', 'stock option', 'option sur actions', 'options sur actions',
                            'inschrijvingsrecht', 'droit de souscription', 'droits de souscription', 'aktienoption'],
+      # The employer's contribution to commuting (contextually_applicable? keeps tax questions and other costs out).
+      'woonwerk_openbaar_vervoer' => ['verplaatsingskosten', 'verplaatsingsvergoeding', 'vervoerkosten', 'vervoerskosten',
+                                      'woon-werkverkeer', 'woon-werkvergoeding', 'treinabonnement', 'frais de déplacement',
+                                      'frais de transport', 'domicile-travail', 'abonnement de train', 'commuting',
+                                      'fahrtkosten', 'arbeitsweg'],
+      'woonwerk_fiets' => ['fietsvergoeding', 'kilometervergoeding', 'verplaatsingskosten', 'verplaatsingsvergoeding',
+                           'woon-werkverkeer', 'woon-werkvergoeding', 'indemnité vélo', 'indemnité kilométrique',
+                           'frais de déplacement', 'domicile-travail', 'bicycle allowance', 'commuting', 'arbeitsweg'],
       # 'wettelijke rente' is what lay users actually type; its absence sent
       # interest-rate questions to the pension pack via the bare 'rente'
       # keyword there (2026-07-29 spot check).
@@ -108,6 +116,20 @@ module LegalChatbot
     SHARE_OPTION_CONTEXT = /aandel|\bactions?\b|\bshares?\b|\bstock|aktie|vennootschap|soci[ée]t[ée]|company|fiscal|fiscaal|belast|
                             impos|\btax|steuer|\bopties?\b|\boptions?\b|inschrijv|souscri|werkgever|employ|bonus|voordeel|
                             avantage|benefit/ix
+
+    # The commuting packs (contextually_applicable?). They hold the employer's contribution, not the tax rules, which
+    # are Fisconet's: a question on deduction or taxation gets neither. "Verplaatsingskosten" and "frais de
+    # déplacement" are also a bailiff's, a witness's or a doctor's, so a question without a commuting word of its own
+    # needs work in it. The bicycle pack stays out when another means of transport is named and the bicycle is not, the
+    # public-transport pack when only the bicycle is named.
+    COMMUTE_TAX_CONTEXT = /aftrek|fisca|belast|d[ée]ducti|imp[ôo]t|imposable|deduct|\btax|steuer|absetz/i
+    COMMUTE_OWN_WORD = /woon-?werk|fietsvergoeding|treinabonnement|domicile[-\s]travail|indemnit[ée]\s+v[ée]lo|commut|
+                        arbeitsweg|bicycle\s+allowance/ix
+    COMMUTE_WORK_CONTEXT = /\bwerk|\bloon|\bbaas\b|\bjob\b|arbeid|travail|employeur|salari[ée]|\bwork|employ|arbeit/i
+    BICYCLE_CONTEXT = /fiets|v[ée]lo|bicycl|\bbike|fahrrad|speed\s?pedelec/i
+    MILEAGE_ALLOWANCE = /kilometervergoeding|indemnit[ée]s?\s+kilom[ée]trique/i
+    OTHER_TRANSPORT_CONTEXT = /\bauto|\bwagen|\btrein|\bbus\b|\btram|\bmetro|openbaar\s+vervoer|voiture|\btrain\b|
+                               transports?\s+en\s+commun|\bcar\b|public\s+transport|\bzug\b|\bbahn/ix
 
     # ── Semantic topic matching ──
     # Cosine similarity against precomputed topic embeddings supplements the
@@ -364,6 +386,19 @@ module LegalChatbot
 
       # A warrant is also an arrest warrant: the option pack needs shares, a company or tax in the question.
       return q.match?(SHARE_OPTION_CONTEXT) if key == 'aandelenopties'
+
+      if %w[woonwerk_openbaar_vervoer woonwerk_fiets].include?(key)
+        return false if q.match?(COMMUTE_TAX_CONTEXT)
+
+        bicycle = q.match?(BICYCLE_CONTEXT)
+        other = q.match?(OTHER_TRANSPORT_CONTEXT)
+        commuting = q.match?(COMMUTE_OWN_WORD) || q.match?(COMMUTE_WORK_CONTEXT)
+        return commuting && (other || !bicycle) if key == 'woonwerk_openbaar_vervoer'
+        # A mileage allowance is the bicycle's only when the bicycle is named: without it, it is mostly a car's.
+        return bicycle if q.match?(MILEAGE_ALLOWANCE)
+
+        return (commuting || bicycle) && (bicycle || !other)
+      end
 
       # The gates below exist because facts are injected with override
       # authority, so a wrong pack is worse than no pack (2026-07-29 spot

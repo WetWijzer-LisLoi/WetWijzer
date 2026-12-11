@@ -3777,6 +3777,8 @@ module LegalChatbot
       reviewed = reviewed_wordings_for(rows)
       as_of = Date.current
       versions = commenced_versions_for(rows.reject { |article| reviewed.key?(reviewed_key(article)) }, as_of: as_of)
+      # The acts of which no part applies yet, read once for all the rows (FutureLaw.pending_laws).
+      pending_laws = LegalChatbot::FutureLaw.pending_laws(rows.map { |article| article[:numac] }, as_of: as_of)
       emitted = Set.new
       rows.filter_map do |article|
         if (entry = reviewed[reviewed_key(article)])
@@ -3792,7 +3794,7 @@ module LegalChatbot
 
           next commenced_version(article, version[:title], version)
         end
-        next if LegalChatbot::FutureLaw.law_future?(article[:numac], as_of: as_of)
+        next if pending_laws.key?(article[:numac].to_s)
 
         if version && version[:status] == :newer
           next unless emitted.add?(key)
