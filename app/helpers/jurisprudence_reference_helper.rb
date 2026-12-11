@@ -45,6 +45,14 @@ module JurisprudenceReferenceHelper
     [/\AFranstalige ondernemingsrechtbank Brussel\z/, :enterprise_fr],
     [/\A(?:Gegevensbeschermingsautoriteit|Autorité de protection des données)\z/, 'GBA'],
     [/\A(?:Commissie voor de bescherming van de persoonlijke levenssfeer|Commission pour la protection de la vie privée)\z/, 'CBPL'],
+    # The Belgian Competition Authority's decisions, from its own open-data file since 2026-12-11 (open item 67), and
+    # those of its predecessor in the same file, filed under the institution each decision's heading names.
+    [/\A(?:Belgische Mededingingsautoriteit|Autorité belge de la Concurrence)\z/, 'BMA'],
+    [/\A(?:Raad voor de Mededinging|Conseil de la concurrence)\z/, 'Raad voor de Mededinging'],
+    # FSMA's settlements and sanctions committee decisions, from its own list page since 2026-12-11 (open item 67),
+    # and those its predecessor published, filed under the institution each heading names.
+    [/\A(?:Autoriteit voor Financiële Diensten en Markten|Autorité des services et marchés financiers)\z/, 'FSMA'],
+    [/\A(?:Commissie voor het Bank-, Financie- en Assurantiewezen|Commission bancaire, financière et des assurances)\z/, 'CBFA'],
     [/\ACommissie voor financiële hulp aan slachtoffers van opzettelijke gewelddaden en aan de occasionele redders\z/, VICTIMS],
     [/\ACommission pour l'aide financière aux victimes d'actes intentionnels de violence et aux sauveteurs occasionnels\z/, VICTIMS]
   ].freeze
@@ -136,7 +144,7 @@ module JurisprudenceReferenceHelper
                          'Gand' => 'Gent', 'Liège' => 'Lüttich', 'Mons' => 'Mons' }.freeze
   GERMAN_LABOUR_CITY = { 'Liège' => 'Lüttich', 'Mons' => 'Mons' }.freeze
   FRENCH_COURT_LABEL = /\A(?:Cour|Tribunal|Conseil|Commission|Autorité)\b/
-  DUTCH_COURT_LABEL = /\A(?:Hof|Raad|Arbeidshof|Arbeidsrechtbank|Rechtbank|Ondernemingsrechtbank|Nederlandstalige|Commissie|Gegevensbeschermingsautoriteit|Grondwettelijk)\b/
+  DUTCH_COURT_LABEL = /\A(?:Hof|Raad|Arbeidshof|Arbeidsrechtbank|Rechtbank|Ondernemingsrechtbank|Nederlandstalige|Commissie|Gegevensbeschermingsautoriteit|Grondwettelijk|Belgische Mededingingsautoriteit|Autoriteit voor Financiële Diensten en Markten)\b/
 
   # { heading:, text:, aria:, copied:, failed: } for the interface language, or nil without a readable ECLI.
   def jurisprudence_reference(record, locale = I18n.locale)
@@ -230,6 +238,10 @@ module JurisprudenceReferenceHelper
       return 'Tribunal du travail de Gand' if name == 'Arbeidsrechtbank Gent'
       return 'Autorité de protection des données' if name == 'Gegevensbeschermingsautoriteit'
       return 'Commission pour la protection de la vie privée' if name == 'Commissie voor de bescherming van de persoonlijke levenssfeer'
+      return 'Autorité belge de la Concurrence' if name == 'Belgische Mededingingsautoriteit'
+      return 'Conseil de la concurrence' if name == 'Raad voor de Mededinging'
+      return 'Autorité des services et marchés financiers' if name == 'Autoriteit voor Financiële Diensten en Markten'
+      return 'Commission bancaire, financière et des assurances' if name == 'Commissie voor het Bank-, Financie- en Assurantiewezen'
       return COURT_FR_VICTIMS if name == VICTIMS
       return nil if name.match?(/entreprise/i) && day < Date.new(2018, 11, 1)
 
@@ -241,9 +253,24 @@ module JurisprudenceReferenceHelper
       return "Appellationshof von #{GERMAN_APPEAL_CITY.fetch(appeal[1])}" if appeal
       return "Arbeitsgerichtshof von #{GERMAN_LABOUR_CITY[labour[1]]}" if labour && GERMAN_LABOUR_CITY.key?(labour[1])
 
+      # The German texts of the law name it so (2014000080, art. 8 to 12).
+      return 'Belgische Wettbewerbsbehörde' if name.match?(/\A(?:Belgische Mededingingsautoriteit|Autorité belge de la Concurrence)\z/)
+      # Its predecessor, so named in the German texts of 2007 (2007000686, art. 1).
+      return 'Wettbewerbsrat' if name.match?(/\A(?:Raad voor de Mededinging|Conseil de la concurrence)\z/)
+      # FSMA has no German name in the corpus; its predecessor has (20+ German articles name it so).
+      if name.match?(/\A(?:Commissie voor het Bank-, Financie- en Assurantiewezen|Commission bancaire, financière et des assurances)\z/)
+        return 'Kommission für das Bank-, Finanz- und Versicherungswesen'
+      end
+
       'Datenschutzbehörde' if name.match?(/\A(?:Gegevensbeschermingsautoriteit|Autorité de protection des données)\z/)
     when :en
       return 'Constitutional Court' if constitutional && since_2007
+      # The authority's own English pages (belgiancompetition.be) name it so.
+      return 'Belgian Competition Authority' if name.match?(/\A(?:Belgische Mededingingsautoriteit|Autorité belge de la Concurrence)\z/)
+      # FSMA's own English pages (fsma.be/en) name it so.
+      if name.match?(/\A(?:Autoriteit voor Financiële Diensten en Markten|Autorité des services et marchés financiers)\z/)
+        return 'Financial Services and Markets Authority'
+      end
 
       'Court of Cassation' if name.match?(/\A(?:Hof van Cassatie|Cour de cassation)\z/)
     else

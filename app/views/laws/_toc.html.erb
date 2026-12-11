@@ -214,7 +214,10 @@
           link at its body element once the frame has loaded. %>
       <ul class="space-y-0.5 <%= size_class %> pr-3" data-controller="toc-targets">
         <%# WW-WER-01: the logical entries, a fragmented stored row joined back. %>
-        <% law_toc_entries(content).each do |cleaned_line| %>
+        <% toc_lines = law_toc_entries(content) %>
+        <%# Indentation follows the body's nesting, a structure the act quotes kept inside its heading. %>
+        <% toc_levels = section_heading_levels(toc_lines.map { |line| [line, article_id_from_toc_line(line).nil?, line.match?(/opgeheven|abrogé|aufgehoben/i)] }) %>
+        <% toc_lines.each_with_index do |cleaned_line, toc_index| %>
           <% # Use the entry text as-is for display - do not strip markers %>
           <% display_line = cleaned_line %>
           
@@ -234,7 +237,8 @@
 
           <% # Determine hierarchy level for indentation (skip for BIJLAGEN) %>
           <% unless is_bijlagen %>
-            <% level = section_heading_level(cleaned_line) %>
+            <% level = toc_levels[toc_index] || section_heading_level(cleaned_line) %>
+            <% level = 7 if level > 7 && level < 99 %>
             <% # Map level to indentation - clear visual hierarchy %>
             <% indent_class, font_weight = case level
                                            when 1 then ['pl-0', 'font-bold']         # DEEL/PART

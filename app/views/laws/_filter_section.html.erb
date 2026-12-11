@@ -272,6 +272,8 @@
           [case I18n.locale when :fr then 'Toutes les institutions' when :de then 'Alle Institutionen' when :en then 'All institutions' else 'Alle instanties' end, ''],
           *Search::JurisprudenceFilters::COURTS.map { |value, key| [BelgianCourtService.court_info(key).values_at(:name_nl, :name_fr).join(' / '), value] },
           [case I18n.locale when :fr then 'Autorité de protection des données et Commission de la vie privée' when :de then 'Datenschutzbehörde und Datenschutzkommission' when :en then 'Data Protection Authority and Privacy Commission' else 'Gegevensbeschermingsautoriteit en Privacycommissie' end, 'privacy_authority'],
+          [case I18n.locale when :fr then 'Autorité belge de la Concurrence et Conseil de la concurrence' when :de then 'Belgische Wettbewerbsbehörde und Wettbewerbsrat' when :en then 'Belgian Competition Authority and Competition Council' else 'Belgische Mededingingsautoriteit en Raad voor de Mededinging' end, 'competition_authority'],
+          [case I18n.locale when :fr then 'FSMA et CBFA' when :de then 'FSMA und Kommission für das Bank-, Finanz- und Versicherungswesen' when :en then 'Financial Services and Markets Authority (FSMA) and CBFA' else 'FSMA en CBFA' end, 'financial_authority'],
           *kept_juris_court_option(params[:juris_court])
           ], params[:juris_court]),
           {},

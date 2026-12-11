@@ -368,6 +368,8 @@
       <%# Pre-compute article types and permalinks to avoid redundant helper calls %>
       <%# This eliminates ~2× determine_article_type calls per article (current + peek-ahead) %>
       <% article_types = articles.map { |a| determine_article_type(a.article_title, a.article_text, a.article_type) } %>
+      <%# The headings' nesting levels, a structure the act quotes kept inside its own heading (section_heading_levels). %>
+      <% heading_levels = section_heading_levels(articles.each_with_index.map { |a, i| [a.article_text, [:section_heading, :abolished_section].include?(article_types[i]), article_types[i] == :abolished_section] }) %>
       <%# The Classic page derives the same anchors (LawsHelper#law_body_anchors). %>
       <% article_permalinks = articles.map { |a| article_permalink_for(a) } %>
       <%# WW-UI-02: anchors are unique. Every real article permalink is known up
@@ -387,7 +389,7 @@
 
         <% if is_heading %>
           <%# Determine hierarchy level of this heading %>
-          <% current_level = section_heading_level(article.article_text) %>
+          <% current_level = heading_levels[index] %>
           
           <%# Close sections at same level or deeper (lower in hierarchy) %>
           <% while section_stack.any? && section_stack.last >= current_level %>

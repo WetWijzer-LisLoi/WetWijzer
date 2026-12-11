@@ -65,6 +65,12 @@ module Search
       case value
       when 'privacy_authority'
         return ["(cases.case_number GLOB 'ECLI:BE:GBAPD:*' OR cases.case_number GLOB 'ECLI:BE:COPRIV:*')", []]
+      when 'competition_authority'
+        # The Competition Authority's file, its predecessor's decisions included (open item 67): keys BMA:<id>.
+        return ["cases.case_number GLOB 'BMA:*'", []]
+      when 'financial_authority'
+        # FSMA's settlements and sanctions, its predecessor's included (open item 67): keys FSMA:<file name>.
+        return ["cases.case_number GLOB 'FSMA:*'", []]
       when 'raad_van_state'
         return ["(cases.case_number GLOB 'RVSADV:*' OR cases.case_number GLOB 'ECLI:BE:RVSCE:*' " \
                 "OR court LIKE '%Raad van State%' OR court LIKE '%Conseil d%tat%')", []]

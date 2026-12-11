@@ -453,7 +453,7 @@ module JurisprudenceHelper
   # blank value or one longer than any court name gives none.
   def kept_juris_court_option(value)
     value = value.to_s
-    return [] if value.strip.empty? || value.length > 200 || value == 'privacy_authority' ||
+    return [] if value.strip.empty? || value.length > 200 || %w[privacy_authority competition_authority financial_authority].include?(value) ||
                  Search::JurisprudenceFilters::COURTS.key?(value)
 
     [[court_label_display(value), value]]

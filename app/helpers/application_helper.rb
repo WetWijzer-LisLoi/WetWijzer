@@ -876,6 +876,55 @@ module ApplicationHelper
     99
   end
 
+  # The nesting level of every heading of one act, in order: section_heading_level, except inside a structure the
+  # act quotes. items: [text, heading?, repealed?] per row or contents line, in the act's order; returns the level of
+  # each heading and nil for the rest.
+  #
+  # An act that inserts a code can carry the code's own headings. The law of 29 February 2024 introducing Book I of
+  # the Criminal Code (2024002052) runs "HOOFDSTUK 2. - Het Strafwetboek", "Boek I. -", then the code's "Hoofdstuk 1.
+  # Strafwet" to "Hoofdstuk 7", then its own "HOOFDSTUK 3. - Wijzigingsbepalingen". By rank alone, "Boek I" closed
+  # the empty HOOFDSTUK 2 (the owner, 11 December 2026: it "collapses to nothing") and the act's HOOFDSTUK 3 to 5
+  # ended up inside the quoted Book. So a heading that outranks the heading straight before it, with no row between and
+  # in another lettering (section_heading_case), opens a quoted structure inside that heading (never inside a repealed
+  # one: a repealed chapter is empty for its own reason); the quoted headings keep their order one level below it, and
+  # the act's structure resumes at the next heading written exactly as the container's own kind ("HOOFDSTUK", in its
+  # case). Measured 2026-12-11 on twelve acts in page order: only 2024002052 changes (27 headings).
+  def section_heading_levels(items)
+    quoted = nil
+    previous = nil
+    items.map do |text, heading, repealed|
+      unless heading
+        previous = nil
+        next nil
+      end
+
+      raw = section_heading_level(text)
+      kind = section_heading_kind(text)
+      quoted = nil if quoted && kind == quoted[:kind] && raw == quoted[:raw]
+      level = quoted ? raw + quoted[:shift] : raw
+      if previous && !previous[:repealed] && raw < previous[:raw] && previous[:raw] < 99 &&
+         section_heading_case(kind) != section_heading_case(previous[:kind])
+        quoted = { kind: previous[:kind], raw: previous[:raw], shift: previous[:level] + 1 - raw }
+        level = previous[:level] + 1
+      end
+      previous = { raw: raw, kind: kind, level: level, repealed: repealed }
+      level
+    end
+  end
+
+  # The heading's kind as written ("HOOFDSTUK", "Hoofdstuk", "Boek"), past an ordinal prefix.
+  def section_heading_kind(text)
+    text.to_s.strip.sub(/\A#{ORDINAL_PREFIX_PATTERN}/, '')[/\A[[:alpha:]-]+/]
+  end
+
+  # Justel writes an act's own headings in one lettering and the headings of a text it quotes as that text writes them:
+  # "HOOFDSTUK 2. - Het Strafwetboek" holds "Boek I. -". An empty heading followed by one that outranks it in the same
+  # lettering is the act's own structure (the old Civil Code's empty "AFDELING III. - ... PACHT" before its
+  # "HOOFDSTUK III."), so section_heading_levels opens a quoted structure only where the lettering changes.
+  def section_heading_case(kind)
+    kind.to_s == kind.to_s.upcase ? :capitals : :lower
+  end
+
   # Central renderer used by views to output article content or headings.
   # Decides how to render based on the detected article type.
   # @param content [String] the article text/content

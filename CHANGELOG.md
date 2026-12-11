@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.3.40] - 2026-12-11
+
+### Added
+
+- The case-law pages know two more institutions and their predecessors: the Belgian Competition Authority (with the Competition Council before it) and FSMA (with the CBFA before it), named in each interface language as official texts name them, with a filter choice each. Their published decisions are being added to the corpus from the authorities' own publications.
+
+### Fixed
+
+- On a law that quotes a whole code, the code's own books and chapters no longer close the law's chapter that holds them. On the law introducing Book I of the Criminal Code, "HOOFDSTUK 2. - Het Strafwetboek" collapsed to nothing and the law's later chapters fell inside the quoted Book; the page and its table of contents now nest the quoted code inside that chapter.
+
 ## [1.3.39] - 2026-12-11
 
 ### Changed
