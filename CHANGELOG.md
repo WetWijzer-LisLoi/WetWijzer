@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-12
+
+### Fixed
+
+- The German answer to the dismissal question is no longer refused for a number it got right. The check that compares the figures of a German translation with the French original counted "deux parties … une première partie … une seconde partie" as one 2 against the German "zwei Teile … einen ersten Teil … einen zweiten Teil" as two, and read "deuxième" as 3; both attempts were refused and the reader got the French text. The check still refuses a changed date, year of service, week count or ordinal and an added week (Astra).
+
 ## [1.5.2] - 2026-12-12
 
 ### Changed

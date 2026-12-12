@@ -765,9 +765,10 @@ module LegalChatbot
       missing = french_figures.filter_map { |value, count| value if german_figures[value].to_i < count }
       added = german_figures.filter_map { |value, count| value if french_figures[value].to_i < count }
       parts = []
-      parts << "#{missing.join(', ')} of the French text #{missing.length == 1 ? 'is' : 'are'} missing or changed" if missing.any?
-      parts << "#{added.join(', ')} #{added.length == 1 ? 'is' : 'are'} not in the French text" if added.any?
-      "the numbers differ (#{parts.join('; ')}): keep every figure as it is."
+      parts << "too few occurrences of #{missing.join(', ')}" if missing.any?
+      parts << "too many occurrences of #{added.join(', ')}" if added.any?
+      "the numbers differ (#{parts.join('; ')}). Check repeated values, dates and ordinals against the French prose. " \
+        'Keep each figure in its original context.'
     end
 
     def negations_detail(mismatches)

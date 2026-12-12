@@ -232,6 +232,9 @@ module LegalChatbot
           run << (index + 1)
           index += 1
         elsif french_ordinal_value(following) && !FRENCH_FIRST.include?(following)
+          # In "une deuxième partie" the article does not add one to the ordinal.
+          break if run.one? && FRENCH_ARTICLES.include?(first)
+
           run << (index + 1)
           break
         else
@@ -293,9 +296,13 @@ module LegalChatbot
       previous = index.positive? ? tokens[index - 1] : nil
       following = tokens[index + 1]
       return false unless previous && following
-      return false unless FRENCH_SECOND_DETERMINERS.include?(previous.text.downcase)
       return false unless text[previous.to...tokens[index].from].to_s.match?(FRENCH_ARTICLE_JOINER)
       return false unless between(text, tokens, index).match?(FRENCH_JOINER)
+
+      # "Une seconde partie" in a split notice calculation is "ein zweiter Teil".
+      # Do not generally admit "une seconde", which can be a duration.
+      return true if previous.text.casecmp?('une') && tokens[index].text.casecmp?('seconde') && following.text.casecmp?('partie')
+      return false unless FRENCH_SECOND_DETERMINERS.include?(previous.text.downcase)
 
       !FRENCH_SECOND_NOT_BEFORE.include?(following.text.downcase)
     end
