@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-12
+
+### Fixed
+
+- The German answer to the dismissal question is no longer refused when the French source names a bound twice in a row ("entre six et moins de neuf mois", then "entre neuf et moins de douze mois"): the figure check counted the first "neuf" only, so a faithful German text with both was refused and the reader got French. A changed bound is still refused (Astra).
+
+### Added
+
+- A refused German translation now logs, per attempt, how its figures differed from the French: how many values are missing or new, how many occur fewer or more times, and whether the digits changed. No figure, text or identifier is logged, since figures can come from a reader's own question (Astra).
+
 ## [1.5.3] - 2026-12-12
 
 ### Fixed

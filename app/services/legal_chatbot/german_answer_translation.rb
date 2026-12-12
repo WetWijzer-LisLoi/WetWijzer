@@ -596,6 +596,7 @@ module LegalChatbot
     def apply(result, question:, time_budget: TIMEOUT_SECONDS)
       started = @clock.call
       @rejected_attempts = []
+      @number_diagnostics = []
       @spent = {}
       french = result[:answer]
       return tag(result, status: STATUS_NO_ANSWER) unless french.is_a?(String) && french.strip != ''
@@ -666,6 +667,7 @@ module LegalChatbot
       german_figures = self.class.figures(german, language: 'de', prose: german_prose)
       unless self.class.figures_agree?(french_figures, german_figures, french_prose, german_prose)
         failures << ['numbers', numbers_detail(french_figures, german_figures)]
+        yield number_diagnostic(french_figures, german_figures, french, german) if block_given?
       end
 
       # Compared as prose: the fixed lines are German in any case.
@@ -719,7 +721,9 @@ module LegalChatbot
         # The same final boundary as every generated answer: provider
         # reasoning is never shown (raises, and #apply serves the French answer).
         ChatbotAnswerSafety.validate_visible_answer!(output)
-        german, failures = judge(french, output, expected_tokens, kept, german_notice)
+        german, failures = judge(french, output, expected_tokens, kept, german_notice) do |summary|
+          @number_diagnostics << " numbers_#{attempt}=#{summary}"
+        end
         if failures.empty?
           return deliver(result, german, status: STATUS_TRANSLATED, question: question, started: started,
                                          retry_reason: first_failure, **@spent)
@@ -737,11 +741,11 @@ module LegalChatbot
     # [the German text, its failures]: the output as returned when its
     # placeholders are wrong, else the restored answer and what the checks
     # find in it.
-    def judge(french, output, expected_tokens, kept, german_notice)
+    def judge(french, output, expected_tokens, kept, german_notice, &)
       return [output, [['placeholders', placeholders_detail(expected_tokens)]]] unless output.scan(TOKEN_PATTERN) == expected_tokens
 
       german = restore(output, kept, german_notice)
-      [german, check_failures(french, german)]
+      [german, check_failures(french, german, &)]
     end
 
     def retry_instruction(failures)
@@ -759,6 +763,19 @@ module LegalChatbot
 
     def placeholders_detail(expected_tokens)
       "copy every placeholder exactly once, in this order: #{expected_tokens.join(', ')}."
+    end
+
+    # Counts of distinct figures before the allowed wording differences.
+    # Values can include personal dates, amounts and identifiers. Keep those
+    # and the retry instruction out of logs, even for a rejected answer.
+    def number_diagnostic(source, target, french, german)
+      missing = (source.keys - target.keys).size
+      added = (target.keys - source.keys).size
+      common = source.keys & target.keys
+      fewer = common.count { |value| source[value] > target[value] }
+      more = common.count { |value| source[value] < target[value] }
+      digits = self.class.numbers(french) == self.class.numbers(german) ? 'same' : 'changed'
+      "missing:#{missing},new:#{added},fewer:#{fewer},more:#{more},digits:#{digits}"
     end
 
     def numbers_detail(french_figures, german_figures)
@@ -881,7 +898,8 @@ module LegalChatbot
         "[GermanAnswer] status=#{status} reason=#{reason || '-'} latency_ms=#{latency_ms || '-'} " \
         "in=#{token_usage&.dig(:input) || '-'} out=#{token_usage&.dig(:output) || '-'} " \
         "cost_microeur=#{out[:german_answer][:cost_microeur] || '-'}" \
-        "#{" attempts=#{attempts} retry_reason=#{retry_reason || '-'}" if attempts.to_i > 1}"
+        "#{" attempts=#{attempts} retry_reason=#{retry_reason || '-'}" if attempts.to_i > 1}" \
+        "#{@number_diagnostics.join if attempts.to_i.positive? && @number_diagnostics}"
       )
       out
     end

@@ -70,9 +70,15 @@ module LegalChatbot
     FRENCH_ORDINAL = /\A(?<stem>[[:alpha:]]+?)ièmes?\z/
     FRENCH_ORDINAL_STEMS = { 'cinqu' => 'cinq', 'neuv' => 'neuf', 'un' => 'un' }.freeze
     # "neuf" is "new" far more often than nine: a figure only inside a
-    # compound ("dix-neuf") or before what it counts.
+    # compound ("dix-neuf"), before what it counts, or in a range where
+    # both bounds share the unit ("entre neuf et moins de douze mois").
     FRENCH_NEUF_COUNTED = /\A(?:ans|années|mois|semaines|jours|heures|minutes|euros|fois|enfants|personnes|
                               travailleurs|membres|points|cents?|mille)\z/xi
+    FRENCH_CARDINAL_WORD = /(?:#{FRENCH_CARDINALS.keys.join('|')})/i
+    FRENCH_NEUF_RANGE = /\G(?:entre[[:blank:]]+neuf[[:blank:]]+et|de[[:blank:]]+neuf[[:blank:]]+à)
+                         [[:blank:]]+(?:moins[[:blank:]]+de[[:blank:]]+)?
+                         (?:\d+|#{FRENCH_CARDINAL_WORD}(?:-(?:et-)?#{FRENCH_CARDINAL_WORD})?)
+                         [[:blank:]]+(?<unit>[[:alpha:]]+)\b/ix
     FRENCH_JOINER = /\A[ \t\u00a0-]\z/
     # "Premier ministre" is a title, "en premier lieu" is "first of all".
     FRENCH_FIRST_TITLE_NOUN = /\Aministres?\z/i
@@ -319,7 +325,15 @@ module LegalChatbot
     def french_single_counted?(text, tokens, index)
       word = tokens[index].text.downcase
       return false if FRENCH_ARTICLES.include?(word)
-      return tokens[index + 1]&.text.to_s.match?(FRENCH_NEUF_COUNTED) if word == 'neuf'
+
+      if word == 'neuf'
+        return true if tokens[index + 1]&.text.to_s.match?(FRENCH_NEUF_COUNTED)
+        return false if index.zero?
+
+        range = FRENCH_NEUF_RANGE.match(text, tokens[index - 1].from)
+        return range && range[:unit].match?(FRENCH_NEUF_COUNTED)
+      end
+
       return false if FRENCH_HUNDREDS.include?(word) && index.positive? && tokens[index - 1].text.casecmp?('pour') &&
                       between(text, tokens, index - 1).match?(FRENCH_JOINER)
 
