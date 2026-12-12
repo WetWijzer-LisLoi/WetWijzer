@@ -725,6 +725,12 @@ module ParliamentaryHelper
   # Initials only ("C. A.,", "M.-L. W."): a name, never a heading, whatever its
   # letter. "C. A." of the bench read as section C, "P. S." as sub-section P.
   JURISPRUDENCE_INITIALS_ONLY = /\A(?:[[:upper:]]\.(?:-[[:upper:]]\.)?\s*){1,4}[,;:]?\z/
+  JURISPRUDENCE_PARTY_LABEL = /\A(?:En cause(?: de)?|In\s*zake|contre|tegen|Partie intervenante|Tussenkomende partij)\s*:/i
+  JURISPRUDENCE_COURT_OPENER = /\A(?:Het (?:Arbitragehof|Grondwettelijk Hof|Hof)\b|wijst na beraad)/i
+  JURISPRUDENCE_PARTY_END = Regexp.union(
+    JURISPRUDENCE_COURT_OPENER,
+    /\A(?:La Cour|Le Conseil d['’]État|De Raad)(?:\s+(?:décide|beslist))?\s*[:,]?\z/i
+  )
   # The closing formula that opens the signature block: what follows is the
   # bench, the date and the signatures. The Council's Dutch judgments close
   # with "Dit arrest is uitgesproken", which the formatter did not know.
@@ -887,6 +893,7 @@ module ParliamentaryHelper
     section_open = false # Track if we have an open collapsible section
     @in_bullet_list = false # Track if we have an open <ul>
     intro_mode = true # Before first heading: preserve line breaks (court info, parties)
+    party_block = false
     para_style = nil # nil = normal paragraph, :blockquote = legal reasoning block
     last_ended_colon = false # Track if previous content ended with ':' (enables dash bullets)
     signature_mode = false # After "Ainsi prononcé" / "Aldus uitgesproken": preserve line breaks, centered
@@ -901,6 +908,7 @@ module ParliamentaryHelper
       # turned "PAR CES MOTIFS" into "PARCESMOTIFS" and matched nothing.
       keyword = /\A(?:PAR\s+CES\s+MOTIFS|OM\s+D(?:IE|EZE)\s+REDENEN|DOOR\s+DEZE\s+REDENEN|AUS\s+DIESEN\s+GR(?:U|\u00dc)NDEN|DISPOSITIF|BESCHIKKEND\s+GEDEELTE|BESLUIT|BESLISSING)\b/i
       next false unless s.match?(keyword)
+
       # The bare phrase, with or without trailing punctuation - exactly the
       # line the old detector accepted. Anchored at both ends on purpose: a
       # PDF-wrapped continuation line "Besluit van de Vlaamse Regering" starts
@@ -1001,6 +1009,8 @@ module ParliamentaryHelper
     # 18 of ARR.20261006.2N.15, "In zoverre ..." and the heading after it were welded onto it). A PDF's text keeps
     # joining its lines as before.
     all_lines = result.lines
+    quoted_headings = jurisprudence_quoted_headings(all_lines)
+    subheadings = jurisprudence_subheading_indices(all_lines)
     text_lines = all_lines.map(&:strip).reject(&:empty?)
     long_lines = text_lines.count { |l| l.length > 160 }
     one_line_paragraphs = text_lines.size.between?(5, long_lines * 4) # five lines or more, a quarter of them long
@@ -1070,7 +1080,8 @@ module ParliamentaryHelper
       # (their header block is closed by a rule of dashes, which the cleaning
       # pass strips before this one runs). Without this their closing signature
       # line renders as a centred bold white court name.
-      if intro_mode && stripped.match?(/\A(?:Vu\b|Gelet\s+op\b|Gezien\b)/i)
+      if intro_mode && (stripped.match?(/\A(?:Vu\b|Gelet\s+op\b|Gezien\b)/i) ||
+                        (party_block && (stripped.match?(JURISPRUDENCE_PARTY_END) || stripped.match?(JURISPRUDENCE_SIGNATURE_OPENER))))
         # Flush BEFORE clearing, as emit_section_heading and the "Het Hof,"
         # branch do: the party block still sitting in current_para must go out
         # with masthead styling and its <br> joins, not be welded onto the
@@ -1081,7 +1092,33 @@ module ParliamentaryHelper
 
       # section_start lines fall through to the detection below, which is what
       # ends the masthead; without that guard the intro swallows them forever.
-      if intro_mode && !section_start.call(stripped)
+      bullet = stripped.match?(/\A[•◦○➢►▪■]\s+\S/) ||
+               (stripped.match?(/\A-\s+\S/) && (@in_bullet_list || last_ended_colon))
+      in_intro = intro_mode && !section_start.call(stripped)
+      if in_intro
+        # A party name can be just as capitalised as a court name, and can
+        # wrap over several lines. Keep the introduction's line breaks.
+        if (label = stripped[JURISPRUDENCE_PARTY_LABEL])
+          flush_para.call
+          party_block = true
+          html_parts << "<p class=\"font-semibold text-gray-900 dark:text-white mt-3 mb-1\">#{ERB::Util.html_escape(label)}</p>"
+          name = stripped.delete_prefix(label).strip
+          current_para << ERB::Util.html_escape(name) unless name.empty?
+          last_ended_colon = stripped.end_with?(':')
+          next
+        end
+
+        # A party can list several representatives. Let the usual list
+        # renderer handle those lines, including a wrapped list item.
+        if party_block && !bullet && !(@in_bullet_list && jurisprudence_continues?(last_li_plain, stripped))
+          close_list.call
+          current_para << escaped
+          last_ended_colon = stripped.end_with?(':')
+          next
+        end
+      end
+
+      if in_intro && !party_block
         # Court name / chamber lines: mostly uppercase, >10 chars (allows "VIe", "d'", etc.)
         # Exclude reference numbers with digits/slashes (e.g., "A. 232.515/VI-21.944")
         alpha_chars = stripped.gsub(/[^a-zA-ZÀ-ÖØ-öø-ÿ]/, '')
@@ -1101,12 +1138,6 @@ module ParliamentaryHelper
         elsif stripped.match?(/\A(?:n[°o]\s+|nr\.?\s+)\d/i)
           flush_para.call
           html_parts << "<p class=\"text-center text-gray-700 dark:text-gray-300 mb-4\">#{escaped}</p>"
-          next
-
-        # "En cause :" / "In zake :" / "contre :" / "tegen :" - bold labels
-        elsif stripped.match?(/\A(?:En cause|In zake|contre|tegen|Partie intervenante)\s*:/i)
-          flush_para.call
-          html_parts << "<p class=\"font-semibold text-gray-900 dark:text-white mt-3 mb-1\">#{escaped}</p>"
           next
         end
       end
@@ -1129,13 +1160,19 @@ module ParliamentaryHelper
       if signature_mode || stripped.sub(/\A[IVXLC]+\.\s+/, '').match?(/\t{2,}| {4,}/)
         current_para << escaped
 
+      # A quoted decision has its own numbering inside the court's facts.
+      # It must not close that section or take over the judgment's outline.
+      elsif quoted_headings.include?(line_index)
+        flush_para.call
+        html_parts << "<h4 class=\"text-sm font-semibold text-gray-800 dark:text-gray-200 mt-4 mb-1\">#{escaped}</h4>"
+
       # Roman numeral sections: "I. Onderwerp van de beroepen", "II. Procédure", "III. Faits"
       elsif stripped.match?(/\A[IVXLC]+\.\s+\S/) && !stripped.match?(JURISPRUDENCE_INITIALS_ONLY)
         emit_section_heading.call(escaped, 'text-base italic text-gray-900 dark:text-white')
 
       # Major case components (standalone, mixed-case, often italic in PDF):
       # "Het Arbitragehof,", "Het Grondwettelijk Hof,", "wijst na beraad het volgende arrest :"
-      elsif stripped.match?(/\A(?:Het (?:Arbitragehof|Grondwettelijk Hof|Hof),?|wijst na beraad|In zake\s*:)/i)
+      elsif stripped.match?(JURISPRUDENCE_COURT_OPENER) || stripped.match?(/\AIn zake\s*:/i)
         flush_para.call
         # "Het Hof," and "wijst na beraad" are the court opening its reasoning:
         # the masthead is over, so the prose that follows is body, not intro.
@@ -1155,7 +1192,8 @@ module ParliamentaryHelper
         html_parts << "<p class=\"mb-2 font-semibold text-gray-800 dark:text-gray-200\">#{escaped}</p>"
 
       # All-caps section titles > 8 chars: "BESLISSING VAN HET HOF", "CASSATIEMIDDEL", etc.
-      elsif stripped.match?(/\A[A-ZÉÈÊÀÂÙÛÔÎÇÖ\s\-'.]{8,}\z/) && stripped.length < 80 && !stripped.match?(JURISPRUDENCE_INITIALS_ONLY)
+      elsif stripped.match?(/\A[A-ZÉÈÊÀÂÙÛÔÎÇÖ\s\-'.]{8,}\z/) && stripped.length < 80 && !stripped.match?(JURISPRUDENCE_INITIALS_ONLY) &&
+            (intro_mode || current_para.empty? || !jurisprudence_continues?(current_para.last, stripped))
         emit_section_heading.call(escaped, 'text-sm font-bold uppercase tracking-wide text-gray-800 dark:text-gray-200')
 
       # Sub-section numbering: "V.1. Thèse de la partie requérante", "VI.2. Appréciation"
@@ -1165,7 +1203,9 @@ module ParliamentaryHelper
 
       # Lettered sub-sections: "A. Standpunt van de...", "B. Beoordeling"
       # Only match short standalone lines (not "M. Christian Amelynck, premier...")
-      elsif stripped.match?(/\A[A-Z]\.\s+[A-ZÉÈÊÀ]/) && stripped.length < 60 && !stripped.match?(JURISPRUDENCE_INITIALS_ONLY)
+      # Same markup as a quoted decision's heading above, but a separate test: that one must win before the
+      # roman-numeral and all-caps branches, this one only after them.
+      elsif stripped.match?(/\A[A-Z]\.\s+[A-ZÉÈÊÀ]/) && stripped.length < 60 && !stripped.match?(JURISPRUDENCE_INITIALS_ONLY) # rubocop:disable Lint/DuplicateBranch
         flush_para.call
         html_parts << "<h4 class=\"text-sm font-semibold text-gray-800 dark:text-gray-200 mt-4 mb-1\">#{escaped}</h4>"
 
@@ -1178,7 +1218,14 @@ module ParliamentaryHelper
 
       # "PAR CES MOTIFS," / "OM DIE REDENEN," / "BESLUIT" - decision header
       elsif dispositif_line.call(stripped)
-        emit_section_heading.call(escaped, 'text-base font-bold text-gray-900 dark:text-white uppercase tracking-wide')
+        # Justification can leave a noun alone on a line. In opinions with
+        # no preceding section title the sentence is already body text.
+        if current_para.any? && stripped.match?(/\A[[:lower:]]/) && jurisprudence_continues?(current_para.last, stripped)
+          intro_mode = false
+          current_para << escaped
+        else
+          emit_section_heading.call(escaped, 'text-base font-bold text-gray-900 dark:text-white uppercase tracking-wide')
+        end
 
       # "LE CONSEIL D'ÉTAT DÉCIDE :" / "HET HOF BESLIST :" - decision sub-header
       elsif stripped.match?(/\A(?:LE CONSEIL D.ÉTAT DÉCIDE|L[EA] COUR|HET HOF BESLIST|DE RAAD)\s*:?\s*\z/i)
@@ -1191,8 +1238,7 @@ module ParliamentaryHelper
         html_parts << "<p class=\"font-semibold text-gray-900 dark:text-white mt-4 mb-1\">#{escaped}</p>"
 
       # Bullet list items: "• text", "◦ text", "○ text", "➢ text" always; "-" only after colon or in existing list
-      elsif stripped.match?(/\A[•◦○➢►▪■]\s+\S/) ||
-            (stripped.match?(/\A-\s+\S/) && (@in_bullet_list || last_ended_colon))
+      elsif bullet
         # The lead-in goes out before the list; an open list stays open for
         # this item (a paragraph still pending inside it closes the list first).
         flush_para.call unless current_para.empty?
@@ -1226,8 +1272,7 @@ module ParliamentaryHelper
           signature_mode = true
         end
         unless signature_mode || intro_mode
-          following = all_lines[(line_index + 1)..].find { |l| !l.strip.empty? }&.strip
-          if jurisprudence_subheading?(stripped, previous_plain, following)
+          if subheadings.include?(line_index)
             flush_para.call
             html_parts << "<h4 class=\"text-sm font-semibold text-gray-800 dark:text-gray-200 mt-4 mb-1\">#{escaped}</h4>"
             last_ended_colon = false
@@ -2630,6 +2675,61 @@ module ParliamentaryHelper
     blocks.map { |lines| join_wrapped_heading(lines).join("\n") }.join("\n\n")
   end
 
+  # Only demote a numbered quotation with a matching closing mark. An
+  # incomplete quotation must not hide the rest of the court's sections.
+  def jurisprudence_quoted_headings(lines)
+    headings = Set.new
+    pending = []
+    opening = closing = nil
+    depth = 0
+    lines.each_with_index do |line, index|
+      if depth.zero?
+        next unless line.match?(/\A\s*[“«]\s*I\.\s+\S/)
+
+        opening, closing = line.lstrip.start_with?('“') ? %w[“ ”] : %w[« »]
+        pending << index
+      elsif line.match?(/\A\s*[IVXLC]+\.\s+\S/) && !line.strip.match?(JURISPRUDENCE_INITIALS_ONLY)
+        pending << index
+      end
+      depth += line.count(opening) - line.count(closing)
+      next if depth.positive?
+
+      headings.merge(pending) if depth.zero? && pending.length > 1
+      pending.clear
+      depth = 0
+    end
+    headings
+  end
+
+  # A numbered paragraph can follow several short titles, each isolated
+  # by blank lines. Look back at most three titles from each paragraph.
+  def jurisprudence_subheading_indices(lines)
+    indices = Set.new
+    nonblank = lines.each_index.reject { |i| lines[i].strip.empty? }
+    nonblank.each_with_index do |index, position|
+      following = lines[index].strip
+      next unless following.match?(/\A\d{1,3}(?:\.\d{1,3})*\.\s/)
+
+      titles = []
+      position.downto([position - 2, 1].max) do |pos|
+        i = nonblank[pos - 1]
+        break if titles.any? && nonblank[pos] == i + 1
+        break unless jurisprudence_subheading?(lines[i].strip, nil, following)
+
+        titles << i
+        prior = lines[nonblank[pos - 2]].strip if pos > 1
+        next unless pos == 1 || prior.match?(JURISPRUDENCE_SENTENCE_END) || jurisprudence_heading_line?(prior)
+        # A stack such as "Beoordeling" / "Eerste onderdeel" is made of
+        # short labels. Do not promote a series of unfinished sentences.
+        break if titles.size > 1 && titles.any? { |title| lines[title].split.size > 2 }
+
+        indices.merge(titles)
+        break
+      end
+    end
+    indices
+  end
+
   # A short title on a line of its own between a finished sentence and a numbered paragraph ("Ambtshalve onderzoek"
   # before "9. De substantiële ..."): a subheading, not the tail of the paragraph before (Sol 08:17:34Z). No digits, no
   # closing punctuation, at most seven words; the line before ends a sentence, or there is none.
@@ -2691,6 +2791,7 @@ module ParliamentaryHelper
 
     last = previous[/\S+\z/]
     return true if JURISPRUDENCE_CONTINUATION_WORDS.include?(last.downcase)
+    return true if last.match?(%r{\A\d+(?:/\d+)*,\z}) && following.match?(%r{\A\d+(?:/\d+)*,})
     return false unless following.match?(/\A[“"‘'(«]?[[:lower:]]/)
 
     last.match?(/\A[[:upper:]]\.\z/) || last.match?(/\A(?:art|artt|nr|nrs|blz|cf|vgl|p|pp)\.\z/i) ||

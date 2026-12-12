@@ -8,6 +8,14 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-12
+
+### Fixed
+
+- "Verplaatsingskosten werk?" with the labour profile no longer ends in a refused answer. The articles of the two collective agreements on commuting costs (CAO 19/9 and 164) now reach the model as ordinary legislation sources, with their source cards, article links and the same citation and quotation checks; before, they reached it only as reference text, so a cited article could not be checked and the answer was withheld. Each article is now sent once instead of twice (about 13,700 characters less per language). No check was loosened (Astra).
+- Judgments whose parties are written in capitals, or that quote an earlier decision with its own numbering, are laid out correctly: party names stay in the introduction instead of becoming headings, a sentence fragment no longer opens a section, and the quoted decision's headings sit inside the facts instead of taking over the judgment's outline. Lists and the body of unnumbered opinions keep their form (Astra; 622 rendered judgments compared before and after, same text).
+- The Council of State import keeps numbered admissibility headings ("V. ONTVANKELIJKHEID", "V. RECEVABILITÉ") that the privacy step read as initials, keeps printed compound hyphens ("proces-verbaal"), and checks lines that the PDF extraction interleaved against a second layout of the same PDF (Astra). The five judgments where this had already happened were repaired one by one against the court's PDFs.
+
 ## [1.4.0] - 2026-12-12
 
 ### Added

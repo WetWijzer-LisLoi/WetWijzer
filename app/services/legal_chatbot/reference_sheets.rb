@@ -255,7 +255,7 @@ module LegalChatbot
 
     # Match question to topics (keyword layer + semantic layer), then fetch
     # facts from DB. Returns array of text sections.
-    def select_relevant_sections(question)
+    def select_relevant_sections(question, article_topics: [])
       return [] if question.blank?
 
       keyword_keys = keyword_matched_keys(question.downcase).select do |key|
@@ -272,7 +272,12 @@ module LegalChatbot
       missing_sections = 0
 
       matched_keys.each do |key|
-        db_fact = @fact_provider.fetch_facts(key, question: question)
+        db_fact = if article_topics.include?(key)
+                    pack = LegalFactProvider::FACT_SOURCES.fetch(key)
+                    "[#{pack.fetch(:label)}]\n#{pack.fetch(:rule_note)}"
+                  else
+                    @fact_provider.fetch_facts(key, question: question)
+                  end
         if db_fact.present?
           matched_sections << db_fact
         else

@@ -183,16 +183,30 @@ module LegalChatbot
       )
     end
 
+    # A complete set of pinned agreement articles will appear in the
+    # legislation context or admission will stop the request. Keep its
+    # interpretation notes here, without repeating the provisions.
+    def prepare_reference_facts(question, documents)
+      reference_facts_block(question, article_topics: LegalFactProvider.complete_article_topics(documents))
+    end
+
     # The verified-data block this client prepends to the context for a
     # question, computed once per question and reused by every generation of
     # the ask, so the orchestrator can count exactly what is emitted against
     # the statutory allowance before the first provider call (r47). Measuring
     # first is the reference pass the first generation would make anyway: it
     # adds no provider or embedding request.
-    def reference_facts_block(question)
-      return @reference_facts_memo.last if @reference_facts_memo && @reference_facts_memo.first == question
+    def reference_facts_block(question, article_topics: nil)
+      if @reference_facts_memo && @reference_facts_memo.first == question &&
+         (article_topics.nil? || @reference_facts_memo[1] == article_topics)
+        return @reference_facts_memo.last
+      end
 
-      matched_sections = @reference_sheets.select_relevant_sections(question)
+      matched_sections = if article_topics.present?
+                           @reference_sheets.select_relevant_sections(question, article_topics: article_topics)
+                         else
+                           @reference_sheets.select_relevant_sections(question)
+                         end
       facts = matched_sections.present? ? @reference_sheets.extract_imperative_facts(matched_sections) : []
       block = if facts.present?
                 Rails.logger.info("[REFSHEET] Injecting #{facts.size} facts into context")
@@ -200,7 +214,7 @@ module LegalChatbot
               else
                 ''
               end
-      @reference_facts_memo = [question, block]
+      @reference_facts_memo = [question, article_topics || [], block]
       block
     end
 

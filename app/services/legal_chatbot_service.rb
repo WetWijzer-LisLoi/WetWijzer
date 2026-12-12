@@ -1230,10 +1230,20 @@ class LegalChatbotService
   # evidence (build_combined_context_from_db drops them) and pass through at
   # length 0.
   def admit_statutory_sources(articles, tax_articles, regional_docs, authoritative_docs: [], facts_chars: 0)
-    articles = LegalChatbot::LegislationSearch.without_review_holds(Array(articles))
+    # A reference sheet can supply the actual Belgian articles even when
+    # keyword retrieval missed them. Admit them as legislation so the same
+    # text, article links and source cards reach every guard and every retry.
+    facts, authoritative_docs = Array(authoritative_docs).partition { |doc| doc[:source] == 'database_fact' }
+    articles = Array(articles)
+    if facts.any?
+      identity = ->(row) { [retrieved_source_numac(row), retrieved_source_article_number(row), row[:language_id]] }
+      pinned = facts.map { |row| row.except(:source, :url).merge(pinned: true) }.uniq(&identity)
+      keys = pinned.to_set(&identity)
+      articles = pinned + articles.reject { |row| keys.include?(identity.call(row)) }
+    end
+    articles = LegalChatbot::LegislationSearch.without_review_holds(articles)
     tax_articles = Array(tax_articles)
     regional_docs = Array(regional_docs)
-    authoritative_docs = Array(authoritative_docs)
     remaining = STATUTORY_CONTEXT_MAX_CHARS
     admitted = { article: Set.new, tax: Set.new, regional: Set.new, authoritative: Set.new, facts: Set.new }
     omitted_required = []

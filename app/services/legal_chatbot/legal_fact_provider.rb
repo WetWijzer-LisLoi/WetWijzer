@@ -2127,11 +2127,11 @@ module LegalChatbot
     end
 
     # Source-shaped records used by the orchestrator, LinkGuard,
-    # CitationGuard, QuoteGuard, and source cards. DB-backed facts are already
-    # represented by normal retrieval results and therefore return no records
-    # here.
+    # CitationGuard, QuoteGuard, and source cards. A commuting question
+    # can reach the fact packs without retrieving either agreement.
     def authoritative_sources_for(topic_key)
       source = FACT_SOURCES[topic_key]
+      return commuting_source_records(source, COMMUTING_AGREEMENTS.fetch(topic_key)) if COMMUTING_AGREEMENTS.key?(topic_key)
       return [] unless source&.fetch(:official_source_key, nil)
 
       self.class.official_sources_for(source.fetch(:official_source_key), language: @language)
@@ -2978,43 +2978,7 @@ module LegalChatbot
     end
 
     def fetch_from_db(source)
-      articles = Article.where(content_numac: source[:numac], language_id: @language_id)
-
-      return nil if articles.empty?
-
-      # Match articles by title pattern.
-      # IMPORTANT: DB stores titles as "Art.3" (no space after dot) while
-      # FACT_SOURCES patterns use "Art. 3" (with space).
-      # Article numbers must match at a boundary: a bare prefix test made
-      # 'Art. 3' match Art.30-39, Art.3bis, Art.3.1, all DIFFERENT articles
-      # that then got injected as "verified" facts.
-      matching = articles.select do |article|
-        next false if article.article_title.blank?
-
-        title = article.article_title.strip
-
-        source[:article_patterns].any? do |pattern|
-          if (m = pattern.match(/\AArt\.?\s*(.+)\z/i))
-            # Boundary: the number may not continue with a digit, letter
-            # suffix (bis/ter), or subdivision (/2, :3, .1)
-            num = Regexp.escape(m[1])
-            title.match?(/\AArt(?:ikel)?\.?\s*#{num}(?![\d[:alpha:]])(?![\/:.]\d)/i)
-          else
-            # Non-article patterns (e.g. 'Bijlage') keep substring matching
-            title.include?(pattern)
-          end
-        end
-      end
-
-      # The title matcher above deliberately allows a suffix after the number, so
-      # "Art.3 TOEKOMSTIG RECHT" matches a request for Art. 3: a space follows the 3 and
-      # the boundary test passes. Injecting that as a verified fact would state a rule that
-      # is not in force yet through the channel the prompt says overrides everything.
-      # A version Justel still files as future law whose commencement has passed takes
-      # the place of its plain row when it is newer (FutureLaw.in_force_versions, Sol
-      # #2058); one that has not commenced, an article inserted without a commencement
-      # (Sol #2231) and a listed code before its day are no facts.
-      matching = FutureLaw.in_force_versions(matching)
+      matching = matching_articles_for(source)
 
       return nil if matching.empty?
 
@@ -3035,6 +2999,99 @@ module LegalChatbot
         note_stale_after: source[:note_stale_after],
         rule_note: source[:rule_note]
       )
+    end
+
+    COMMUTING_AGREEMENTS = {
+      'woonwerk_openbaar_vervoer' => '19/9',
+      'woonwerk_fiets' => '164'
+    }.freeze
+
+    # Skip a second copy of the statutory text only when every requested
+    # provision is already present in the pinned article set.
+    def self.complete_article_topics(documents)
+      rows = documents.select { |doc| doc[:source] == 'database_fact' && doc[:article_text].present? }
+      return [] if rows.empty?
+
+      COMMUTING_AGREEMENTS.keys.select do |key|
+        pack = FACT_SOURCES.fetch(key)
+        expected = pack.fetch(:article_patterns).map { |title| title.delete(' ') }.sort
+        supplied = rows.filter_map do |row|
+          row[:article_title].to_s.delete(' ').delete_suffix('.') if row[:numac] == pack[:numac]
+        end
+        expected == supplied.sort
+      end
+    end
+
+    def commuting_source_records(source, agreement)
+      law = @language_id == 2 ? "CCT n° #{agreement}" : "Cao nr. #{agreement}"
+
+      matching_articles_for(source).filter_map do |article|
+        title = article.article_title.to_s.strip
+        # Both agreements use simple numbered articles. A card should
+        # always point at one article, including when Justel adds a dot.
+        number = title[/\AArt(?:ikel)?\.?\s*(\d+)\.?(?:\s|\z)/i, 1]
+        next unless number
+
+        text, commenced, future_block = FutureLaw.in_force_text(article.article_text.to_s.strip)
+        text = text.to_s.strip
+        next if text.blank?
+
+        record = {
+          source: 'database_fact',
+          numac: source.fetch(:numac),
+          law_title: law,
+          title: "#{law} — Art. #{number}",
+          article_title: title,
+          article_text: text,
+          language_id: @language_id,
+          language: @language_id == 2 ? 'FR' : 'NL',
+          url: "/laws/#{source.fetch(:numac)}?language_id=#{@language_id}#art-#{number}"
+        }
+        pending = future_block && FutureLaw.effective_date(future_block)
+        record[:future_amendment] = true if future_block
+        commenced ||= article.commenced_on if article.respond_to?(:commenced_on)
+        record[:future_effective_date] = pending if pending.present?
+        if commenced.present?
+          record[:commenced_amendment] = true
+          record[:commenced_on] = commenced
+        end
+        record
+      end
+    end
+
+    def matching_articles_for(source)
+      # The in-force version depends on today's date, so a provider kept across a date change must not answer
+      # from yesterday's resolution (future_law_test travels from 2026 to 2027 with one provider).
+      key = [source[:numac], @language_id, Array(source[:article_patterns]), Date.current].freeze
+      @matching_articles_cache ||= {}
+      return @matching_articles_cache[key] if @matching_articles_cache.key?(key)
+
+      articles = article_rows_for(source)
+      return [] if articles.empty?
+
+      # Justel often writes "Art.3" without a space. Reject Art.30,
+      # Art.3bis and subdivisions such as Art.3.1 for a request for Art.3.
+      matching = articles.select do |article|
+        next false if article.article_title.blank?
+
+        title = article.article_title.strip
+        source[:article_patterns].any? do |pattern|
+          if (m = pattern.match(/\AArt\.?\s*(.+)\z/i))
+            num = Regexp.escape(m[1])
+            title.match?(/\AArt(?:ikel)?\.?\s*#{num}(?![\d[:alpha:]])(?![\/:.]\d)/i)
+          else
+            title.include?(pattern)
+          end
+        end
+      end
+
+      # A matching title can still be future law. Resolve the effective
+      # version before sending facts or offering quoteable evidence.
+      @matching_articles_cache[key] = FutureLaw.in_force_versions(matching)
+    end
+
+    def article_rows_for(source)
+      Article.where(content_numac: source[:numac], language_id: @language_id)
     end
 
     def format_article_block(label, articles, indexation_note: nil, note_stale_after: nil, rule_note: nil)

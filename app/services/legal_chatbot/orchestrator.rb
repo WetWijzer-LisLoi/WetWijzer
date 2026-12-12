@@ -616,7 +616,13 @@ module LegalChatbot
       # The verified-data block the model client prepends is statutory
       # evidence under the same allowance: measured once, exactly as every
       # generation of this ask emits it (LlmClient#reference_facts_block).
-      facts_chars = llm_svc.respond_to?(:reference_facts_block) ? llm_svc.reference_facts_block(question).to_s.length : 0
+      facts_chars = if llm_svc.respond_to?(:prepare_reference_facts)
+                      llm_svc.prepare_reference_facts(question, authoritative_docs).length
+                    elsif llm_svc.respond_to?(:reference_facts_block)
+                      llm_svc.reference_facts_block(question).to_s.length
+                    else
+                      0
+                    end
       admission = admit_statutory_sources(leg_articles, tax_articles, regional_docs,
                                           authoritative_docs: authoritative_docs, facts_chars: facts_chars)
       stop = statutory_admission_stop(admission, [jur_cases, parl_docs], degraded_sources, retrieval_searches)
