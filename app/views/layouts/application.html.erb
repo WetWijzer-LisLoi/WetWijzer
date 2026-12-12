@@ -2,6 +2,8 @@
 <html lang="<%= I18n.locale %>" class="<%= document_theme_classes %>">
   <head>
     <meta charset="utf-8" />
+    <% if @reader_reload %><meta name="turbo-visit-control" content="reload"><% end %>
+    <% if @sso_request %><meta name="turbo-cache-control" content="no-cache"><% end %>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <%# F2: 33 views name their page with content_for :title, which this line
         ignored, so /login, /signup, /account and others had an empty title. %>
@@ -526,7 +528,7 @@
     </style>
 
     <%# Umami privacy-friendly analytics - cookie-free, self-hosted in EU, GDPR compliant %>
-    <% if Rails.env.production? && umami_website_id.present? %>
+    <% if Rails.env.production? && umami_website_id.present? && !params.key?(:sso_request) && !@sso_request %>
       <script defer src="https://<%= umami_analytics_host %>/script.js"
               data-website-id="<%= umami_website_id %>"
               nonce="<%= content_security_policy_nonce %>"></script>

@@ -61,9 +61,8 @@ module BrandingHelper
     "https://#{SiteBrand::CANONICAL_DOMAINS.fetch(site_brand)}"
   end
 
-  # Global site navigation always opens the other brand's homepage. Page
-  # translation controls are separate: no current path, search, account token
-  # or other request parameter belongs in these links. Keep local checks local.
+  # Signed-in readers switching between SSO sites keep the public document.
+  # All other language links still open the homepage. Keep local checks local.
   def language_switch_url(locale)
     locale = locale.to_s
     brand = LOCALE_BRANDS.fetch(locale)
@@ -75,7 +74,28 @@ module BrandingHelper
                # A bare local preview has no brand host to select its language.
                return "#{request.protocol}#{request.host}#{request.port_string}/?locale=#{locale}"
              end
-    "#{origin}/"
+    return "#{origin}/" if request.host == SiteBrand.canonical_domain_for(brand)
+    return "#{origin}/" unless ReaderSso.enabled_for?(request) && logged_in?
+
+    destination = ReaderSso::Destination.document_path(request.path)
+    "#{origin}/reader-sso/start?#{URI.encode_www_form(return_to: destination, mode: 'switch')}"
+  end
+
+  # Cross-origin sign-in must start with an actual navigation, never a hover.
+  def reader_login_data
+    ReaderSso.enabled_for?(request) ? { turbo: false, turbo_prefetch: false } : {}
+  end
+
+  # Keep registration, recovery and the return link on the requesting site.
+  # @sso_client comes only from the verified, registered authorization request.
+  def reader_site_path(path)
+    @sso_client ? "https://#{@sso_client}#{path}" : path
+  end
+
+  def language_switch_link(locale, **options)
+    url = language_switch_url(locale)
+    options.merge!(data: reader_login_data, referrerpolicy: 'no-referrer', rel: 'nofollow') if url.include?('/reader-sso/start?')
+    link_to language_switch_label(locale), url, options
   end
 
   # The visible label of a header language link: the code and its site's

@@ -29,7 +29,7 @@ module Rack
     # login/email, POST /account/2fa/verify had no Rack budget at all, and
     # lookalikes such as /login-anything escaped even req/ip.
     Rack::Attack.safelist('allow-auth-routes') do |req|
-      (req.get? || req.head?) && RackAttackKeys::ALWAYS_REACHABLE_PAGES.include?(req.path)
+      (req.get? || req.head?) && RackAttackKeys::ALWAYS_REACHABLE_PAGES.include?(req.path) && !RackAttackKeys.reader_sso?(req)
     end
 
     # Allow genuine STATIC .json files (e.g. /chatbot_questions.json) but NOT
@@ -37,7 +37,7 @@ module Rack
     # pagination, /search, /api, jurisprudence, parliamentary); those must stay
     # under the throttles + auto-ban, or a .json suffix bypasses all app-level
     # rate limiting.
-    DYNAMIC_JSON_ROOTS = %w[/laws /search /api /jurisprudence /parliamentary].freeze
+    DYNAMIC_JSON_ROOTS = %w[/laws /search /api /jurisprudence /parliamentary /reader-sso /login].freeze
     Rack::Attack.safelist('allow-static-json') do |req|
       req.path.end_with?('.json') && req.get? && !req.path.include?('altcha-challenge') &&
         DYNAMIC_JSON_ROOTS.none? { |p| req.path.start_with?(p) }
@@ -90,6 +90,13 @@ module Rack
     # Prevents targeted email bombing
     throttle('password_reset/email', limit: 3, period: 1.hour) do |req|
       RackAttackKeys.email_discriminator(req.params['email']) if req.path == '/forgot-password' && req.post?
+    end
+
+    # All four sites share the same handshake budget. One ordinary switch
+    # takes three GETs. In particular, replaying an authorization request
+    # cannot consume the full general budget issuing fresh grants.
+    throttle('reader-sso/ip', limit: 60, period: 1.minute) do |req|
+      RackAttackKeys.ip_discriminator(req) if RackAttackKeys.reader_sso?(req)
     end
 
     # Throttle login attempts (10 per minute per IP)
@@ -239,13 +246,7 @@ module Rack
       period = match_data[:period].to_i
       reset = now + (period - (now % period))
 
-      headers = {
-        'RateLimit-Limit' => match_data[:limit].to_s,
-        'RateLimit-Remaining' => '0',
-        'RateLimit-Reset' => reset.to_s,
-        'Retry-After' => (reset - now).to_s,
-        'Content-Type' => 'application/json'
-      }
+      headers = RackAttackThrottledPage.response_headers(limit: match_data[:limit], reset: reset, now: now)
       body = { error: 'Rate limit exceeded. Please try again later.', code: 'rate_limited', period: period,
                retry_after: reset - now, reset_at: Time.at(reset).utc.iso8601 }
 
@@ -263,7 +264,7 @@ module Rack
       msg1 = is_french ? 'Votre adresse IP est temporairement bloquée en raison d\'une activité inhabituelle.' : 'Uw IP-adres is tijdelijk geblokkeerd vanwege ongebruikelijke activiteit.'
       msg2 = is_french ? 'Le blocage sera <strong>automatiquement levé après 1 heure</strong>.' : 'De blokkering wordt <strong>automatisch opgeheven na 1 uur</strong>.'
 
-      [403, { 'Content-Type' => 'text/html; charset=utf-8' }, [<<~HTML
+      [403, RackAttackThrottledPage::PRIVATE_HEADERS.merge('Content-Type' => 'text/html; charset=utf-8'), [<<~HTML
         <!DOCTYPE html>
         <html lang="#{is_french ? 'fr' : 'nl'}">
         <head>

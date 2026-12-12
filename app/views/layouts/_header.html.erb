@@ -110,7 +110,7 @@
             <% %i[nl fr de en].each do |locale| %>
               <span class="inline-flex items-center gap-1 whitespace-nowrap sm:gap-2">
                 <span class="text-gray-300 dark:text-navy" aria-hidden="true">|</span>
-                <%= link_to language_switch_label(locale), language_switch_url(locale), class: %w[font-medium text-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) hover:underline transition-colors duration-150 ease-out motion-reduce:transition-none].join(" ") %>
+                <%= language_switch_link locale, class: %w[font-medium text-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) hover:underline transition-colors duration-150 ease-out motion-reduce:transition-none].join(" ") %>
               </span>
             <% end %>
           </span>
@@ -180,10 +180,10 @@
           </div>
         <% else %>
           <div class="hidden sm:flex sm:items-center sm:gap-2 whitespace-nowrap" data-tour="account">
-            <%= link_to login_path, class: "inline-flex min-h-8 items-center rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-500)" do %>
+            <%= link_to reader_site_path(login_path), data: reader_login_data, class: "inline-flex min-h-8 items-center rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-500)" do %>
               <%= t('auth.login', default: 'Login') %>
             <% end %>
-            <%= link_to signup_path, class: "px-3 py-1.5 text-sm font-medium bg-(--accent-600-solid) text-white rounded-md hover:bg-(--accent-700-solid) dark:bg-transparent dark:text-(--accent-400) dark:border dark:border-(--accent-400) dark:hover:bg-(--accent-400)/10 transition-colors" do %>
+            <%= link_to reader_site_path(signup_path), class: "px-3 py-1.5 text-sm font-medium bg-(--accent-600-solid) text-white rounded-md hover:bg-(--accent-700-solid) dark:bg-transparent dark:text-(--accent-400) dark:border dark:border-(--accent-400) dark:hover:bg-(--accent-400)/10 transition-colors" do %>
               <%= t('auth.signup', default: 'Sign up') %>
             <% end %>
           </div>
@@ -262,7 +262,7 @@
           <% %i[nl fr de en].each_with_index do |locale, index| %>
             <span class="inline-flex items-center gap-2 whitespace-nowrap">
               <% if index.positive? %><span class="text-gray-300 dark:text-navy" aria-hidden="true">|</span><% end %>
-              <%= link_to language_switch_label(locale), language_switch_url(locale), class: "text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) hover:underline transition-colors" %>
+              <%= language_switch_link locale, class: "text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) hover:underline transition-colors" %>
             </span>
           <% end %>
         </div>
@@ -270,10 +270,10 @@
         <%# Login/Signup (mobile) %>
         <% unless logged_in? %>
         <div class="flex items-center gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-          <%= link_to login_path, class: "px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) transition-colors" do %>
+          <%= link_to reader_site_path(login_path), data: reader_login_data, class: "px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-500) transition-colors" do %>
             <%= t('auth.login', default: 'Login') %>
           <% end %>
-          <%= link_to signup_path, class: "px-3 py-1.5 text-sm font-medium bg-(--accent-600-solid) text-white rounded-md hover:bg-(--accent-700-solid) transition-colors" do %>
+          <%= link_to reader_site_path(signup_path), class: "px-3 py-1.5 text-sm font-medium bg-(--accent-600-solid) text-white rounded-md hover:bg-(--accent-700-solid) transition-colors" do %>
             <%= t('auth.signup', default: 'Sign up') %>
           <% end %>
         </div>

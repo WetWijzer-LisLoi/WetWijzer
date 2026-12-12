@@ -3,6 +3,9 @@
 class TwoFactorController < ApplicationController
   include AuthRateLimiting
   include SuccessfulSignIn
+  include ReaderSsoFlow
+
+  around_action :reader_sign_in_locale, only: %i[challenge verify]
 
   before_action :require_authentication, except: %i[challenge verify]
   before_action :rate_limit_2fa!, only: [:verify]
@@ -21,7 +24,7 @@ class TwoFactorController < ApplicationController
     @otp_secret = ROTP::Base32.random
     cookies.encrypted[:pending_otp_secret] = {
       value: { 'user' => @user.id, 'secret' => @otp_secret, 'binding' => enrolment_binding(@user, @otp_secret) },
-      expires: ENROLMENT_LIFETIME.from_now, httponly: true, secure: Rails.env.production?, same_site: :lax
+      expires: ENROLMENT_LIFETIME.from_now, httponly: true, secure: Rails.env.production? || request.ssl?, same_site: :lax
     }
 
     @qr_code = generate_qr_code(@otp_secret)
@@ -53,7 +56,7 @@ class TwoFactorController < ApplicationController
     when :wrong_password then return render_setup_again(otp_secret, t('account.wrong_password'))
     when :wrong_code then return render_setup_again(otp_secret, t('account.invalid_otp'))
     end
-    cookies.delete(:pending_otp_secret)
+    delete_reader_cookie(:pending_otp_secret)
     return redirect_to(account_path, alert: t('account.2fa_replace_first')) unless verdict == :enrolled
 
     AccountActivity.log(@user, 'otp_enabled', request)
@@ -114,7 +117,7 @@ class TwoFactorController < ApplicationController
         totp.verify(params[:otp_code], drift_behind: 30, drift_ahead: 30).present? ||
           verify_backup_code(user, params[:otp_code])
       end,
-      finish: ->(user) { token = persist_successful_sign_in!(user) }
+      finish: ->(user) { token = persist_successful_sign_in!(user, remember: cookies.signed[:remember_me]) }
     )
 
     case outcome.status
@@ -159,7 +162,7 @@ class TwoFactorController < ApplicationController
 
   def expire_pending_sign_in!
     cancel_pending_sign_in!
-    cookies.delete(:remember_me)
+    delete_reader_cookie(:remember_me)
     redirect_to login_path, alert: t('auth.session_expired')
   end
 
@@ -188,15 +191,13 @@ class TwoFactorController < ApplicationController
   # nothing. This is the browser half.
   def complete_sign_in(token)
     remember = cookies.signed[:remember_me]
-    cookies.delete(:remember_me)
+    delete_reader_cookie(:remember_me)
     publish_sign_in!(token, remember: remember)
 
-    # Check for pending Pro subscription (selected during registration)
-    if cookies.signed[:pending_pro].present?
-      interval = cookies.signed[:pending_pro_interval] || 'monthly'
-      cookies.delete(:pending_pro)
-      cookies.delete(:pending_pro_interval)
-      redirect_to checkout_path(tier: 'pro', interval: interval), notice: t('auth.signed_in')
+    return resume_reader_authorization if @sso_request
+
+    if (checkout = pending_checkout_path)
+      redirect_to checkout, notice: t('auth.signed_in')
     else
       # 1.1.143 (Sol 2026-12-02 09:40:12Z): a fixed chat path, with the launched record only when its row still exists
       # in its language; otherwise the bare chat, as before.

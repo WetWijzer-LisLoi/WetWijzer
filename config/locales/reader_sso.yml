@@ -1,0 +1,32 @@
+nl:
+  reader_sso:
+    resume: "Ga verder naar %{site}"
+    renew: "Meld u nog één keer aan om ook op %{site} aangemeld te blijven in deze browser."
+    restart: "Deze aanmelding is verlopen of al gebruikt. Meld u opnieuw aan."
+    logout_info: "Overal uitloggen beëindigt alle sessies op al uw apparaten. Gewoon uitloggen meldt u af bij de gekoppelde sites in deze browser."
+    shared: "Met deze aanmelding kunt u ook LisLoi, GesetzGuide en LexLibera gebruiken."
+    continue: "U meldt zich aan via WetWijzer. Daarna gaat u terug naar %{site}."
+fr:
+  reader_sso:
+    resume: "Continuer vers %{site}"
+    renew: "Reconnectez-vous une fois pour accéder aussi à %{site} dans ce navigateur."
+    restart: "Cette demande de connexion a expiré ou a déjà été utilisée. Veuillez vous reconnecter."
+    logout_info: "La déconnexion générale ferme toutes vos sessions sur tous vos appareils. La déconnexion simple ferme les sessions liées dans ce navigateur."
+    shared: "Cette connexion vous donne aussi accès à LisLoi, GesetzGuide et LexLibera."
+    continue: "Connectez-vous via WetWijzer pour revenir ensuite sur %{site}."
+de:
+  reader_sso:
+    resume: "Weiter zu %{site}"
+    renew: "Melden Sie sich noch einmal an, um auch %{site} in diesem Browser zu nutzen."
+    restart: "Diese Anmeldung ist abgelaufen oder wurde bereits verwendet. Bitte melden Sie sich erneut an."
+    logout_info: "„Überall abmelden“ beendet alle Sitzungen auf allen Geräten. Die normale Abmeldung beendet die verknüpften Sitzungen in diesem Browser."
+    shared: "Mit dieser Anmeldung können Sie auch LisLoi, GesetzGuide und LexLibera nutzen."
+    continue: "Sie melden sich über WetWijzer an. Danach kehren Sie zu %{site} zurück."
+en:
+  reader_sso:
+    resume: "Continue to %{site}"
+    renew: "Sign in once more to use %{site} in this browser too."
+    restart: "This sign-in request has expired or was already used. Please sign in again."
+    logout_info: "Signing out everywhere ends all sessions on all devices. A normal sign-out ends linked sessions in this browser."
+    shared: "This sign-in also works on LisLoi, GesetzGuide and LexLibera."
+    continue: "Sign in through WetWijzer to return to %{site}."

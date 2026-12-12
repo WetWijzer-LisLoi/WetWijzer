@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="<%= I18n.locale %>">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="refresh" content="0; url=<%= @resume_path %>">
+    <title><%= t('reader_sso.resume', site: @sso_client) %></title>
+  </head>
+  <body>
+    <main>
+      <%= link_to t('reader_sso.resume', site: @sso_client), @resume_path %>
+    </main>
+  </body>
+</html>

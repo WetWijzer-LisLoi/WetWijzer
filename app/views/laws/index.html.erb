@@ -173,7 +173,7 @@
             <span id="credits-value"><%= perm %></span> <%= cr_label %>
           </span>
         <% else %>
-          <a href="<%= login_path %>" class="text-[10px] text-gray-600 dark:text-gray-400 hover:text-(--accent-600) dark:hover:text-(--accent-400) hover:underline no-underline transition-colors"><%= case I18n.locale when :fr then 'Connexion' when :de then 'Anmelden' when :en then 'Login' else 'Inloggen' end %></a>
+          <a href="<%= login_path %>" <%= tag.attributes(data: reader_login_data) %> class="text-[10px] text-gray-600 dark:text-gray-400 hover:text-(--accent-600) dark:hover:text-(--accent-400) hover:underline no-underline transition-colors"><%= case I18n.locale when :fr then 'Connexion' when :de then 'Anmelden' when :en then 'Login' else 'Inloggen' end %></a>
         <% end %>
       </div>
 

@@ -635,7 +635,7 @@
           <% else %>
             <%# 1.1.143 (Sol 2026-12-02 10:11:25Z): on a parliamentary record's page it returns to the full chat on that
                 record (chatbot#_syncLaunchLinks); elsewhere it stays this link. %>
-            <a href="<%= login_path %>" data-chatbot-login-link class="text-[10px] text-gray-400 hover:underline shrink-0"><%= t('auth.login') %></a>
+            <a href="<%= login_path(redirect_to: chatbot_path) %>" data-chatbot-login-link <%= tag.attributes(data: reader_login_data) %> class="text-[10px] text-gray-400 hover:underline shrink-0"><%= t('auth.login') %></a>
           <% end %>
         </div>
 

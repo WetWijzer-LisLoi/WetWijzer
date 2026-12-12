@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="<%= I18n.locale %>">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title><%= t('auth.login') %></title>
+  </head>
+  <body>
+    <main>
+      <h1><%= t('auth.login') %></h1>
+      <p><%= t('reader_sso.restart') %></p>
+      <%= link_to t('auth.login'), login_path, data: { turbo: false } %>
+    </main>
+  </body>
+</html>

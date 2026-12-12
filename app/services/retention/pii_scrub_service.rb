@@ -67,11 +67,12 @@ module Retention
       challenges = PendingSecondFactor.purge_expired!
       # Signed-in device rows past the longest cookie lifetime (digests only).
       device_sessions = UserSession.purge_expired!
+      sso_grants = purge_expired_sso_grants
       # WW-PRIV-10: history deletions a revocation could not finish.
       history_cleanups = ConversationHistoryCleanup.sweep!
       # D12: full client addresses left in the application's log files.
       log_addresses = LogAddressRedaction.new.call
-      removed = analytics + feedback + activity + users + brands + admin_sessions + starter_clicks + challenges + device_sessions
+      removed = analytics + feedback + activity + users + brands + admin_sessions + starter_clicks + challenges + device_sessions + sso_grants
 
       {
         analytics_ip_hashes: analytics,
@@ -83,6 +84,7 @@ module Retention
         expired_starter_clicks: starter_clicks,
         expired_second_factor_challenges: challenges,
         expired_device_sessions: device_sessions,
+        expired_reader_sso_grants: sso_grants,
         history_cleanups_finished: history_cleanups[:finished],
         history_cleanups_pending: history_cleanups[:pending],
         log_addresses_masked: log_addresses[:addresses],
@@ -93,6 +95,20 @@ module Retention
     end
 
     private
+
+    # A missing table grant must not prevent history cleanup or log
+    # redaction. Roll back the failed statement before rescuing so an outer
+    # PostgreSQL transaction remains usable. Never log query data.
+    def purge_expired_sso_grants
+      ReaderSsoGrant.transaction(requires_new: true) do
+        next 0 unless ReaderSsoGrant.table_exists?
+
+        ReaderSsoGrant.where(expires_at: ..Time.current).delete_all
+      end
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.error("[RETENTION] reader_sso_grants purge failed: #{e.class}")
+      0
+    end
 
     # Asks the database, not the schema cache. A test that creates this
     # table inside its transaction rolls it back while the cache still says

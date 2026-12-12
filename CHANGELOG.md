@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-12
+
+### Added
+
+- One sign-in for all four sites (WetWijzer, LisLoi, GesetzGuide, LexLibera): a reader signed in on one site can move to another without signing in again, through a short-lived single-use code (OpenID Connect code flow with PKCE, only its digest stored, bound to the browser, the destination site and the device). Two-factor sign-in still applies, signing out on one site ends the linked sessions of that browser, and suspended, locked, unconfirmed and admin accounts stay outside it. The handshake has its own rate limit, rejected codes are destroyed, and the sign-in routes keep query strings out of the logs. It ships switched off (`READER_SSO_ENABLED`) and is turned on only after the accounts migration, its privileges and the edge configuration are checked (Astra; reviewed independently before release).
+
+### Changed
+
+- A new account gets 10 free credits once at signup on all four sites, instead of 5, with matching texts (owner, 12 December). Existing accounts received a one-time +10 the same day.
+
 ## [1.4.2] - 2026-12-12
 
 ### Fixed

@@ -695,7 +695,7 @@ de:
       price: "€0"
       description: "Entdecken Sie den Juristischen Chatbot"
       features:
-        - "5 kostenlose Willkommenscredits (einmalig)"
+        - "%{credits} kostenlose Willkommenscredits (einmalig)"
         - "Gesetzgebung durchsuchen"
         - "Level I Intelligenz"
         - "Immer kostenlos"

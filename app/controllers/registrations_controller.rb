@@ -1,9 +1,7 @@
 # frozen_string_literal: true
 
 class RegistrationsController < ApplicationController
-  # One-time credits granted to new accounts for alpha testing
-  # Allows users to try higher-tier AI models (Level II/Level III/Level IV)
-  STARTER_CREDITS = 5
+  STARTER_CREDITS = Subscription::INITIAL_FREE_CREDITS
 
   # CSRF protection is enabled (removed skip_before_action for security)
   before_action :require_production_environment, only: %i[new create]
@@ -85,7 +83,6 @@ class RegistrationsController < ApplicationController
     # must never run inside a database transaction.
     saved = AccountRecord.transaction do
       if @user.save
-        # Grant starter credits for alpha testing (lets users try Level II/Level III/Level IV tiers)
         @user.add_credits!(STARTER_CREDITS)
         AccountActivity.log(@user, 'registered', request, site_brand: registration_site_brand)
         true

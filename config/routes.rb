@@ -93,6 +93,9 @@ Rails.application.routes.draw do
   get 'search', to: 'unified_search#index', as: 'unified_search'
 
   # Authentication
+  get 'reader-sso/start', to: 'reader_sso#start', as: :reader_sso_start, format: false
+  get 'reader-sso/authorize', to: 'reader_sso#authorize', as: :reader_sso_authorize, format: false
+  get 'reader-sso/callback', to: 'reader_sso#callback', as: :reader_sso_callback, format: false
   get 'login', to: 'sessions#new', as: 'login'
   post 'login', to: 'sessions#create'
   delete 'logout', to: 'sessions#destroy', as: 'logout'

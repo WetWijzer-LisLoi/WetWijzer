@@ -26,7 +26,21 @@ module RackAttackThrottledPage
               back: 'Zurück' }
   }.freeze
 
+  # The middleware can refuse a login or callback before the controller
+  # sets its privacy headers. Neither response may store or refer the URL.
+  PRIVATE_HEADERS = { 'Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer' }.freeze
+
   module_function
+
+  def response_headers(limit:, reset:, now:)
+    PRIVATE_HEADERS.merge(
+      'RateLimit-Limit' => limit.to_s,
+      'RateLimit-Remaining' => '0',
+      'RateLimit-Reset' => reset.to_s,
+      'Retry-After' => (reset - now).to_s,
+      'Content-Type' => 'application/json'
+    )
+  end
 
   # The 429 response of Rack::Attack's throttled_responder for a browser navigation, with its headers and an HTML
   # body; nil for an API client or a script, which keep the JSON body
@@ -117,6 +131,9 @@ module RackAttackThrottledPage
   # Back to the page the request came from when that is this origin, else the page itself for a GET, else the admin
   # sign-in for the admin or the home page. Each candidate, from the referrer or the request, must be a local path.
   def back_path(request)
+    # A refused exchange must never echo a one-time code or signed request.
+    return '/login' if request.path == '/login' || request.path.start_with?('/reader-sso/')
+
     [same_origin_referer(request), (request.fullpath if request.get?)].each do |candidate|
       return candidate if local_path?(candidate)
     end
@@ -126,6 +143,7 @@ module RackAttackThrottledPage
   def same_origin_referer(request)
     uri = URI.parse(request.referer.to_s)
     return nil unless same_origin?(request, uri)
+    return nil if uri.path.start_with?('/reader-sso/') || uri.path == '/login'
 
     uri.query ? "#{uri.path}?#{uri.query}" : uri.path
   rescue URI::Error

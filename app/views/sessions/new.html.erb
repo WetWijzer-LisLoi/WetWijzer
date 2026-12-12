@@ -15,10 +15,15 @@
       <h1 class="mt-2 text-center text-3xl font-extrabold text-gray-900 dark:text-white">
         <%= admin_login ? 'Admin Login' : t('auth.login') %>
       </h1>
+      <% if @sso_client %>
+        <p class="mt-2 text-center text-sm text-gray-600 dark:text-gray-300"><%= t(@reader_renewal ? 'reader_sso.renew' : 'reader_sso.continue', site: @sso_client) %></p>
+      <% elsif ReaderSso.issuer?(request) %>
+        <p class="mt-2 text-center text-sm text-gray-600 dark:text-gray-300"><%= t('reader_sso.shared') %></p>
+      <% end %>
       <% unless admin_login %>
         <p class="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
           <%= t('auth.no_account') %>
-          <%= link_to t('auth.signup'), signup_path, class: "font-medium text-(--accent-600) hover:text-(--accent-500)" %>
+          <%= link_to t('auth.signup'), reader_site_path(signup_path), class: "font-medium text-(--accent-600) hover:text-(--accent-500)" %>
         </p>
       <% end %>
     </div>
@@ -93,7 +98,9 @@
     <% end %>
 
     <%= form_with url: login_path, method: :post, data: { turbo: false }, class: "mt-8 space-y-6" do |f| %>
-      <% if params[:redirect_to].present? %>
+      <% if @sso_request %>
+        <%= hidden_field_tag :sso_request, @sso_request %>
+      <% elsif params[:redirect_to].present? %>
         <input type="hidden" name="redirect_to" value="<%= sanitize(params[:redirect_to]) %>">
       <% end %>
       <div class="rounded-md shadow-sm -space-y-px">
@@ -121,7 +128,7 @@
             <%= t('auth.remember_me') %>
           </label>
         </div>
-        <%= link_to t('auth.forgot_password'), new_password_reset_path, class: "inline-flex min-h-11 items-center text-sm text-(--accent-600) hover:text-(--accent-500)" %>
+        <%= link_to t('auth.forgot_password'), reader_site_path(new_password_reset_path), class: "inline-flex min-h-11 items-center text-sm text-(--accent-600) hover:text-(--accent-500)" %>
       </div>
 
       <div>
@@ -143,7 +150,7 @@
           ← wetwijzer.be
         <% end %>
       <% else %>
-        <%= link_to root_path, class: "text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white" do %>
+        <%= link_to reader_site_path(root_path), class: "text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white" do %>
           ← <%= case I18n.locale when :fr then 'Retour à' when :de then 'Zurück zu' when :en then 'Back to' else 'Terug naar' end %> <%= t('app_title') %>
         <% end %>
       <% end %>

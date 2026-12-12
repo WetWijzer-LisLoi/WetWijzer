@@ -10,7 +10,7 @@
       <%= t('auth.registration_country_restricted.message') %>
     </p>
     <div class="mt-6 flex flex-wrap gap-4">
-      <%= link_to t('auth.login'), login_path, class: 'font-medium text-(--accent-600) hover:underline' %>
+      <%= link_to t('auth.login'), login_path, data: reader_login_data, class: 'font-medium text-(--accent-600) hover:underline' %>
       <%= link_to t('auth.registration_country_restricted.browse'), root_path, class: 'font-medium text-(--accent-600) hover:underline' %>
     </div>
   </section>

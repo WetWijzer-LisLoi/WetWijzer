@@ -686,7 +686,7 @@ nl:
       price: "€0"
       description: "Ontdek de Juridische Chatbot"
       features:
-        - "5 gratis startcredits (eenmalig)"
+        - "%{credits} gratis startcredits (eenmalig)"
         - "Wetgeving doorzoeken"
         - "Level I intelligentie"
         - "Altijd gratis"

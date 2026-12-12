@@ -8,6 +8,15 @@ module RackAttackKeys
   # throttled elsewhere: GET or HEAD of these exact paths, nothing else.
   ALWAYS_REACHABLE_PAGES = %w[/login /account /pricing].freeze
 
+  # Signed login GETs resume a cross-site handshake. Ordinary sign-in
+  # pages stay reachable. Charge malformed queries to the same budget.
+  def self.reader_sso?(request)
+    request.path.start_with?('/reader-sso/') ||
+      (request.path == '/login' && (request.get? || request.head?) && request.GET.key?('sso_request'))
+  rescue Rack::BadRequest
+    true
+  end
+
   # Email throttles key on a keyed digest of the normalized address, never
   # the address itself, so no email lands in a cache key.
   def self.email_discriminator(value)

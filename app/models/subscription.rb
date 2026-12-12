@@ -17,8 +17,7 @@ class Subscription < AccountRecord
     custom: 1
   }.freeze
 
-  # Initial credits for new users (= first month's free allocation)
-  INITIAL_FREE_CREDITS = 5 # One-time signup bonus
+  INITIAL_FREE_CREDITS = 10 # One-time signup bonus
   PRO_MONTHLY_CREDITS = 40 # monthly free credits for Pro (15 -> 40 on 2026-08-18, owner pricing decision)
 
   TIER_CONFIG = {

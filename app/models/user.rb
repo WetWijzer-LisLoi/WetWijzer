@@ -739,8 +739,7 @@ class User < AccountRecord
 
   def create_default_subscription
     create_subscription!(tier: 'free', status: 'active')
-    # NOTE: Signup bonus credits are granted in RegistrationsController (STARTER_CREDITS = 5),
-    # NOT here. This prevents double-granting when the model callback fires.
+    # RegistrationsController grants starter credits once in the signup transaction.
   end
 
   def password_complexity

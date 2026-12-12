@@ -326,7 +326,7 @@ class ApplicationController < ActionController::Base
     device_token = UserSession.device_token(value)
     @session_cookie_account_token =
       if value.blank? then nil
-      elsif device_token then UserSession.account_token_for(device_token)
+      elsif device_token then UserSession.account_token_for(device_token, host: request.host)
       else value
       end
   end
@@ -375,8 +375,12 @@ class ApplicationController < ActionController::Base
     !controller_path.start_with?('admin/', 'webhooks/', 'api/partner')
   end
 
+  def delete_reader_cookie(name)
+    cookies.delete(name, path: '/', secure: Rails.env.production? || request.ssl?, httponly: true, same_site: :lax)
+  end
+
   def clear_stale_account_cookie!
-    cookies.delete(:session_token)
+    delete_reader_cookie(:session_token)
     remove_instance_variable(:@session_cookie_account_token) if defined?(@session_cookie_account_token)
   end
 

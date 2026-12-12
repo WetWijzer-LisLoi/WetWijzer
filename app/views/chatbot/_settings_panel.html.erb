@@ -71,7 +71,7 @@
                 <span class="hidden" id="credits-remaining-value"><%= current_user.total_available_credits %></span>
               </div>
             <% else %>
-              <a href="<%= login_path %>" class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:underline">
+              <a href="<%= login_path(redirect_to: chatbot_path) %>" <%= tag.attributes(data: reader_login_data) %> class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:underline">
                 <%= t('auth.login') %>
               </a>
             <% end %>

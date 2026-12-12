@@ -18,6 +18,22 @@ module ChatbotLaunch
 
   module_function
 
+  def draft_tuple(params)
+    source = params[:draft_source]
+    identifier = params[:draft_id]
+    language = params[:draft_language]
+    return {} unless source.is_a?(String) && identifier.is_a?(String) && language.is_a?(String)
+    return {} if source.bytesize > 20 || identifier.bytesize > 32 || language.bytesize > 1
+
+    valid = case source
+            when 'legislation'
+              %w[1 2 3].include?(language) && identifier.match?(/\A(?:[0-9A-Z]{10}|FISCONET_[0-9]{1,6})\z/)
+            when 'jurisprudence', 'parliamentary'
+              %w[1 2].include?(language) && identifier.match?(/\A[1-9][0-9]{0,17}\z/)
+            end
+    valid ? { draft_source: source, draft_id: identifier, draft_language: language } : {}
+  end
+
   # The tuple of params-like input ({context_kind:, context_reference:, context_language:}), or nil for any other shape.
   def tuple(source)
     return nil unless source.respond_to?(:[])

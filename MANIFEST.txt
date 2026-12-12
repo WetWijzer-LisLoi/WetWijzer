@@ -43,6 +43,7 @@ app/controllers/concerns/host_detection.rb
 app/controllers/concerns/laws_compare_actions.rb
 app/controllers/concerns/laws_export_actions.rb
 app/controllers/concerns/laws_filtering.rb
+app/controllers/concerns/reader_sso_flow.rb
 app/controllers/concerns/service_authentication.rb
 app/controllers/concerns/successful_sign_in.rb
 app/controllers/credits_controller.rb
@@ -60,6 +61,7 @@ app/controllers/legal_pages_controller.rb
 app/controllers/parliamentary_controller.rb
 app/controllers/password_resets_controller.rb
 app/controllers/pwa_controller.rb
+app/controllers/reader_sso_controller.rb
 app/controllers/registrations_controller.rb
 app/controllers/reviewed_article_histories_controller.rb
 app/controllers/robots_controller.rb
@@ -298,6 +300,7 @@ app/models/mollie_payment.rb
 app/models/mollie_payment_adjustment.rb
 app/models/pending_second_factor_challenge.rb
 app/models/platform_invoice.rb
+app/models/reader_sso_grant.rb
 app/models/readonly_record.rb
 app/models/reviewed_article_edition.rb
 app/models/reviewed_wording.rb
@@ -520,6 +523,10 @@ app/services/parliamentary_search_service.rb
 app/services/pending_second_factor.rb
 app/services/rack_attack_keys.rb
 app/services/rack_attack_throttled_page.rb
+app/services/reader_sso.rb
+app/services/reader_sso/authorization.rb
+app/services/reader_sso/destination.rb
+app/services/reader_sso/identity_token.rb
 app/services/regional_parliamentary_source.rb
 app/services/registration_admission_policy.rb
 app/services/registration_country_policy.rb
@@ -707,6 +714,8 @@ app/views/password_resets/edit.html.erb
 app/views/password_resets/new.html.erb
 app/views/pwa/_install_banner.html.erb
 app/views/pwa/offline.html.erb
+app/views/reader_sso/restart.html.erb
+app/views/reader_sso/resume.html.erb
 app/views/registrations/_signup_challenge.html.erb
 app/views/registrations/country_restricted.html.erb
 app/views/registrations/new.html.erb
@@ -832,6 +841,7 @@ config/locales/parliamentary_feedback.yml
 config/locales/public_navigation.yml
 config/locales/public_ui_accessibility_labels.yml
 config/locales/pwa.yml
+config/locales/reader_sso.yml
 config/locales/research_depth.yml
 config/locales/reviewed_article_history.yml
 config/locales/reviewed_wording.yml

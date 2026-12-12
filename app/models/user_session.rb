@@ -25,13 +25,15 @@ class UserSession < AccountRecord
   class << self
     # Creates the row inside the caller's transaction and returns the cookie
     # value. The raw token exists only in that value and the cookie.
-    def issue!(user, account_token)
+    def issue!(user, account_token, family: nil, expires_at: nil, host: nil)
       raise ArgumentError, 'account token required' if account_token.blank?
+      raise ArgumentError, 'invalid session host' unless valid_binding?(family, host)
 
-      raw = SecureRandom.urlsafe_base64(TOKEN_BYTES)
       now = Time.current
+      expiry = session_expiry(user, family, expires_at, now)
+      raw = SecureRandom.urlsafe_base64(TOKEN_BYTES)
       create!(user_id: user.id, token_digest: digest(raw), account_token_digest: digest(account_token),
-              expires_at: now + LIFETIME)
+              sso_family: family, sso_host: host, expires_at: expiry)
       purge_expired_for!(user.id, now)
       "#{COOKIE_PREFIX}#{raw}"
     end
@@ -48,24 +50,31 @@ class UserSession < AccountRecord
     # The account token a device cookie stands for: nil when the row is gone
     # (signed out), expired, the account is inactive, or the account token
     # was cleared or replaced since this device signed in.
-    def account_token_for(raw, now: Time.current)
-      return nil if raw.blank?
-
-      row = where(expires_at: now..).find_by(token_digest: digest(raw))
-      return nil unless row
-
-      account_token = User.where(id: row.user_id, active: true).pick(:session_token)
-      return nil if account_token.blank?
-      return nil unless ActiveSupport::SecurityUtils.secure_compare(row.account_token_digest, digest(account_token))
-
-      account_token
+    def account_token_for(raw, now: Time.current, host: nil)
+      with_live_device(raw, now, host) { |_row, token| token }
     end
 
-    # Signing out this device only.
+    # A grant can only be issued against a device the application still accepts.
+    def live_device(raw, now: Time.current, host: nil)
+      with_live_device(raw, now, host) { |row, _token| row }
+    end
+
+    # All brand sessions belonging to this browser share a sign-out boundary.
+    # An unlinked device still revokes only itself.
     def revoke!(raw)
       return 0 if raw.blank?
 
-      where(token_digest: digest(raw)).delete_all
+      transaction do
+        row = find_by(token_digest: digest(raw))
+        next 0 unless row
+        next where(id: row.id).delete_all unless row.sso_family
+
+        siblings = where(user_id: row.user_id, sso_family: row.sso_family)
+        # Exchanges lock the issuing session. Wait for any in-flight exchanges,
+        # then include their new sessions in a fresh DELETE statement.
+        siblings.order(:id).lock.pluck(:id)
+        siblings.delete_all
+      end
     end
 
     def purge_expired!
@@ -77,6 +86,42 @@ class UserSession < AccountRecord
     end
 
     private
+
+    def valid_binding?(family, host)
+      family.nil? ? host.nil? : SiteBrand::CANONICAL_DOMAINS.value?(host)
+    end
+
+    def with_live_device(raw, now, host)
+      return nil if raw.blank?
+
+      row = where('expires_at > ?', now).find_by(token_digest: digest(raw))
+      return nil unless row
+
+      # A cookie signed with the same Rails secret still belongs only to the
+      # exact site that issued it. Older independent sessions have no binding.
+      return nil unless valid_binding?(row.sso_family, row.sso_host)
+      return nil if row.sso_family && row.sso_host != host
+
+      account_token = User.where(id: row.user_id, active: true).pick(:session_token)
+      return nil if account_token.blank?
+      return nil unless ActiveSupport::SecurityUtils.secure_compare(row.account_token_digest, digest(account_token))
+
+      yield row, account_token
+    end
+
+    # A host switch cannot extend a two-hour or remembered sign-in.
+    def session_expiry(user, family, expires_at, now)
+      unless family.nil?
+        raise ArgumentError, 'invalid session family' unless family.is_a?(String) && family.match?(/\A[0-9a-f]{64}\z/)
+        raise ArgumentError, 'session family expiry required' unless expires_at
+
+        original = where(user_id: user.id, sso_family: family).minimum(:expires_at)
+        expires_at = original if original && original < expires_at
+      end
+      raise ArgumentError, 'expired session' if expires_at && expires_at <= now
+
+      [expires_at, now + LIFETIME].compact.min
+    end
 
     # Keeps one account's dead rows from piling up between daily scrubs.
     def purge_expired_for!(user_id, now)

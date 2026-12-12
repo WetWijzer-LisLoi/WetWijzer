@@ -11,7 +11,7 @@
       </p>
     </div>
 
-    <%= form_with url: verify_2fa_path, method: :post, class: "mt-8 space-y-6" do |f| %>
+    <%= form_with url: verify_2fa_path, method: :post, data: { turbo: false }, class: "mt-8 space-y-6" do |f| %>
       <%# 1.1.143: a launched parliamentary record's public tuple (ChatbotLaunch), the only state carried past the code. %>
       <% (@chat_launch || {}).each do |key, value| %>
         <%= hidden_field_tag key, value, id: nil %>

@@ -3,6 +3,9 @@
 class SessionsController < ApplicationController
   include AuthRateLimiting
   include SuccessfulSignIn
+  include ReaderSsoFlow
+
+  around_action :reader_sign_in_locale, only: %i[new create]
 
   # CSRF protection is enabled (removed skip_before_action for security)
   before_action :rate_limit_login!, only: [:create]
@@ -13,7 +16,25 @@ class SessionsController < ApplicationController
   TIMING_EQUALIZER_DIGEST = BCrypt::Password.create(SecureRandom.hex(32)).to_s.freeze
 
   def new
-    redirect_to root_path if current_user
+    if @sso_request && current_user
+      return resume_reader_authorization unless reader_renewal?
+
+      @reader_renewal = true
+      return
+    end
+    return redirect_to(root_path) if current_user
+    return unless ReaderSso.enabled_for?(request) && ReaderSso::CLIENTS.include?(request.host)
+    return if params[:local] == '1' || request.head? || request.headers['Sec-Purpose'].to_s.include?('prefetch')
+
+    # A same-origin Turbo fetch cannot follow an external login redirect.
+    # Ask Turbo to load /login as a top-level navigation, keeping the form
+    # available to clients without Turbo as well.
+    if request.headers['Sec-Fetch-Mode'].in?(%w[cors same-origin]) || request.headers['Turbo-Frame'].present?
+      @reader_reload = true
+      return protect_reader_response
+    end
+
+    begin_reader_authorization(reader_login_destination(params[:redirect_to]), silent: false)
   end
 
   def create
@@ -91,10 +112,11 @@ class SessionsController < ApplicationController
           end
           cookies.encrypted[:pending_2fa_user_id] = { value: challenge,
                                                       expires: PendingSecondFactor::LIFETIME.from_now, httponly: true,
-                                                      secure: Rails.env.production?, same_site: :lax }
-          cookies.signed[:remember_me] = { value: params[:remember_me] == '1', expires: 5.minutes.from_now, httponly: true, secure: Rails.env.production?, same_site: :lax }
+                                                      secure: Rails.env.production? || request.ssl?, same_site: :lax }
+          cookies.signed[:remember_me] = { value: params[:remember_me] == '1', expires: 5.minutes.from_now, httponly: true, secure: Rails.env.production? || request.ssl?, same_site: :lax }
           # 1.1.143 (Sol 2026-12-02 09:40:12Z): a chat launched from a parliamentary record crosses the second factor as
           # its three public parameters only (ChatbotLaunch); the challenge resolves the row again after it.
+          bind_reader_challenge(challenge)
           launch = ChatbotLaunch.tuple_from_path(params[:redirect_to]) || {}
           redirect_to challenge_2fa_path(launch), status: :see_other
           return
@@ -104,16 +126,9 @@ class SessionsController < ApplicationController
         # 'login' activity, in one transaction, cookie only after commit.
         record_successful_sign_in!(user, remember: params[:remember_me] == '1')
 
-        # Check for pending Pro subscription (selected during registration)
-        if cookies.signed[:pending_pro].present?
-          interval = cookies.signed[:pending_pro_interval] || 'monthly'
-          cookies.delete(:pending_pro)
-          cookies.delete(:pending_pro_interval)
-          redirect_to checkout_path(tier: 'pro', interval: interval), notice: t('auth.signed_in'), status: :see_other
-          return
-        end
+        return resume_reader_authorization if @sso_request
 
-        redirect_to safe_redirect_path(params[:redirect_to]), notice: t('auth.signed_in'), status: :see_other
+        redirect_to pending_checkout_path || safe_redirect_path(params[:redirect_to]), notice: t('auth.signed_in'), status: :see_other
       else
         @deactivated_email = user.email
         flash.now[:alert] = t('auth.account_disabled')
@@ -210,9 +225,10 @@ class SessionsController < ApplicationController
       UserSession.where(user_id: user.id).delete_all
     end
     AccountActivity.log(user, 'logout_everywhere', request)
-    cookies.delete(:session_token)
+    delete_reader_cookie(:session_token)
+    clear_reader_challenges
     cancelled = cancel_pending_sign_in!
-    %i[remember_me pending_otp_secret].each { |name| cookies.delete(name) }
+    %i[remember_me pending_otp_secret].each { |name| delete_reader_cookie(name) }
     if cancelled
       redirect_to root_path, notice: t('auth.signed_out_everywhere'), status: :see_other
     else
@@ -235,11 +251,12 @@ class SessionsController < ApplicationController
     else
       current_user&.clear_session_token!
     end
-    cookies.delete(:session_token)
+    delete_reader_cookie(:session_token)
+    clear_reader_challenges
     # WW-SEC-12/13: no half-finished sign-in or 2FA enrolment outlives the
     # session; the pending challenge ends on the server too.
     cancelled = cancel_pending_sign_in!
-    %i[remember_me pending_otp_secret].each { |name| cookies.delete(name) }
+    %i[remember_me pending_otp_secret].each { |name| delete_reader_cookie(name) }
     cancelled
   end
 

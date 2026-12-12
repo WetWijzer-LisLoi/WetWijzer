@@ -6,6 +6,10 @@
 class ExistingUserCreditBonusService
   BONUS_AMOUNT = 5
   CAMPAIGN = 'existing_user_bonus_2026_10_11_v1'
+  # The amount belongs to the campaign. Changing October's amount would
+  # invalidate its audit records and make a rerun credit those users again.
+  DECEMBER_CAMPAIGN = 'existing_user_bonus_2026_12_12_v1'
+  CAMPAIGN_AMOUNTS = { CAMPAIGN => BONUS_AMOUNT, DECEMBER_CAMPAIGN => 10 }.freeze
   ACTIVITY_ACTION = 'credits_added'
 
   class InvalidSnapshot < ArgumentError; end
@@ -22,6 +26,7 @@ class ExistingUserCreditBonusService
     @expected_count = validate_optional_integer(expected_count, 'expected_count', allow_zero: true)
     @apply = apply ? true : false
     validate_campaign!
+    @amount = CAMPAIGN_AMOUNTS.fetch(@campaign, BONUS_AMOUNT)
     raise InvalidSnapshot, 'apply requires upper_id and expected_count' if @apply && (@upper_id.nil? || @expected_count.nil?)
   end
 
@@ -96,13 +101,13 @@ class ExistingUserCreditBonusService
       if campaign_granted?(locked_user)
         :already_granted
       else
-        locked_user.add_credits!(BONUS_AMOUNT)
+        locked_user.add_credits!(@amount)
         AccountActivity.log(
           locked_user,
           ACTIVITY_ACTION,
           nil,
           {
-            amount: BONUS_AMOUNT,
+            amount: @amount,
             reason: 'existing_user_bonus',
             campaign: @campaign,
             cutoff: @cutoff.iso8601(6),
@@ -126,7 +131,7 @@ class ExistingUserCreditBonusService
     user.account_activities.where(action: ACTIVITY_ACTION).select do |activity|
       metadata = activity.metadata
       metadata.is_a?(Hash) && metadata['campaign'] == @campaign &&
-        metadata['amount'].to_i == BONUS_AMOUNT &&
+        metadata['amount'].to_i == @amount &&
         metadata['reason'] == 'existing_user_bonus'
     end
   end

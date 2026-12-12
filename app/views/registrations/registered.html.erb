@@ -109,7 +109,7 @@
 
       <%# Actions %>
       <div class="space-y-3 pt-2">
-        <%= link_to login_path, class: "block w-full py-3 px-4 bg-(--accent-600-solid) hover:bg-(--accent-700-solid) text-white font-medium rounded-lg text-center transition-colors shadow-lg shadow-(--accent-600)/25" do %>
+        <%= link_to login_path, data: reader_login_data, class: "block w-full py-3 px-4 bg-(--accent-600-solid) hover:bg-(--accent-700-solid) text-white font-medium rounded-lg text-center transition-colors shadow-lg shadow-(--accent-600)/25" do %>
           <%= case I18n.locale
               when :fr then 'Aller à la page de connexion'
               when :de then 'Zur Anmeldeseite'

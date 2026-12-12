@@ -663,7 +663,7 @@ en:
       price: "€0"
       description: "Discover the Legal Chatbot"
       features:
-        - "5 free starter credits (one-time)"
+        - "%{credits} free starter credits (one-time)"
         - "Search legislation"
         - "Level I intelligence"
         - "Always free"
