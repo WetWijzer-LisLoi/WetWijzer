@@ -88,7 +88,8 @@ module LegalChatbot
     # that turn (ProvisionStatement); retrieval itself is unchanged.
     # r63: a direct page summary reads the exact displayed record and can return a source excerpt without generation.
     # r64: complete commuting agreements displace unrelated statutory hits for a standalone general question.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_12_r64'
+    # r65: use the full stock-option provisions for the standalone warrant tax starter.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_12_r65'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -555,10 +556,17 @@ module LegalChatbot
                            else
                              []
                            end
-      # The broad commuting starter also retrieved interpreters' fees and regional grants.
       # Keep the same scope in the model context, validation, repairs and cards.
-      # Citation repairs already search only the laws retained here.
-      if (commuting_numacs = commuting_agreement_scope(retrieval_question, authoritative_docs))
+      if sources.include?(:legislation) && standalone_evidence_question? && LegalFactProvider.general_warrant_tax_question?(retrieval_question)
+        # Keep Fisconet and the other requested lanes. Only a complete set
+        # of articles 41–44 can displace duplicates and unrelated treaties.
+        provisions = reference_sheets_svc.standalone_warrant_sources
+        if provisions.any?
+          authoritative_docs += provisions
+          leg_articles = []
+        end
+      elsif (commuting_numacs = commuting_agreement_scope(retrieval_question, authoritative_docs))
+        # The commuting starter also retrieved interpreters' fees and regional grants.
         leg_articles = leg_articles.select { |row| commuting_numacs.include?(retrieved_source_numac(row)) }
         tax_articles = []
         regional_docs = []
@@ -1155,9 +1163,12 @@ module LegalChatbot
       '2017031231' => %w[6 61]
     }.freeze
 
+    def standalone_evidence_question?
+      !@contextual_followup && !@viewed_document_turn && @selected_law_numac.blank? && @case_context.blank? && @law_context.blank?
+    end
+
     def commuting_agreement_scope(question, documents)
-      return if @contextual_followup || @viewed_document_turn || @selected_law_numac.present? || @case_context.present? || @law_context.present?
-      return unless LegalFactProvider.general_commuting_question?(question)
+      return unless standalone_evidence_question? && LegalFactProvider.general_commuting_question?(question)
 
       topics = LegalFactProvider::COMMUTING_AGREEMENTS.keys
       return unless (topics - LegalFactProvider.complete_article_topics(documents)).empty?

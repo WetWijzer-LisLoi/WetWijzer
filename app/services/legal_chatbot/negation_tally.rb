@@ -243,7 +243,11 @@ module LegalChatbot
       # (the restrictive, 0) said "läuft nur dann nicht weiter, wenn" (1): the
       # German negation renders the verb "cesser" (the Belgian German Civil
       # Code writes "hört erst auf zu laufen"), one negation at most.
-      Equivalence.new('cease', /#{WORD_START}cess(?:e|es|ent|er|é|ée|és|ées|ait|aient|era|eront|ant)\s+(?:de|d['’])/i,
+      # When a provision ceased to apply, "nicht mehr anwendbar" accounts
+      # for one negation. A second negation on the same line must survive.
+      Equivalence.new('cease_applying', /#{WORD_START}cessé\s+de\s+s['’]appliquer#{WORD_END}/i,
+                      /#{WORD_START}nicht\s+mehr#{WORD_END}/i, 1),
+      Equivalence.new('cease', /#{WORD_START}(?!cessé\s+de\s+s['’]appliquer#{WORD_END})cess(?:e|es|ent|er|é|ée|és|ées|ait|aient|era|eront|ant)\s+(?:de|d['’])/i,
                       /#{WORD_START}nicht\s+(?:weiter|mehr)#{WORD_END}/i, 1, false),
       # The weekly run of 2026-10-05, q22: "(hors autoroute)" (0) said "(nicht
       # auf Autobahnen)" (1): "hors" before a noun said with a German "nicht"

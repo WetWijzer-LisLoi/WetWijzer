@@ -158,6 +158,8 @@ module LegalChatbot
           tally[value.to_s] += 1 if value
           index = run.last + 1
         else
+          # A triennat is itself three years, even in "deux triennats".
+          tally['3'] += 1 if tokens[index].text.match?(/\Atriennats?\z/i)
           index += 1
         end
       end

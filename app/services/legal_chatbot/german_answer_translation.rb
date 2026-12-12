@@ -279,6 +279,7 @@ module LegalChatbot
       6. The closing lines of the French answer (the tip starting with 💡, the privacy tip starting with ⚠️ and the disclaimer) reach you as %%LINE_n%% placeholders: copy the placeholders and never write those lines yourself.
       7. Use the terminology of the official German translations of Belgian law, never the terms of the law of Germany. Translate these French terms with exactly these German terms, in the grammatical form the sentence needs, and keep the meaning of every negation and exception ("sauf", "sauf si", "à moins que", "ne ... pas", "sans", "aucun", "ni"):
       #{GermanLegalGlossary.answer_prompt_lines.map { |line| "   #{line}" }.join("\n")}
+         "a cessé de s’appliquer" -> "ist nicht mehr anwendbar". Preserve the distinction between applicability and entry into force. Do not write "außer Kraft getreten" for this phrase.
       8. Reply with the German translation only: no introduction, no note, no code fence.
     PROMPT
 
@@ -814,7 +815,7 @@ module LegalChatbot
       # the hint quotes the French line that names the term.
       line = french_prose.to_s.split("\n").map(&:strip).find { |candidate| term.french_pattern.match?(candidate) }
       quoted = line ? " (the French line \"#{line[0, 160]}\", translated whole)" : ''
-      "write \"#{term.german}\" for \"#{term.french}\"#{quoted}."
+      ["write \"#{term.german}\" for \"#{term.french}\"#{quoted}.", term.answer_hint].compact.join(' ')
     end
 
     # The weekly run of 2026-10-05 (q07 run 2): a hint naming only the banned

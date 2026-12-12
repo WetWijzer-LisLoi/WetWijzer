@@ -2132,12 +2132,23 @@ module LegalChatbot
     # can reach the fact packs without retrieving either agreement.
     def authoritative_sources_for(topic_key)
       source = FACT_SOURCES[topic_key]
-      return commuting_source_records(source, COMMUTING_AGREEMENTS.fetch(topic_key)) if COMMUTING_AGREEMENTS.key?(topic_key)
+      if (agreement = COMMUTING_AGREEMENTS[topic_key])
+        return numbered_source_records(source, @language_id == 2 ? "CCT n° #{agreement}" : "Cao nr. #{agreement}")
+      end
       return [] unless source&.fetch(:official_source_key, nil)
 
       self.class.official_sources_for(source.fetch(:official_source_key), language: @language)
     rescue StandardError => e
       Rails.logger.warn("[FACTPROVIDER] Official source fetch failed: #{e.class}")
+      []
+    end
+
+    # Only replace the ordinary search when the entire pack is available.
+    def standalone_warrant_sources
+      records = numbered_source_records(FACT_SOURCES.fetch(STOCK_OPTIONS), @language_id == 2 ? 'Loi du 26 mars 1999' : 'Wet van 26 maart 1999')
+      self.class.complete_article_topics(records).include?(STOCK_OPTIONS) ? records : []
+    rescue StandardError => e
+      Rails.logger.warn("[FACTPROVIDER] Warrant provision lookup failed: #{e.class}")
       []
     end
 
@@ -3007,6 +3018,22 @@ module LegalChatbot
       'woonwerk_fiets' => '164'
     }.freeze
 
+    STOCK_OPTIONS = 'aandelenopties'
+    ARTICLE_TOPICS = (COMMUTING_AGREEMENTS.keys + [STOCK_OPTIONS]).freeze
+
+    # A standalone tax question in the public catalogue. An investment,
+    # other jurisdiction or more specific tax question needs broader evidence.
+    def self.general_warrant_tax_question?(question)
+      question.to_s.squish.match?(
+        /\A(?:
+          hoe\s+worden\s+warrants\s+fiscaal\s+behandeld\s+in\s+belgi[ëe] |
+          comment\s+les\s+warrants\s+sont-ils\s+impos[ée]s\s+en\s+belgique |
+          wie\s+werden\s+warrants\s+in\s+belgien\s+steuerlich\s+behandelt |
+          how\s+are\s+warrants\s+taxed\s+in\s+belgium
+        )\s*[?.!]*\z/ix
+      )
+    end
+
     # Only a self-contained question about the ordinary cost of getting to work.
     # A mode, sector, tax, disability, business trip or other qualification must
     # keep the wider search. All four public starters ask this same question.
@@ -3033,7 +3060,7 @@ module LegalChatbot
       rows = documents.select { |doc| doc[:source] == 'database_fact' && doc[:article_text].present? }
       return [] if rows.empty?
 
-      COMMUTING_AGREEMENTS.keys.select do |key|
+      ARTICLE_TOPICS.select do |key|
         pack = FACT_SOURCES.fetch(key)
         expected = pack.fetch(:article_patterns).map { |title| title.delete(' ') }.sort
         supplied = rows.filter_map do |row|
@@ -3043,12 +3070,10 @@ module LegalChatbot
       end
     end
 
-    def commuting_source_records(source, agreement)
-      law = @language_id == 2 ? "CCT n° #{agreement}" : "Cao nr. #{agreement}"
-
+    def numbered_source_records(source, law)
       matching_articles_for(source).filter_map do |article|
         title = article.article_title.to_s.strip
-        # Both agreements use simple numbered articles. A card should
+        # These packs use simple numbered articles. A card should
         # always point at one article, including when Justel adds a dot.
         number = title[/\AArt(?:ikel)?\.?\s*(\d+)\.?(?:\s|\z)/i, 1]
         next unless number

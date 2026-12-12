@@ -8,6 +8,13 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-12
+
+### Fixed
+
+- The German sample questions on GesetzGuide about inheritance, rent and dismissal are answered in German again instead of falling back to French: the translation check now knows the German terms for the legal cohabitant, recognises three-year periods written out in words and continued applicability, and still refuses a wrong duration, an added exception or a lost negation (Astra).
+- The French sample question on warrant taxation asks the whole question again (the catalogue had cut it to "Warrant ?", which drew an answer about coal warrants), and the plain question now keeps its sources to articles 41 to 44 of the 1999 law on stock options when all four are in force, instead of adding four uncited, unrelated cards (Astra).
+
 ## [1.5.0] - 2026-12-12
 
 ### Added

@@ -32,14 +32,16 @@ module LegalChatbot
   # (GermanAnswerTranslation#prose).
   module GermanLegalGlossary
     Term = Struct.new(:name, :french, :german, :french_pattern, :german_pattern, :banned, :banned_pattern, :banned_unless,
-                      :competing_pattern, :question_line, :french_unless, :competing_french, :line_pattern,
-                      keyword_init: true)
+                      :competing_pattern, :question_line, :french_unless, :competing_french, :line_pattern, :answer_hint,
+                      :per_occurrence, keyword_init: true)
 
     START = '(?<![[:alpha:]])'
     FINISH = '(?![[:alpha:]])'
 
     # question_line: the pair as the question translation's prompt shows it,
     # when the question direction needs other wording than the answer's.
+    # answer_hint: additional wording shared by the first prompt and retry.
+    # per_occurrence: each French occurrence must retain the term in German.
     # competing_pattern: when given, the term counts as missing only when the
     # German names the concept with a competing word; a rephrasing that drops
     # the noun ("Bei einer Kündigung durch den Arbeitgeber" for "pour un
@@ -61,7 +63,7 @@ module LegalChatbot
     # stood for "ceux", v11 grader 2).
     def self.term(name, french, german, french_pattern, german_pattern, banned: [], banned_pattern: nil,
                   banned_unless: nil, question_line: nil, competing_pattern: nil, french_unless: nil,
-                  competing_french: nil, line_pattern: nil)
+                  competing_french: nil, line_pattern: nil, answer_hint: nil, per_occurrence: false)
       german_regexp = Regexp.new(german_pattern, Regexp::IGNORECASE)
       Term.new(
         name: name, french: french, german: german,
@@ -73,6 +75,8 @@ module LegalChatbot
         banned_unless: banned_unless && Regexp.new(banned_unless, Regexp::IGNORECASE),
         competing_pattern: competing_pattern && Regexp.new(competing_pattern),
         question_line: question_line,
+        answer_hint: answer_hint,
+        per_occurrence: per_occurrence,
         french_unless: french_unless && Regexp.new(french_unless, Regexp::IGNORECASE),
         competing_french: competing_french && Regexp.new(competing_french, Regexp::IGNORECASE)
       ).freeze
@@ -479,12 +483,24 @@ module LegalChatbot
       # q09: "cohabitez légalement" became "rechtmäßig zusammenleben" (DE 0),
       # which widens declared legal cohabitation to any lawful living
       # together. DE 223 ("gesetzlich Zusammenwohnende", 2009000664).
+      # NumberWords counts the implicit three. Check the unit as well, since
+      # the same rental answer can refer to both months and years.
+      term('triennat', 'triennat', 'Dreijahreszeitraum',
+           "#{START}triennats?#{FINISH}",
+           '(?<![[:alnum:]])(?:drei|3)(?:[- ]?jahres[[:alpha:]]+|[- ]?jährig(?:e|en|em|er|es)?|\\s+jahren?)(?![[:alpha:]])',
+           per_occurrence: true, answer_hint: 'Keep every three-year period, including repeated ones.'),
+      # The person and the institution can occur in the same paragraph.
+      # An ordinary roommate is still a Mitbewohner outside this term.
+      term('legal_cohabitant', 'cohabitant légal', 'gesetzlich Zusammenwohnende',
+           "#{START}cohabitant(?:\\s+légal|e\\s+légale|es\\s+légales|s\\s+légaux)#{FINISH}",
+           "#{START}gesetzlich\\s+zusammenwohnend(?:e|en|em|er|es)#{FINISH}",
+           answer_hint: 'For the person use der/die gesetzlich Zusammenwohnende or ein gesetzlich Zusammenwohnender, never Mitbewohner.'),
       # v10 grader 3 (q09): "gesetzlich oder in dauerhafter und gefühlsmäßiger Weise mit der Mutter (oder
       # dem Elternteil) des Kindes zusammenwohnen" was refused for the words between; a coordination after
       # "gesetzlich" may carry up to fifteen words, commas and parentheses before the "zusammen" (a bare
       # "gesetzlich" elsewhere in the sentence is not the term).
       term('legal_cohabitation', 'cohabitation légale', 'gesetzliches Zusammenwohnen',
-           'cohabitation\\s+légale|cohabitante?s?\\s+léga(?:l|le|les|ux)|' \
+           'cohabitation\\s+légale|' \
            'cohabit(?:e|es|ez|ent|ons|er|ant|ants|é|ée|és)\\s+légalement',
            'gesetzlich[[:alpha:]]*(?:\\s+(?:oder|und|bzw\\.?|,|sowie)(?:\\s+[[:alpha:],()]+){0,15})?\\s+zusammen'),
       # v10 graders 2 and 3 (q0301): "Rücktrittsformular" (DE 0) and "Muster für die Widerrufsbelehrung" for the
@@ -617,7 +633,7 @@ module LegalChatbot
     def answer_prompt_lines
       TERMS.map do |term|
         never = term.banned.any? ? " (never #{term.banned.join(', ')})" : ''
-        "#{term.french} -> #{term.german}#{never}"
+        ["#{term.french} -> #{term.german}#{never}", term.answer_hint].compact.join('. ')
       end
     end
 
@@ -648,7 +664,10 @@ module LegalChatbot
         term.banned_pattern&.match?(german_prose) && !term.banned_unless&.match?(french_prose)
       end.map { |term| "#{term.name}:banned" }
       missing = TERMS.select do |term|
-        term.french_pattern.match?(french_prose) && !term.german_pattern.match?(german_prose) &&
+        next false unless term.french_pattern.match?(french_prose)
+        next german_prose.scan(term.german_pattern).size < french_prose.scan(term.french_pattern).size if term.per_occurrence
+
+        !term.german_pattern.match?(german_prose) &&
           !term.french_unless&.match?(french_prose) &&
           (term.competing_pattern.nil? || term.competing_pattern.match?(german_prose))
       end

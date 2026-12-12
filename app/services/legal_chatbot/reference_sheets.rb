@@ -274,6 +274,8 @@ module LegalChatbot
       matched_keys.each do |key|
         db_fact = if article_topics.include?(key)
                     pack = LegalFactProvider::FACT_SOURCES.fetch(key)
+                    next if pack[:rule_note].blank?
+
                     "[#{pack.fetch(:label)}]\n#{pack.fetch(:rule_note)}"
                   else
                     @fact_provider.fetch_facts(key, question: question)
@@ -291,6 +293,10 @@ module LegalChatbot
       )
 
       matched_sections.uniq
+    end
+
+    def standalone_warrant_sources
+      @fact_provider.standalone_warrant_sources
     end
 
     # Deterministic, keyword-gated official source records for the
