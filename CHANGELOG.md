@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-12
+
+### Fixed
+
+- The plain commuting-cost question ("Verplaatsingskosten werk?" and its French, German and English versions) no longer lists six unrelated search results (the Social Penal Code, a Flemish integration decree, a COCOF decree, a 2002 circular, an interpreters' fees decree) as source cards after the eight articles of CAO 19/9 and 164. When both agreements are complete, the answer's legal evidence stays within them; a question that names a means of transport, a sector, tax or a follow-up keeps the wider search (Astra).
+
 ## [1.4.1] - 2026-12-12
 
 ### Fixed

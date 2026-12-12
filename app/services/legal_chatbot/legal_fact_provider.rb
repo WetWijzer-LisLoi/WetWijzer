@@ -774,6 +774,7 @@ module LegalChatbot
     def self.deterministic_topic_keys(question)
       text = question.to_s
       keys = []
+      keys.concat(COMMUTING_AGREEMENTS.keys) if general_commuting_question?(text)
       keys << TRAINING_CLAUSE_TOPIC_KEY if text.match?(TRAINING_CLAUSE_PATTERN)
       keys << GUARANTEED_PAY_TOPIC_KEY if text.match?(FocusedTopicSourceScope::GUARANTEED_PAY_PATTERN)
       keys << CAPITAL_GAINS_TOPIC_KEY if text.match?(FisconetSearch::CAPITAL_GAINS_TAX_PATTERN)
@@ -3005,6 +3006,26 @@ module LegalChatbot
       'woonwerk_openbaar_vervoer' => '19/9',
       'woonwerk_fiets' => '164'
     }.freeze
+
+    # Only a self-contained question about the ordinary cost of getting to work.
+    # A mode, sector, tax, disability, business trip or other qualification must
+    # keep the wider search. All four public starters ask this same question.
+    def self.general_commuting_question?(question)
+      question.to_s.squish.match?(
+        /\A(?:
+          (?:verplaatsingskosten|verplaatsingsvergoeding|vervoers?kosten)\s+(?:naar\s+(?:het\s+)?)?werk |
+          moet\s+(?:mijn|de)\s+werkgever\s+(?:mijn|de)\s+verplaatsingskosten\s+(?:betalen|vergoeden) |
+          (?:(?:heb\s+ik\s+recht\s+op|krijg\s+ik)\s+een\s+)?vergoeding\s+voor\s+woon-?werkverkeer |
+          (?:wat\s+zijn\s+(?:mijn|de)\s+)?verplaatsingskosten\s+(?:voor\s+)?woon-?werkverkeer |
+          woon-?werkverkeer\s*[:,]?\s+(?:wat|hoeveel)\s+betaalt\s+(?:mijn|de)\s+werkgever |
+          (?:wat|hoeveel)\s+betaalt\s+(?:mijn|de)\s+werkgever\s+voor\s+(?:mijn\s+)?woon-?werkverkeer |
+          frais\s+de\s+(?:d[ée]placement|transport)\s+(?:pour\s+le\s+travail|domicile[-\s]travail) |
+          fahrtkosten\s+zur\s+arbeit |
+          travel\s+(?:expenses|costs)\s+to\s+work |
+          (?:does\s+my\s+employer\s+have\s+to\s+pay\s+my\s+)?commuting\s+(?:costs|expenses)
+        )\s*[?.!]*\z/ix
+      )
+    end
 
     # Skip a second copy of the statutory text only when every requested
     # provision is already present in the pinned article set.

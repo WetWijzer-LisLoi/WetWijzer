@@ -87,7 +87,8 @@ module LegalChatbot
     # an answer that cites art. 3.1 nowhere gets art. 3.1's own requirement after it, in the words of the text supplied
     # that turn (ProvisionStatement); retrieval itself is unchanged.
     # r63: a direct page summary reads the exact displayed record and can return a source excerpt without generation.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_06_r63'
+    # r64: complete commuting agreements displace unrelated statutory hits for a standalone general question.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_12_r64'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -554,6 +555,15 @@ module LegalChatbot
                            else
                              []
                            end
+      # The broad commuting starter also retrieved interpreters' fees and regional grants.
+      # Keep the same scope in the model context, validation, repairs and cards.
+      # Citation repairs already search only the laws retained here.
+      if (commuting_numacs = commuting_agreement_scope(retrieval_question, authoritative_docs))
+        leg_articles = leg_articles.select { |row| commuting_numacs.include?(retrieved_source_numac(row)) }
+        tax_articles = []
+        regional_docs = []
+        eu_docs = eu_docs.select { |row| row[:source_kind] == 'jurisprudence' }
+      end
       authoritative_docs += eu_docs
 
       # A processor question may only proceed when the sealed, locale-specific
@@ -1144,6 +1154,16 @@ module LegalChatbot
       '1921022450' => %w[2bis 2ter],
       '2017031231' => %w[6 61]
     }.freeze
+
+    def commuting_agreement_scope(question, documents)
+      return if @contextual_followup || @viewed_document_turn || @selected_law_numac.present? || @case_context.present? || @law_context.present?
+      return unless LegalFactProvider.general_commuting_question?(question)
+
+      topics = LegalFactProvider::COMMUTING_AGREEMENTS.keys
+      return unless (topics - LegalFactProvider.complete_article_topics(documents)).empty?
+
+      topics.map { |key| LegalFactProvider::FACT_SOURCES.fetch(key).fetch(:numac) }
+    end
 
     # Remove only a regional card whose provision is already in the primary
     # legislation evidence. RegionalSearch has already made the coverage
