@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-12
+
+### Added
+
+- Official guidance, a new section beside the law (`/guidance`, linked in the footer): the RSZ/ONSS administrative instructions for employers, the quarterly editions 2025/2 to 2026/3 in Dutch, French and German (401 instructions, 7,009 editions; older editions follow when their fetch is complete), with keyword search, a contents list per edition and a page per instruction. Each page says who issued it and that it is guidance, not law, marks an earlier edition as such with a link to the current one, shows a page the RSZ no longer carries as the last edition that held it (never as current), links the authority's own text, and lists the instruction's other editions and languages. A requested quarter is never swapped for another: a language or quarter that does not exist says so and offers the ones that do. Links between instructions stay inside the section in the same edition when the target page is there, and otherwise go to the RSZ's own page for that quarter. The database is built and verified offline (`lib/wetwijzer_updater/build_guidance_db.py`, from the pages the soft-law fetch saved) and read-only in the application; open item 67, design in `docs/ops/soft-law-corpus-plan-2026-12-12.md`.
+
 ## [1.3.41] - 2026-12-11
 
 ### Fixed

@@ -52,6 +52,7 @@ app/controllers/errors_controller.rb
 app/controllers/favicons_controller.rb
 app/controllers/gdpr_takedown_controller.rb
 app/controllers/geo_challenges_controller.rb
+app/controllers/guidance_controller.rb
 app/controllers/invoices_controller.rb
 app/controllers/jurisprudence_controller.rb
 app/controllers/laws_controller.rb
@@ -80,6 +81,7 @@ app/helpers/classic_helper.rb
 app/helpers/dated_reader_helper.rb
 app/helpers/fisconet_provision_helper.rb
 app/helpers/german_text_helper.rb
+app/helpers/guidance_helper.rb
 app/helpers/history_pilot_helper.rb
 app/helpers/invoices_helper.rb
 app/helpers/jurisprudence_helper.rb
@@ -343,6 +345,7 @@ app/services/fisconet_article_anchors.rb
 app/services/fisconet_code_registry.rb
 app/services/fisconet_provision.rb
 app/services/fisconet_search_service.rb
+app/services/guidance_corpus.rb
 app/services/history_inline_comparison.rb
 app/services/invoice_service.rb
 app/services/jurisprudence_search_service.rb
@@ -579,6 +582,9 @@ app/views/gdpr_takedown/confirmation.html.erb
 app/views/gdpr_takedown/new.html.erb
 app/views/gdpr_takedown_mailer/new_request.text.erb
 app/views/geo_challenges/show.html.erb
+app/views/guidance/_styles.html.erb
+app/views/guidance/index.html.erb
+app/views/guidance/show.html.erb
 app/views/invoice_mailer/send_invoice.html.erb
 app/views/invoice_mailer/send_invoice.text.erb
 app/views/invoices/index.html.erb
@@ -814,6 +820,7 @@ config/locales/de.yml
 config/locales/en.yml
 config/locales/fr.yml
 config/locales/german_text_public.yml
+config/locales/guidance.yml
 config/locales/invoice_delivery.yml
 config/locales/law_german_edition.yml
 config/locales/legal_tables.yml
@@ -1145,7 +1152,9 @@ public/vite/assets/application-gMP1fhAG.css
 public/vite/assets/application-iGLmzMmy.js
 public/vite/assets/application-iYUwRfOq.css
 public/vite/assets/application-m9Pjw725.css
+public/vite/assets/application-ogzw08hP.css
 public/vite/assets/application-pH9k0UKM.css
+public/vite/assets/application-rDmEJULG.js
 public/vite/assets/application-vKyM2vBR.js
 public/vite/assets/application-vQ4NhOm-.js
 public/vite/assets/application-vw_yRi4x.js

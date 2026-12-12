@@ -1,0 +1,80 @@
+<% content_for :title, @document ? "#{@document['title']} - #{@document['edition_label']}" : t('guidance.title') %>
+
+<%= render 'guidance/styles' %>
+
+<div class="max-w-4xl mx-auto px-4 py-8">
+  <a href="<%= guidance_index_path(lang: @language) %>" class="text-sm text-(--accent-600) dark:text-(--accent-400) hover:underline">← <%= t('guidance.back') %></a>
+
+  <% if @document.nil? %>
+    <div class="mt-6 space-y-3 text-gray-700 dark:text-gray-300" role="status">
+      <p>
+        <%= @requested_edition ? t('guidance.not_in_edition', edition: @requested_edition.sub('-', '/')) : t('guidance.not_in_language') %>
+      </p>
+      <% if @other_languages.present? %>
+        <p>
+          <%= t(@requested_edition ? 'guidance.same_edition_in' : 'guidance.available_in') %>
+          <% @other_languages.each do |language| %>
+            <a href="<%= guidance_path(source: params[:source], key: params[:key], lang: language, edition: @requested_edition) %>" class="text-(--accent-700) dark:text-(--accent-300) hover:underline"><%= guidance_language_name(language) %></a>
+          <% end %>
+        </p>
+      <% end %>
+      <% if @editions_in_language.present? %>
+        <p>
+          <%= t('guidance.editions_in_language') %>
+          <% @editions_in_language.each do |edition| %>
+            <a href="<%= guidance_path(source: params[:source], key: params[:key], lang: @language, edition: edition['edition_key']) %>" class="text-(--accent-700) dark:text-(--accent-300) hover:underline"><%= edition['edition_label'] %></a>
+          <% end %>
+        </p>
+      <% end %>
+    </div>
+  <% else %>
+    <% source = @document['source_info'] || {} %>
+    <% if @document['breadcrumb'].present? %>
+      <nav class="text-xs text-gray-500 dark:text-gray-400 mt-4" aria-label="breadcrumb"><%= @document['breadcrumb'].join(' › ') %></nav>
+    <% end %>
+    <h1 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-2"><%= @document['title'] %></h1>
+    <p class="text-sm text-gray-600 dark:text-gray-300 mt-1">
+      <%= source['name'] %> · <%= @document['edition_label'] %> ·
+      <%= @document['status'] == 'current' ? t('guidance.current_badge') : t('guidance.archived_badge') %>
+    </p>
+
+    <div class="mt-4 rounded-xl border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-4 text-sm text-amber-900 dark:text-amber-100" role="note">
+      <%= t('guidance.notice', issuer: source['issuer'].presence || source['name'].to_s) %>
+      <% if @document['last_available'] %>
+        <br><%= t('guidance.last_available_notice') %>
+      <% elsif @document['status'] == 'archived' %>
+        <br><%= t('guidance.archived_notice') %>
+        <% if @document['editions'].any? { |e| e['language'] == @document['language'] && e['status'] == 'current' } %>
+          <a href="<%= guidance_document_path(@document) %>" class="font-semibold underline"><%= t('guidance.view_current') %></a>
+        <% else %>
+          <%= t('guidance.no_current_edition') %>
+        <% end %>
+      <% end %>
+    </div>
+
+    <article class="mt-6 guidance-body text-gray-800 dark:text-gray-200 leading-relaxed" lang="<%= @document['language'] %>">
+      <%= guidance_body(@document['body_html']) %>
+    </article>
+
+    <p class="text-xs text-gray-500 dark:text-gray-400 mt-6">
+      <a href="<%= @document['source_url'] %>" rel="noopener" target="_blank" class="underline"><%= t('guidance.original') %></a>
+      <% if @document['observed_at'].present? %> · <%= t('guidance.observed', date: @document['observed_at'].to_s.first(10)) %><% end %>
+    </p>
+
+    <% others = @document['editions'].reject { |e| e['language'] == @document['language'] && e['edition_key'] == @document['edition_key'] } %>
+    <% if others.any? %>
+      <details class="mt-6">
+        <summary class="cursor-pointer text-sm font-semibold text-gray-800 dark:text-gray-100"><%= t('guidance.other_editions') %></summary>
+        <ul class="mt-2 text-sm space-y-1">
+          <% others.each do |edition| %>
+            <li>
+              <a href="<%= guidance_document_path(@document, language: edition['language'], edition: (edition['status'] == 'current' ? nil : edition['edition_key'])) %>"
+                 class="text-(--accent-700) dark:text-(--accent-300) hover:underline"><%= edition['edition_label'] %></a>
+              <span class="text-gray-500">(<%= guidance_language_name(edition['language']) %><%= " · #{t('guidance.current_badge')}" if edition['status'] == 'current' %>)</span>
+            </li>
+          <% end %>
+        </ul>
+      </details>
+    <% end %>
+  <% end %>
+</div>

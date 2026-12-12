@@ -35,6 +35,9 @@
         <%= link_to t('footer.faq'), faq_path,
                     class: "hover:text-(--accent-600) dark:hover:text-(--accent-500) transition-colors" %>
         <span class="text-gray-300 dark:text-gray-600">|</span>
+        <%= link_to t('guidance.title'), guidance_index_path,
+                    class: "hover:text-(--accent-600) dark:hover:text-(--accent-500) transition-colors" %>
+        <span class="text-gray-300 dark:text-gray-600">|</span>
         <%= link_to t('footer.pricing'), pricing_path,
                     class: "hover:text-(--accent-600) dark:hover:text-(--accent-500) transition-colors",
                     data: { tour: 'pricing' } %>

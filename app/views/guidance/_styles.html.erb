@@ -1,0 +1,20 @@
+<%# The guidance text is the authority's own HTML reduced to paragraphs, lists, tables and headings
+    (lib/wetwijzer_updater/build_guidance_db.py). These rules give it readable spacing without an asset build,
+    unlayered like shared/_reading_styles so they win over the stylesheet's base layer. %>
+<% content_for :head do %>
+<style>
+  .guidance-body p { margin: 0 0 0.75rem; }
+  .guidance-body h2 { font-size: 1.25rem; font-weight: 700; margin: 1.5rem 0 0.5rem; }
+  .guidance-body h3 { font-size: 1.125rem; font-weight: 700; margin: 1.25rem 0 0.5rem; }
+  .guidance-body h4, .guidance-body h5, .guidance-body h6 { font-weight: 700; margin: 1rem 0 0.5rem; }
+  .guidance-body ul { list-style: disc; padding-inline-start: 1.5rem; margin: 0 0 0.75rem; }
+  .guidance-body ol { list-style: decimal; padding-inline-start: 1.5rem; margin: 0 0 0.75rem; }
+  .guidance-body li { margin: 0.125rem 0; }
+  .guidance-body a { text-decoration: underline; }
+  .guidance-body table { border-collapse: collapse; margin: 0 0 1rem; display: block; overflow-x: auto; max-width: 100%; }
+  .guidance-body th, .guidance-body td { border: 1px solid rgb(209 213 219); padding: 0.25rem 0.5rem; vertical-align: top; }
+  .dark .guidance-body th, .dark .guidance-body td { border-color: rgb(75 85 99); }
+  .guidance-body blockquote { border-inline-start: 3px solid rgb(209 213 219); padding-inline-start: 0.75rem; margin: 0 0 0.75rem; }
+  .guidance-body mark, mark.guidance-hit { background: rgb(254 240 138); color: inherit; }
+</style>
+<% end %>

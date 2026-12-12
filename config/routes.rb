@@ -84,6 +84,11 @@ Rails.application.routes.draw do
   # Vlaams Parlement
   get 'vlaams-parlement', to: 'vlpar#index', as: 'vlpar_index'
 
+  # Official guidance (administrative instructions; guidance, not law): /guidance/rsz/instructions/salary/description
+  get 'guidance', to: 'guidance#index', as: 'guidance_index'
+  get 'guidance/:source/*key', to: 'guidance#show', as: 'guidance', format: false,
+                               constraints: { source: /[a-z][a-z0-9_]{0,31}/ }
+
   # Unified search (all sources)
   get 'search', to: 'unified_search#index', as: 'unified_search'
 

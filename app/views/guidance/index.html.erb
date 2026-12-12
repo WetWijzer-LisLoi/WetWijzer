@@ -1,0 +1,110 @@
+<% content_for :title, t('guidance.title') %>
+
+<%= render 'guidance/styles' %>
+
+<div class="max-w-5xl mx-auto px-4 py-8">
+  <h1 class="text-3xl font-extrabold text-gray-900 dark:text-white mb-2"><%= t('guidance.title') %></h1>
+  <p class="text-sm text-gray-600 dark:text-gray-300 mb-6"><%= t('guidance.intro') %></p>
+
+  <% if @unavailable %>
+    <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 rounded-xl p-6 text-amber-800 dark:text-amber-200">
+      <%= t('guidance.unavailable') %>
+    </div>
+  <% else %>
+    <form method="get" action="<%= guidance_index_path %>" class="mb-6 space-y-3" role="search">
+      <input type="hidden" name="lang" value="<%= @language %>">
+      <label for="guidance-q" class="block text-sm font-semibold text-gray-800 dark:text-gray-100"><%= t('guidance.search_label') %></label>
+      <div class="flex flex-wrap gap-2">
+        <input id="guidance-q" type="search" name="q" value="<%= @query %>" maxlength="200"
+               placeholder="<%= t('guidance.search_placeholder') %>"
+               class="flex-1 min-w-[16rem] rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100">
+        <select name="source" aria-label="<%= t('guidance.all_sources') %>"
+                class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100">
+          <option value=""><%= t('guidance.all_sources') %></option>
+          <% @sources.each do |source| %>
+            <option value="<%= source['source'] %>" <%= 'selected' if source['source'] == @source %>><%= source['name'] %></option>
+          <% end %>
+        </select>
+        <% if @editions.present? %>
+          <select name="edition" aria-label="<%= t('guidance.edition') %>"
+                  class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100">
+            <option value=""><%= t('guidance.current_edition') %></option>
+            <% @editions.each do |edition| %>
+              <option value="<%= edition %>" <%= 'selected' if edition == @edition %>><%= edition.sub('-', '/') %></option>
+            <% end %>
+          </select>
+        <% end %>
+        <button type="submit" class="rounded-lg bg-(--accent-600) hover:bg-(--accent-700) text-white font-semibold px-4 py-2"><%= t('guidance.search') %></button>
+      </div>
+      <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <input type="checkbox" name="archived" value="1" <%= 'checked' if @archived %>>
+        <%= t('guidance.include_archived') %>
+      </label>
+    </form>
+
+    <% if @unavailable_edition %>
+      <p class="rounded-xl border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-4 text-sm text-amber-900 dark:text-amber-100" role="status">
+        <%= t('guidance.edition_unavailable', edition: @unavailable_edition.sub('-', '/')) %>
+        <a href="<%= guidance_index_path(source: @source, lang: @language) %>" class="font-semibold underline"><%= t('guidance.current_edition') %></a>
+      </p>
+    <% elsif @query.present? %>
+      <p class="text-sm text-gray-600 dark:text-gray-300 mb-4" aria-live="polite"><%= t('guidance.results', count: @total.to_i) %></p>
+      <ol class="space-y-4">
+        <% @results.each do |row| %>
+          <li class="rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+            <a href="<%= guidance_document_path(row, edition: (row['status'] == 'current' ? nil : row['edition_key'])) %>"
+               class="text-lg font-semibold text-(--accent-700) dark:text-(--accent-300) hover:underline"><%= row['title'] %></a>
+            <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <%= row['edition_label'] %>
+              <% if row['status'] == 'archived' %> · <%= t('guidance.archived_badge') %><% end %>
+              <% if row['breadcrumb'].present? %> · <%= row['breadcrumb'].join(' › ') %><% end %>
+            </div>
+            <% if row['snippet'].present? %>
+              <p class="text-sm text-gray-700 dark:text-gray-300 mt-2"><%= guidance_snippet(row['snippet']) %></p>
+            <% end %>
+          </li>
+        <% end %>
+      </ol>
+      <% pages = (@total.to_i + GuidanceCorpus::PER_PAGE - 1) / GuidanceCorpus::PER_PAGE %>
+      <% if pages > 1 %>
+        <nav class="flex gap-4 mt-6 text-sm" aria-label="pagination">
+          <% if @page > 1 %>
+            <a href="<%= guidance_index_path(request.query_parameters.merge('page' => @page - 1)) %>" class="hover:underline"><%= t('guidance.previous') %></a>
+          <% end %>
+          <span class="text-gray-500"><%= @page %> / <%= [pages, GuidanceCorpus::MAX_PAGE].min %></span>
+          <% if @page < [pages, GuidanceCorpus::MAX_PAGE].min %>
+            <a href="<%= guidance_index_path(request.query_parameters.merge('page' => @page + 1)) %>" class="hover:underline"><%= t('guidance.next') %></a>
+          <% end %>
+        </nav>
+      <% end %>
+    <% elsif @browse %>
+      <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">
+        <%= t('guidance.browse', edition: @browse.first&.dig('edition_label') || @browse_edition.to_s.sub('-', '/')) %>
+      </h2>
+      <ul class="space-y-1">
+        <% @browse.each do |row| %>
+          <li>
+            <a href="<%= guidance_document_path(row, edition: @edition) %>" class="text-(--accent-700) dark:text-(--accent-300) hover:underline"><%= row['title'] %></a>
+            <% if row['breadcrumb'].size > 1 %>
+              <span class="text-xs text-gray-500 dark:text-gray-400"> · <%= row['breadcrumb'].drop(1).join(' › ') %></span>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <ul class="grid gap-4 sm:grid-cols-2">
+        <% @sources.each do |source| %>
+          <li class="rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+            <a href="<%= guidance_index_path(source: source['source'], lang: @language) %>"
+               class="text-lg font-semibold text-(--accent-700) dark:text-(--accent-300) hover:underline"><%= source['name'] %></a>
+            <p class="text-sm text-gray-600 dark:text-gray-300 mt-1"><%= source['issuer'] %></p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <%= t('guidance.works', count: source['works'].to_i) %> ·
+              <%= t('guidance.latest_edition', edition: source['latest_edition'].to_s.sub('-', '/')) %>
+            </p>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+</div>
