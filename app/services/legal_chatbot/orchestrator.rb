@@ -89,7 +89,8 @@ module LegalChatbot
     # r63: a direct page summary reads the exact displayed record and can return a source excerpt without generation.
     # r64: complete commuting agreements displace unrelated statutory hits for a standalone general question.
     # r65: use the full stock-option provisions for the standalone warrant tax starter.
-    RETRIEVAL_VERSION = 'retrieval_2026_12_12_r65'
+    # r66: the dismissal welcome question gets the ordinary notice and severance provisions.
+    RETRIEVAL_VERSION = 'retrieval_2026_12_12_r66'
 
     # Content-free configuration key. Different research budgets must not be
     # averaged as one retrieval configuration in generation/rating telemetry.
@@ -557,14 +558,11 @@ module LegalChatbot
                              []
                            end
       # Keep the same scope in the model context, validation, repairs and cards.
-      if sources.include?(:legislation) && standalone_evidence_question? && LegalFactProvider.general_warrant_tax_question?(retrieval_question)
-        # Keep Fisconet and the other requested lanes. Only a complete set
-        # of articles 41–44 can displace duplicates and unrelated treaties.
-        provisions = reference_sheets_svc.standalone_warrant_sources
-        if provisions.any?
-          authoritative_docs += provisions
-          leg_articles = []
-        end
+      if (provisions = standalone_provisions(retrieval_question, sources)).present?
+        # Only a complete set displaces ordinary legislative hits. Keep
+        # Fisconet and the other requested lanes.
+        authoritative_docs += provisions
+        leg_articles = []
       elsif (commuting_numacs = commuting_agreement_scope(retrieval_question, authoritative_docs))
         # The commuting starter also retrieved interpreters' fees and regional grants.
         leg_articles = leg_articles.select { |row| commuting_numacs.include?(retrieved_source_numac(row)) }
@@ -1165,6 +1163,13 @@ module LegalChatbot
 
     def standalone_evidence_question?
       !@contextual_followup && !@viewed_document_turn && @selected_law_numac.blank? && @case_context.blank? && @law_context.blank?
+    end
+
+    def standalone_provisions(question, sources)
+      return unless sources.include?(:legislation) && standalone_evidence_question?
+      return reference_sheets_svc.standalone_warrant_sources if LegalFactProvider.general_warrant_tax_question?(question)
+
+      reference_sheets_svc.standalone_dismissal_sources if StarterQuestionCatalog::DISMISSAL_WELCOME.value?(question.to_s.squish)
     end
 
     def commuting_agreement_scope(question, documents)

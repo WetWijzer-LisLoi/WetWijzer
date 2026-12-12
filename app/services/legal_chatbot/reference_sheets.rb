@@ -255,8 +255,9 @@ module LegalChatbot
 
     # Match question to topics (keyword layer + semantic layer), then fetch
     # facts from DB. Returns array of text sections.
-    def select_relevant_sections(question, article_topics: [])
+    def select_relevant_sections(question, article_topics: [], documents: [])
       return [] if question.blank?
+      return [@fact_provider.dismissal_notice_note(documents)].compact if article_topics.include?(LegalFactProvider::DISMISSAL)
 
       keyword_keys = keyword_matched_keys(question.downcase).select do |key|
         contextually_applicable?(key, question)
@@ -297,6 +298,10 @@ module LegalChatbot
 
     def standalone_warrant_sources
       @fact_provider.standalone_warrant_sources
+    end
+
+    def standalone_dismissal_sources
+      @fact_provider.standalone_dismissal_sources
     end
 
     # Deterministic, keyword-gated official source records for the

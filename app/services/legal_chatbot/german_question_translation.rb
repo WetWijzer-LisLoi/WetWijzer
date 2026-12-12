@@ -270,6 +270,17 @@ module LegalChatbot
 
       @spent = nil
       @rejected = []
+      # The welcome card already has a French counterpart. Keep this exact
+      # starter identifiable downstream, including when a model would use a
+      # paraphrase. Page-prefixed and qualified questions take the usual path.
+      if question == StarterQuestionCatalog::DISMISSAL_WELCOME.fetch('de')
+        french = StarterQuestionCatalog::DISMISSAL_WELCOME.fetch('fr')
+        ChatbotAnswerSafety.validate_visible_answer!(french)
+        if check_failures(body, french).empty?
+          return finish(Outcome.new(question: french, french: french), status: STATUS_TRANSLATED, reason: nil, started: started)
+        end
+      end
+
       attempt(question, prefix, body, started, time_budget.to_f)
     rescue Timeout::Error
       original(question, reason: 'timeout', started: started, rejected: @rejected, **(@spent || {}))

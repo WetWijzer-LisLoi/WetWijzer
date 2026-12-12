@@ -1166,9 +1166,9 @@ class ChatbotController extends Controller {
     contentDiv.innerHTML = this.formatMessage(content)
     messageDiv.appendChild(contentDiv)
 
-    // Add sources if present (only for NL/FR - others get inline sources from LLM)
+    // Match citations against the links in this answer only.
     if (sources && sources.length > 0) {
-      const sourcesDiv = this.createSourcesElement(sources)
+      const sourcesDiv = this.createSourcesElement(sources, contentDiv)
       if (sourcesDiv) {
         messageDiv.appendChild(sourcesDiv)
       }
@@ -1248,9 +1248,9 @@ class ChatbotController extends Controller {
       log.removeAttribute("aria-busy")
       contentDiv.innerHTML = this.formatMessage(displayed)
 
-      // Add sources after streaming (only for NL/FR - others get inline sources from LLM)
+      // Only the final render has every citation, including links split across chunks.
       if (sources && sources.length > 0) {
-        const sourcesDiv = this.createSourcesElement(sources)
+        const sourcesDiv = this.createSourcesElement(sources, contentDiv)
         if (sourcesDiv) {
           messageDiv.appendChild(sourcesDiv)
         }
@@ -1271,8 +1271,6 @@ class ChatbotController extends Controller {
     }
   }
 
-  // Create sources element with translated labels based on detected language
-  // Sources are collapsed by default and deduplicated
   // data-turn-index is the position this answer WILL occupy in
   // conversationHistory: the user turn is already pushed when metadata is
   // built, the assistant turn is pushed right after the render returns. It

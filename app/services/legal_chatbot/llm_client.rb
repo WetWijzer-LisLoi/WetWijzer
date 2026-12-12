@@ -183,11 +183,15 @@ module LegalChatbot
       )
     end
 
-    # A complete set of pinned agreement articles will appear in the
+    # A complete set of pinned articles will appear in the
     # legislation context or admission will stop the request. Keep its
     # interpretation notes here, without repeating the provisions.
     def prepare_reference_facts(question, documents)
-      reference_facts_block(question, article_topics: LegalFactProvider.complete_article_topics(documents))
+      topics = LegalFactProvider.complete_article_topics(documents)
+      # On a new turn the same titles can carry a different in-force
+      # Art. 37/2. Recheck its text before memoizing the note for retries.
+      @reference_facts_memo = nil if topics.include?(LegalFactProvider::DISMISSAL)
+      reference_facts_block(question, article_topics: topics, documents: documents)
     end
 
     # The verified-data block this client prepends to the context for a
@@ -196,14 +200,14 @@ module LegalChatbot
     # the statutory allowance before the first provider call (r47). Measuring
     # first is the reference pass the first generation would make anyway: it
     # adds no provider or embedding request.
-    def reference_facts_block(question, article_topics: nil)
+    def reference_facts_block(question, article_topics: nil, documents: [])
       if @reference_facts_memo && @reference_facts_memo.first == question &&
          (article_topics.nil? || @reference_facts_memo[1] == article_topics)
         return @reference_facts_memo.last
       end
 
       matched_sections = if article_topics.present?
-                           @reference_sheets.select_relevant_sections(question, article_topics: article_topics)
+                           @reference_sheets.select_relevant_sections(question, article_topics: article_topics, documents: documents)
                          else
                            @reference_sheets.select_relevant_sections(question)
                          end

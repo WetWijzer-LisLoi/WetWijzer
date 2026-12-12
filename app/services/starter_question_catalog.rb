@@ -40,6 +40,8 @@ module StarterQuestionCatalog
     ]
   }.freeze
 
+  DISMISSAL_WELCOME = WELCOME.transform_values { |entries| entries.assoc('arbeidsrecht').last }.freeze
+
   class << self
     def canonical?(language, text)
       catalogue.fetch(language.to_s, NONE).include?(text.to_s.strip)

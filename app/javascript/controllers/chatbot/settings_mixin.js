@@ -1393,7 +1393,49 @@ export const settingsMethods = {
     return dossier ? `${esc(dossier)} · ${title}` : title
   },
 
-  createSourcesElement(sources) {
+  // Compare rendered destinations, never article numbers or link text alone.
+  // The fragment distinguishes articles and regional variants. The query can
+  // select a specific edition. An external link must match its origin too.
+  _sourceDestination(href) {
+    if (typeof href !== 'string' || !/^(?:https?:\/\/|\/(?![\/\\]))/i.test(href)) return null
+    try {
+      return new URL(href, window.location.href).href
+    } catch {
+      return null
+    }
+  },
+
+  // Presentation only. The server and conversation keep their original inputs.
+  // No matched links (e.g. a plain-text answer) means one neutral, open list.
+  _sourceGroups(sources, content) {
+    const order = new Map()
+    for (const link of content?.querySelectorAll('a[href]') || []) {
+      const url = this._sourceDestination(link.getAttribute('href'))
+      if (url && !order.has(url)) order.set(url, order.size)
+    }
+
+    const seen = new Set()
+    const cited = []
+    const consulted = []
+    for (const source of sources) {
+      if (!source) continue
+      const key = this._sourceDedupKey(source)
+      if (!key) continue
+      const url = this._sourceDestination(source.url)
+      const identity = JSON.stringify([key, url])
+      if (seen.has(identity)) continue
+      seen.add(identity)
+      // A link to an entire act cannot identify individual articles in it.
+      const wholeLaw = url && (source.article_title || source.article_number) &&
+        /^https?:\/\/[^/]+\/laws\/[^#]+$/.test(url)
+      if (order.has(url) && !wholeLaw) cited.push({ source, position: order.get(url) })
+      else consulted.push(source)
+    }
+    cited.sort((a, b) => a.position - b.position)
+    return { cited: cited.map(row => row.source), consulted }
+  },
+
+  createSourcesElement(sources, content = null) {
     const div = document.createElement("div")
     div.className = "message-sources mt-2 pt-2 border-t border-gray-200 dark:border-gray-600 text-xs"
 
@@ -1406,48 +1448,73 @@ export const settingsMethods = {
     // request carries the interface language and the server clamps it to
     // these, so a Russian or Arabic set would only ever label Dutch text.
     const labels = {
-      nl: { sources: "Bronnen", article: "Artikel", showMore: "Toon tekst", showLess: "Verberg", showSources: "Toon bronnen", hideSources: "Verberg bronnen" },
-      fr: { sources: "Sources", article: "Article", showMore: "Voir texte", showLess: "Masquer", showSources: "Afficher les sources", hideSources: "Masquer les sources" },
-      en: { sources: "Sources", article: "Article", showMore: "Show text", showLess: "Hide", showSources: "Show sources", hideSources: "Hide sources" },
-      de: { sources: "Quellen", article: "Artikel", showMore: "Text zeigen", showLess: "Ausblenden", showSources: "Quellen anzeigen", hideSources: "Quellen ausblenden" }
+      nl: { cited: "Geciteerde bronnen", consulted: "Ook geraadpleegd", article: "Artikel", showMore: "Toon tekst", showLess: "Verberg", showSources: "Toon bronnen", hideSources: "Verberg bronnen" },
+      fr: { cited: "Sources citées", consulted: "Autres sources consultées", article: "Article", showMore: "Voir texte", showLess: "Masquer", showSources: "Afficher les sources", hideSources: "Masquer les sources" },
+      en: { cited: "Cited sources", consulted: "Also consulted", article: "Article", showMore: "Show text", showLess: "Hide", showSources: "Show sources", hideSources: "Hide sources" },
+      de: { cited: "Zitierte Quellen", consulted: "Weitere herangezogene Quellen", article: "Artikel", showMore: "Text zeigen", showLess: "Ausblenden", showSources: "Quellen anzeigen", hideSources: "Quellen ausblenden" }
     }
     // Final fallback based on domain (lisloi.be → fr, wetwijzer.be → nl)
     const domainLang = window.location.hostname.includes('lisloi') ? 'fr' : 'nl'
     const t = labels[this.languageValue] || labels[domainLang]
 
-    // Deduplicate sources per law AND article (keep first occurrence, highest
-    // relevance). Also filters out empty/invalid sources with no meaningful content
-    const seen = new Set()
-    const uniqueSources = sources.filter(source => {
-      const key = this._sourceDedupKey(source)
-      if (!key || seen.has(key)) return false
-      seen.add(key)
-      return true
+    const { cited, consulted } = this._sourceGroups(sources, content)
+    if (!cited.length && !consulted.length) return null
+    const id = `${this.hasWidgetTarget ? 'widget' : 'page'}-${this.messageCount}`
+    const primary = cited.length ? cited : consulted
+    let html = this._sourceList(primary, t, id, cited.length ? t.cited : null, 0)
+    if (cited.length && consulted.length) {
+      html += this._sourceList(consulted, t, id, t.consulted, cited.length)
+    }
+
+    div.innerHTML = html
+
+    // Scope both kinds of controls to the answer, including in the widget.
+    div.querySelectorAll('.sources-toggle-btn').forEach(button => {
+      button.addEventListener('click', () => {
+        const hidden = button.nextElementSibling.classList.toggle('hidden')
+        button.setAttribute('aria-expanded', String(!hidden))
+        if (button.dataset.showText) {
+          button.querySelector('.sources-label').textContent = hidden ? button.dataset.showText : button.dataset.hideText
+        }
+      })
     })
 
-    const sourcesListId = `sources-list-${this.messageCount}`
+    div.querySelectorAll('.excerpt-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const excerptEl = div.querySelector(`#${btn.getAttribute('aria-controls')}`)
+        if (!excerptEl) return
+        const hidden = excerptEl.classList.toggle('hidden')
+        btn.setAttribute('aria-expanded', String(!hidden))
+        btn.textContent = hidden ? btn.dataset.showText : btn.dataset.hideText
+      })
+    })
 
-    // Collapsed toggle header - NO inline onclick (CSP compliance)
-    let html = `<button type="button" class="sources-toggle-btn flex items-center gap-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-(--accent-400) transition-colors font-medium cursor-pointer"
-                        data-target-list="${sourcesListId}"
-                        data-show-text="${t.showSources} (${uniqueSources.length})"
-                        data-hide-text="${t.hideSources} (${uniqueSources.length})">
-      <svg class="sources-chevron w-3 h-3 transition-transform duration-200" style="transform: rotate(90deg)" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-      <span class="sources-label">${t.hideSources} (${uniqueSources.length})</span>
-    </button>`
+    return div
+  },
 
-    html += `<div id="${sourcesListId}" class="mt-1.5">`
-
-    uniqueSources.forEach((source, index) => {
+  _sourceList(sources, t, id, heading, offset) {
+    const secondary = offset > 0
+    const listId = `sources-list-${id}-${offset}`
+    const count = `(${sources.length})`
+    const label = `${heading || t.hideSources} ${count}`
+    const toggle = heading ? '' : `data-show-text="${t.showSources} ${count}" data-hide-text="${label}"`
+    let html = `<button type="button" class="sources-toggle-btn group/source flex items-center gap-1.5 py-1 text-gray-600 dark:text-gray-300 hover:text-(--accent-600) dark:hover:text-(--accent-400) transition-colors font-medium cursor-pointer"
+                    aria-expanded="${!secondary}" aria-controls="${listId}" ${toggle}>
+      <svg aria-hidden="true" class="sources-chevron w-3 h-3 shrink-0 transition-transform group-aria-expanded/source:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+      <span class="sources-label">${label}</span>
+    </button>
+    <div id="${listId}" class="mt-1 wrap-anywhere${secondary ? ' hidden' : ''}" ${heading ? `data-source-heading="${label}"` : ''}>`
+    sources.forEach((source, i) => {
+      const index = offset + i
       const relevance = source.relevance ? ` (${Math.min(100, (source.relevance * 100)).toFixed(0)}%)` : ""
 
       // Format: "Artikel X · Law Title" or just "Law Title" if no article
       const displayText = this._sourceDisplayText(source, t)
 
       // Build the source entry with link and optional excerpt
-      const excerptId = `excerpt-${this.messageCount}-${index}`
+      const excerptId = `excerpt-${id}-${index}`
       // Sanitize URL (only allow http/https and relative paths)
-      const safeUrl = source.url && /^(https?:\/\/|\/)/.test(source.url) ? this._escapeHtml(source.url) : null
+      const safeUrl = this._sourceDestination(source.url) ? this._escapeHtml(source.url) : null
 
       if (safeUrl) {
         html += `<div class="source-entry mb-1">
@@ -1457,7 +1524,7 @@ export const settingsMethods = {
         // Add toggle button if excerpt available - NO inline onclick (CSP compliance)
         if (source.excerpt) {
           html += ` <button type="button" class="excerpt-toggle text-gray-400 hover:text-gray-600 dark:hover:text-(--accent-400) text-[10px] ml-1"
-                            data-excerpt-id="${excerptId}"
+                            aria-controls="${excerptId}" aria-expanded="false"
                             data-show-text="${t.showMore}"
                             data-hide-text="${t.showLess}">${t.showMore}</button>`
         }
@@ -1475,39 +1542,8 @@ export const settingsMethods = {
         html += `<div class="text-gray-600 dark:text-gray-300">${index + 1}. ${displayText}${relevance}</div>`
       }
     })
-
-    html += `</div>`
-
-    div.innerHTML = html
-
-    // Attach event listeners (CSP-safe, no inline handlers)
-    const toggleBtn = div.querySelector('.sources-toggle-btn')
-    if (toggleBtn) {
-      toggleBtn.addEventListener('click', () => {
-        const listId = toggleBtn.dataset.targetList
-        const list = document.getElementById(listId)
-        if (!list) return
-        const hidden = list.classList.toggle('hidden')
-        const chevron = toggleBtn.querySelector('.sources-chevron')
-        const label = toggleBtn.querySelector('.sources-label')
-        if (chevron) chevron.style.transform = hidden ? '' : 'rotate(90deg)'
-        if (label) label.textContent = hidden ? toggleBtn.dataset.showText : toggleBtn.dataset.hideText
-      })
-    }
-
-    div.querySelectorAll('.excerpt-toggle').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const excerptEl = document.getElementById(btn.dataset.excerptId)
-        if (!excerptEl) return
-        excerptEl.classList.toggle('hidden')
-        btn.textContent = excerptEl.classList.contains('hidden') ? btn.dataset.showText : btn.dataset.hideText
-      })
-    })
-
-    return div
+    return html + '</div>'
   },
-
-  // Create metadata element with feedback buttons and copy/save/export
 
   _syncPillToProfile(profileId) {
     const panel = document.getElementById('sample-questions-panel')

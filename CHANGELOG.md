@@ -8,6 +8,20 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-12
+
+### Changed
+
+- A chatbot answer's sources are split in two: the texts the answer cites come first, in the order it cites them, and the other texts it consulted sit below in a collapsed group ("Ook geraadpleegd", "Autres sources consultées", "Weitere herangezogene Quellen", "Also consulted"). An answer whose citations cannot be matched keeps one plain list. Copying and exporting an answer keep both groups; what the answer is checked against is unchanged (Astra).
+
+### Fixed
+
+- The welcome page's dismissal question ("Wat zijn mijn rechten bij ontslag?" and its French, German and English versions) now always has the basic rules on notice periods and severance pay to work from: articles 37, 37/1, 37/2 and 39 of the law on employment contracts, in force, in Dutch or French. Before, the answer could miss them and only discuss special cases. A more specific question or a follow-up keeps the ordinary search (Astra).
+
+### Tests
+
+- The law-history browser test measures the reader's place only once the articles' loading pill has left the layout; under the four-worker CI load it was taken before the pill went and Back landed 18 px from it.
+
 ## [1.5.1] - 2026-12-12
 
 ### Fixed

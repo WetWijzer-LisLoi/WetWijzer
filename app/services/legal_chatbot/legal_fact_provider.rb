@@ -949,6 +949,11 @@ module LegalChatbot
         article_patterns: ['Art. 37/2'],
         label: 'Opzegtermijnen - Art. 37/2 Arbeidsovereenkomstenwet'
       },
+      'ontslag' => {
+        numac: '1978070303',
+        article_patterns: ['Art. 37', 'Art. 37/1', 'Art. 37/2', 'Art. 39'],
+        label: 'Opzegging en opzeggingsvergoeding - Arbeidsovereenkomstenwet'
+      },
       'vakantiedagen' => {
         numac: '1971062850',
         article_patterns: ['Art. 3'],
@@ -2145,11 +2150,22 @@ module LegalChatbot
 
     # Only replace the ordinary search when the entire pack is available.
     def standalone_warrant_sources
-      records = numbered_source_records(FACT_SOURCES.fetch(STOCK_OPTIONS), @language_id == 2 ? 'Loi du 26 mars 1999' : 'Wet van 26 maart 1999')
-      self.class.complete_article_topics(records).include?(STOCK_OPTIONS) ? records : []
-    rescue StandardError => e
-      Rails.logger.warn("[FACTPROVIDER] Warrant provision lookup failed: #{e.class}")
-      []
+      complete_numbered_sources(STOCK_OPTIONS, @language_id == 2 ? 'Loi du 26 mars 1999' : 'Wet van 26 maart 1999')
+    end
+
+    def standalone_dismissal_sources
+      law = @language_id == 2 ? 'Loi du 3 juillet 1978 relative aux contrats de travail' : 'Wet van 3 juli 1978 betreffende de arbeidsovereenkomsten'
+      complete_numbered_sources(DISMISSAL, law)
+    end
+
+    # Keep the transition rules, using the very same in-force version
+    # as the pinned provision, without sending the entire ladder twice.
+    def dismissal_notice_note(documents)
+      notice = documents.find do |doc|
+        doc[:source] == 'database_fact' && doc[:numac] == FACT_SOURCES.fetch(DISMISSAL)[:numac] &&
+          doc[:article_title].to_s.delete(' ').delete_suffix('.') == 'Art.37/2'
+      end
+      notice_period_general_note(notice[:article_text]) if notice
     end
 
     # Fetch facts for multiple topic keys at once.
@@ -3019,7 +3035,8 @@ module LegalChatbot
     }.freeze
 
     STOCK_OPTIONS = 'aandelenopties'
-    ARTICLE_TOPICS = (COMMUTING_AGREEMENTS.keys + [STOCK_OPTIONS]).freeze
+    DISMISSAL = 'ontslag'
+    ARTICLE_TOPICS = (COMMUTING_AGREEMENTS.keys + [STOCK_OPTIONS, DISMISSAL]).freeze
 
     # A standalone tax question in the public catalogue. An investment,
     # other jurisdiction or more specific tax question needs broader evidence.
@@ -3070,12 +3087,19 @@ module LegalChatbot
       end
     end
 
+    def complete_numbered_sources(topic, law)
+      records = numbered_source_records(FACT_SOURCES.fetch(topic), law)
+      self.class.complete_article_topics(records).include?(topic) ? records : []
+    rescue StandardError => e
+      Rails.logger.warn("[FACTPROVIDER] #{topic} provision lookup failed: #{e.class}")
+      []
+    end
+
     def numbered_source_records(source, law)
       matching_articles_for(source).filter_map do |article|
         title = article.article_title.to_s.strip
-        # These packs use simple numbered articles. A card should
-        # always point at one article, including when Justel adds a dot.
-        number = title[/\AArt(?:ikel)?\.?\s*(\d+)\.?(?:\s|\z)/i, 1]
+        # A slash belongs to the article number, e.g. 37/2 is distinct from 37.
+        number = title[%r{\AArt(?:ikel)?\.?\s*(\d+(?:/\d+)?)\.?(?:\s|\z)}i, 1]
         next unless number
 
         text, commenced, future_block = FutureLaw.in_force_text(article.article_text.to_s.strip)
@@ -3091,7 +3115,7 @@ module LegalChatbot
           article_text: text,
           language_id: @language_id,
           language: @language_id == 2 ? 'FR' : 'NL',
-          url: "/laws/#{source.fetch(:numac)}?language_id=#{@language_id}#art-#{number}"
+          url: "/laws/#{source.fetch(:numac)}?language_id=#{@language_id}#art-#{number.tr('/', '-')}"
         }
         pending = future_block && FutureLaw.effective_date(future_block)
         record[:future_amendment] = true if future_block

@@ -215,9 +215,17 @@ export const exportMethods = {
       // Only the excerpts the reader left collapsed; an opened one is kept.
       sources.querySelectorAll('[id^="excerpt-"].hidden').forEach(e => e.remove())
       absoluteLinks(sources)
-      const _t = (map) => map[this.languageValue] || map.nl
-      const sourcesLabel = _t({ nl: "Bronnen", fr: "Sources", de: "Quellen", en: "Sources" })
-      html += `<div class="message-sources"><p><strong>${sourcesLabel}</strong></p>${sources.innerHTML}</div>`
+      // Save every group, even when its on-screen toggle is closed.
+      const lists = sources.querySelectorAll('[data-source-heading]')
+      lists.forEach(list => {
+        const heading = document.createElement('strong')
+        heading.textContent = list.dataset.sourceHeading
+        list.before(heading)
+        list.classList.remove('hidden')
+      })
+      const sourcesLabel = { nl: "Bronnen", fr: "Sources", de: "Quellen", en: "Sources" }[this.languageValue] || "Bronnen"
+      const title = lists.length ? '' : `<p><strong>${sourcesLabel}</strong></p>`
+      html += `<div class="message-sources">${title}${sources.innerHTML}</div>`
     }
     return html
   },
@@ -544,7 +552,8 @@ export const exportMethods = {
       if (sourceLines.length > 0) {
         const _t = (map) => map[this.languageValue] || map.nl
         const sourcesLabel = _t({ nl: "Bronnen", fr: "Sources", de: "Quellen", en: "Sources" })
-        text += `\n\n${sourcesLabel}:\n${sourceLines.join("\n")}\n`
+        const heading = sourcesDiv.querySelector('[data-source-heading]') ? '' : `${sourcesLabel}:\n`
+        text += `\n\n${heading}${sourceLines.join("\n")}\n`
       }
     }
 
@@ -594,7 +603,9 @@ export const exportMethods = {
     return Array.from(rows).map(row => {
       const link = row.querySelector("a")
       const title = (link || row).textContent.trim()
-      return link?.href ? `${title} - ${link.href}` : title
+      const list = row.parentElement
+      const heading = list?.dataset.sourceHeading && list.firstElementChild === row ? `${list.dataset.sourceHeading}\n` : ''
+      return heading + (link?.href ? `${title} - ${link.href}` : title)
     })
   },
 
