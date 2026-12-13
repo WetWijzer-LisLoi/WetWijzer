@@ -8,6 +8,17 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.6] - 2026-12-13
+
+### Added
+
+- A read-only, counts-only audit of judgment layout and Council of State footer signals on a case snapshot (`lib/tasks/audit_jurisprudence_layout.py`).
+
+### Fixed
+
+- Decisions and opinions without section headings are reflowed into paragraphs, while party lines and signature lines keep their own lines.
+- The bench of a Council of State decision no longer lists citation identifiers, partial chamber identifiers or recurring PDF page headers and footers as members, and no office is guessed for a member whose office the text does not give.
+
 ## [1.5.5] - 2026-12-13
 
 ### Added

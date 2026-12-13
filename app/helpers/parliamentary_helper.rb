@@ -725,7 +725,7 @@ module ParliamentaryHelper
   # Initials only ("C. A.,", "M.-L. W."): a name, never a heading, whatever its
   # letter. "C. A." of the bench read as section C, "P. S." as sub-section P.
   JURISPRUDENCE_INITIALS_ONLY = /\A(?:[[:upper:]]\.(?:-[[:upper:]]\.)?\s*){1,4}[,;:]?\z/
-  JURISPRUDENCE_PARTY_LABEL = /\A(?:En cause(?: de)?|In\s*zake|contre|tegen|Partie intervenante|Tussenkomende partij)\s*:/i
+  JURISPRUDENCE_PARTY_LABEL = /\A(?:En cause(?: de)?|In\s*zake|contre|tegen|Partie intervenante|Tussenkomende partij|In der Rechtssache|In Sachen|gegen)\s*:/i
   # The Council prints the docket under its decision number. PDF extraction
   # can put both on one line or split the docket at the prefix or number.
   # Require the complete reference so party labels and prose stay untouched.
@@ -738,15 +738,42 @@ module ParliamentaryHelper
   JURISPRUDENCE_COURT_OPENER = /\A(?:Het (?:Arbitragehof|Grondwettelijk Hof|Hof)\b|wijst na beraad)/i
   JURISPRUDENCE_PARTY_END = Regexp.union(
     JURISPRUDENCE_COURT_OPENER,
-    /\A(?:La Cour|Le Conseil d['’]État|De Raad)(?:\s+(?:décide|beslist))?\s*[:,]?\z/i
+    /\A(?:La Cour|Le Conseil d['’][ÉE]tat|De Raad(?: van State)?)(?:\s+(?:décide|beslist))?\s*[:,]?\z/i
   )
-  # Admissibility orders can go straight from the parties to the recital,
-  # without a heading or the usual "Gelet op" / "Vu" introduction.
-  JURISPRUDENCE_ORDER_RECITAL = /\A(?:\d{1,3}\.\s+)?(?:Het\s+cassatieberoep(?:\s*,|\s+(?:strekt|is|werd|wordt)\b)|Par\s+une\s+requ[êe]te\b)/i
-  JURISPRUDENCE_ORDER_ABBREVIATIONS = %w[
+  # The first recital can follow the last party without any section heading.
+  # Require the procedural formula, not just a court, party or initial.
+  JURISPRUDENCE_RECITAL = /
+    \A(?:\d{1,3}\.\s+)?(?:
+      Vu\b | Gelet\s+op\b | Gezien\b | Overwegende\s+dat\b |
+      (?:Attendu|Consid[ée]rant)\s+qu(?:e\b|['’]) |
+      Het\s+cassatieberoep(?:\s*,|\s+(?:strekt|is|werd|wordt)\b) |
+      Le\s+pourvoi(?:\s+en\s+cassation)?\s+est\s+dirig[ée]\b |
+      Par\s+une\s+requ[êe]te\b | Nach\s+Einsicht\s+in\b | In\s+Erwägung,?\s+dass\b
+    )
+  /ix
+  JURISPRUDENCE_BODY_TITLE = /
+    \A(?:\d{1,3}(?:\.\d{1,3})*\.\s+)?(?:
+      Voorwerp\s+van\s+(?:het\s+beroep|de\s+vordering) | Verloop\s+van\s+de\s+(?:procedure|rechtspleging) |
+      Rechtspleging\s+voor\s+het\s+Hof | Proc[ée]dure\s+devant\s+la\s+Cour |
+      Objet\s+(?:du\s+recours|de\s+la\s+requ[êe]te) | Gegenstand\s+der\s+Klage |
+      Feiten | Faits | Rechtspleging | Beoordeling | Motifs | Sachverhalt | Entscheidungsgründe |
+      Voorwerp | Onderwerp | Objet | Proc[ée]dure | Ontvankelijkheid | Recevabilit[ée] | Discussion |
+      Ant[ée]c[ée]dents | Verloop | Middelen | Moyens | Gronden | Verfahren | Gegenstand |
+      Examen | Onderzoek | Analyse | Algemene\s+opmerkingen | Observations\s+g[ée]n[ée]rales
+    )\s*[:.]?\z
+  /ix
+  JURISPRUDENCE_CAPTION_WORDS = /
+    \b(?:bijgestaan|vertegenwoordigd|advoca(?:at|ten)|woonplaats|wonende|kantoor|verzoekende\s+partij|
+         repr[ée]sent[ée]e?s?|assist[ée]e?s?|avocate?s?|domicili[ée]e?s?|domicile|demeurant|partie\s+adverse|
+         vertreten|wohnhaft|Rechtsanw[äa]lt\w*|griffier|greffier|kamervoorzitter|pr[ée]sident\s+de\s+chambre)\b
+  /ix
+  JURISPRUDENCE_ABBREVIATIONS = %w[
     art artt arr alin abr adv besch besl bijv blz cfr concl cons consid enz etc fig litt nrs pag par proc resp suppl vgl vol
     jan feb mrt apr aug sep sept okt nov dec janv févr avr juil juill oct déc
   ].to_set.freeze
+  # Older reports use a semicolon between successive grounds. Opinions
+  # also enumerate instructions with lowercase items such as "1° de ...".
+  JURISPRUDENCE_CLAUSE_START = /\A(?:\d{1,3}[°)]|\(\d{1,3}\)|[a-z]\)|[-–—])\s+\S/
   # A closing formula may wrap, or only the paired signature labels remain.
   # Match across the blank lines without consuming any of the original lines.
   JURISPRUDENCE_ORDER_CLOSING = /
@@ -921,6 +948,7 @@ module ParliamentaryHelper
     intro_mode = true # Before first heading: preserve line breaks (court info, parties)
     party_block = false
     council_order = case_number.to_s[JurisprudenceHelper::RAADVST_KEY, 1] == 'ORD'
+    unsectioned_prose = false
     para_style = nil # nil = normal paragraph, :blockquote = legal reasoning block
     last_ended_colon = false # Track if previous content ended with ':' (enables dash bullets)
     signature_mode = false # After "Ainsi prononcé" / "Aldus uitgesproken": preserve line breaks, centered
@@ -963,6 +991,10 @@ module ParliamentaryHelper
     section_start = lambda do |s|
       next false if s.match?(JURISPRUDENCE_INITIALS_ONLY) # a party "C. D." in the masthead is a name
 
+      # A party surname after a single initial can look like a Roman section.
+      next false if party_block && s.match?(/\A[IVXLC]\.\s+\p{Lu}{2,}[\p{Lu}'’-]*[,;]?\z/) &&
+                    !s.sub(/\A[IVXLC]\.\s+/, '').match?(JURISPRUDENCE_BODY_TITLE)
+
       s.match?(/\A[IVXLC]+\.\s+\S/) ||        # "I. OBJET", "I.\tRECHTSPLEGING"
         s.match?(/\A[IVXLC]+\.\d+\.\s+\S/) || # "V.1. Thèse de la partie requérante"
         dispositif_line.call(s)
@@ -980,7 +1012,13 @@ module ParliamentaryHelper
     # to open a <ul> of its own).
     flush_text = lambda do
       unless current_para.empty?
-        joined = intro_mode || signature_mode ? current_para.join("<br>\n") : current_para.join(' ')
+        joined = if signature_mode
+                   current_para.join("<br>\n")
+                 elsif intro_mode
+                   jurisprudence_caption_lines(current_para).join("<br>\n")
+                 else
+                   current_para.join(' ')
+                 end
         # Italicize quoted text after joining (handles multi-line quotes)
         joined = joined.gsub(/«([^»]+)»/, '<em>«\1»</em>')
         joined = joined.gsub(/&quot;([^&]+)&quot;/, '<em>&quot;\1&quot;</em>')
@@ -1110,15 +1148,22 @@ module ParliamentaryHelper
       # (their header block is closed by a rule of dashes, which the cleaning
       # pass strips before this one runs). Without this their closing signature
       # line renders as a centred bold white court name.
-      if intro_mode && (stripped.match?(/\A(?:Vu\b|Gelet\s+op\b|Gezien\b)/i) ||
-                        (council_order && stripped.match?(JURISPRUDENCE_ORDER_RECITAL)) ||
-                        (party_block && (stripped.match?(JURISPRUDENCE_PARTY_END) || stripped.match?(JURISPRUDENCE_SIGNATURE_OPENER))))
+      if intro_mode && !signature_mode && stripped.match?(/\A[[:upper:]\d]/) && stripped.match?(JURISPRUDENCE_BODY_TITLE) &&
+         (!party_block || stripped.match?(/\A\d/) || all_lines[line_index + 1]&.strip&.match?(/\A\d+\.\s/))
+        emit_section_heading.call(escaped, 'text-base italic text-gray-900 dark:text-white')
+        next
+      end
+      if intro_mode && !signature_mode && (stripped.match?(JURISPRUDENCE_RECITAL) ||
+                                           stripped.match?(JURISPRUDENCE_SIGNATURE_OPENER) ||
+                                           (party_block && stripped.match?(JURISPRUDENCE_PARTY_END)) ||
+                                           jurisprudence_prose_start?(all_lines, line_index, stripped, party_block))
         # Flush BEFORE clearing, as emit_section_heading and the "Het Hof,"
         # branch do: the party block still sitting in current_para must go out
         # with masthead styling and its <br> joins, not be welded onto the
         # recital as one body paragraph.
         flush_para.call
         intro_mode = false
+        unsectioned_prose = true
       end
 
       if council_order && !signature_mode && line_index >= all_lines.length - 40 &&
@@ -1250,6 +1295,7 @@ module ParliamentaryHelper
       # Sub-section numbering: "V.1. Thèse de la partie requérante", "VI.2. Appréciation"
       elsif stripped.match?(/\A[IVXLC]+\.\d+\.\s+\S/)
         flush_para.call
+        intro_mode = false
         html_parts << "<h4 class=\"text-sm font-semibold text-gray-800 dark:text-gray-200 mt-4 mb-1 pl-4\">#{escaped}</h4>"
 
       # Lettered sub-sections: "A. Standpunt van de...", "B. Beoordeling"
@@ -1333,9 +1379,8 @@ module ParliamentaryHelper
           # A line longer than two of a PDF's wrapped lines rejoined (240 characters) is a whole paragraph in any text,
           # also below the one-line threshold (Sol 15:16:25Z: an invented text with 2 long lines of 9 welded the next
           # sentence onto one); in a PDF's text this follows only an odd long line, and only there.
-          if current_para.any? && previous_plain.to_s.match?(JURISPRUDENCE_SENTENCE_END) &&
-             stripped.match?(/\A[“"‘'(«]?[[:upper:]]/) &&
-             (one_line_paragraphs || previous_plain.length > 240 || (council_order && jurisprudence_order_sentence_end?(previous_plain)))
+          if current_para.any? && previous_plain &&
+             jurisprudence_paragraph_break?(previous_plain, stripped, one_line_paragraphs, council_order || unsectioned_prose)
             flush_para.call
           end
         end
@@ -2831,12 +2876,108 @@ module ParliamentaryHelper
       (line.match?(/\A[A-ZÉÈÊÀÂÙÛÔÎÇÖ\s\-'.]{8,}\z/) && line.length < 80)
   end
 
-  # Orders extracted without indentation or blank lines can otherwise run
-  # together for pages. Only break at an existing line ending in a complete
-  # word and sentence, never after initials, article numbers or abbreviations.
-  def jurisprudence_order_sentence_end?(line)
-    word = line[/\b([[:lower:]]{3,})[.!?]["”’»)\]]*\z/, 1]
-    word && !JURISPRUDENCE_ORDER_ABBREVIATIONS.include?(word)
+  # A single run of isolated words in an otherwise structured caption is
+  # not grounds for making the rest of the caption one paragraph. Join only
+  # the run and its continuations, leaving names and uppercase labels alone.
+  def jurisprudence_caption_lines(lines)
+    return lines if lines.size < 3
+
+    out = []
+    i = 0
+    while i < lines.size
+      first = i
+      i += 1 while i < lines.size && lines[i].match?(/\A[[:lower:]]+[,;]?\z/)
+      if i == first
+        out << lines[i]
+        i += 1
+        next
+      end
+
+      run = lines[first...i]
+      left = out.last&.match?(/\s[[:lower:]]+\z/)
+      right = lines[i]&.match?(/\A[[:lower:]]/)
+      if run.size < 3 || !(left || right || run.any? { |s| JURISPRUDENCE_CONTINUATION_WORDS.include?(s) })
+        out.concat(run)
+        next
+      end
+
+      run.unshift(out.pop) if left
+      if right
+        run << lines[i]
+        i += 1
+      end
+      out << run.join(' ')
+    end
+    out
+  end
+
+  # Older reports and opinions can start directly with the reasoning. Check
+  # for connected prose, never just the number of short lines. Party details,
+  # signatures, tabular columns and lists keep their own line breaks.
+  def jurisprudence_prose_start?(lines, index, line, party_block)
+    block_start = index.zero? || lines[index - 1].strip.empty?
+    return false unless line.match?(/\A(?:\d{1,3}(?:\.\d{1,3})*\.\s+)?[“«"(]?[[:upper:]]/) ||
+                        (block_start && line.match?(/\A[[:lower:]]/))
+    return false if line.match?(JURISPRUDENCE_PARTY_LABEL) || line.match?(JURISPRUDENCE_CAPTION_WORDS) ||
+                    line.match?(/\t{2,}| {4,}/) || jurisprudence_heading_line?(line)
+    return true if line.size > 240 && line.match?(/[[:lower:]]{3,}\.(?:\s|\z)/)
+
+    # A paragraph can have no full stop until the very end. Look only at
+    # its opening lines, outside party lists, and never past a blank line.
+    if block_start && !party_block
+      return true if line.size > 500 && line.count(' ') >= 50
+
+      opening = lines[index, 12].map(&:strip).take_while do |s|
+        !s.empty? && !s.match?(JURISPRUDENCE_CAPTION_WORDS) && !s.match?(JURISPRUDENCE_PARTY_LABEL) &&
+          !s.match?(JURISPRUDENCE_BLOCK_START) && !s.match?(/\t{2,}| {4,}/)
+      end
+      return true if opening.count { |s| s.match?(/\A[[:lower:]]/) } >= 8 &&
+                     opening.any? { |s| s.match?(/\s/) || JURISPRUDENCE_CONTINUATION_WORDS.include?(s) }
+      # "De" / "Raad" / "voor" / "..." at the start of a sentence.
+      # An institution printed as a party is not sufficient evidence.
+      return true if opening.size >= 4 && JURISPRUDENCE_CONTINUATION_WORDS.include?(line.downcase) &&
+                     opening[1].match?(/\A[[:upper:]][[:lower:]]+\z/) &&
+                     JURISPRUDENCE_CONTINUATION_WORDS.include?(opening[2]) && opening[3].split.size >= 5
+    end
+
+    return false unless line.match?(/[[:lower:]]\z/) &&
+                        (line.split.size >= 4 || JURISPRUDENCE_CONTINUATION_WORDS.include?(line.downcase))
+
+    # A justified line may arrive one word per text box. A multi-word
+    # continuation after that run distinguishes it from a column of labels.
+    length = line.size
+    singles = 0
+    ((index + 1)...lines.size).each do |i|
+      tail = lines[i].strip
+      break unless tail.match?(/\A[[:lower:]]/) && !tail.match?(JURISPRUDENCE_BLOCK_START)
+      break if tail.match?(JURISPRUDENCE_PARTY_LABEL) || tail.match?(JURISPRUDENCE_CAPTION_WORDS) || tail.match?(/\t{2,}| {4,}/)
+
+      length += tail.size
+      return true if tail.match?(/\s/) && (singles >= 3 || (i > index + 1 && length > 200))
+      break unless tail.match?(/[[:lower:]]\z/)
+
+      singles = tail.match?(/\s/) ? 0 : singles + 1
+    end
+    false
+  end
+
+  # Recover paragraph boundaries only at existing line ends. Some online
+  # sources have one long paragraph per line, unlike a hard-wrapped PDF.
+  def jurisprudence_paragraph_break?(previous, line, one_line_paragraphs, unsectioned)
+    if unsectioned
+      return true if line.match?(JURISPRUDENCE_CLAUSE_START)
+      # Two consecutive paragraph-length source lines are not PDF wraps.
+      # Preserve their boundary even in a long recital without punctuation.
+      return true if previous.size > 500 && line.size > 500
+      return true if previous.end_with?(';') && line.match?(/\A(?:[[:upper:]]|\d{1,2}\s)/)
+    end
+    return false unless previous.match?(JURISPRUDENCE_SENTENCE_END) && line.match?(/\A[“"‘'(«]?[[:upper:]]/)
+    return true if one_line_paragraphs || previous.length > 240
+    return false unless unsectioned
+
+    # Keep initials, article numbers and abbreviations with the continuation.
+    word = previous[/\b([[:upper:]]?[[:lower:]]{3,})[.!?]["”’»)\]]*\z/, 1]
+    word && !JURISPRUDENCE_ABBREVIATIONS.include?(word.downcase)
   end
 
   # Whether the text of `following` continues the sentence `previous` ends:

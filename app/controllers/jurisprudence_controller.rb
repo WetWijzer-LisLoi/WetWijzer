@@ -519,6 +519,16 @@ class JurisprudenceController < ApplicationController
     request.query_string.present? ? "#{path}?#{request.query_string}" : path
   end
 
+  # Older Council imports flagged their own footer or a Cassation citation
+  # as a person. A clipped footer must include the chamber numeral.
+  BENCH_IDENTIFIER = /
+    \A(?:
+      (?i:ECLI\sBE\sRVSCE\s(?:ARR|ORD))(?:\s[IVXLC]+[a-z]{0,2})? |
+      (?i:ECLI\sBE\sCASS\sARR) |
+      (?i:(?:BE\s)?RVSCE\sARR)\s[IVXLC]+[a-z]{0,2}
+    )\z
+  /x
+
   # [{name, surname, office}] - the members recorded for this case, or [].
   # Stored as JSON by the scraper; a row written before the column existed, or
   # by a source that does not record it, simply has none.
@@ -530,8 +540,7 @@ class JurisprudenceController < ApplicationController
 
     parsed.filter_map do |entry|
       next unless entry.is_a?(Hash) && entry['name'].present?
-      # Older Council imports read a page footer as an extra signatory.
-      next if entry['name'].to_s.squish.match?(/\AECLI BE RVSCE (?:ARR|ORD)\z/i)
+      next if entry['name'].to_s.squish.match?(BENCH_IDENTIFIER)
 
       { name: entry['name'].to_s, surname: entry['surname'].to_s, office: entry['office'].to_s }
     end
