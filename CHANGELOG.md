@@ -8,6 +8,18 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.7] - 2026-12-13
+
+### Added
+
+- The JuPortal scraper counts fetch failures by cause (HTTP status, request, parse, Cassation identity or body, database, worker) and reports the stage at which a French Constitutional Court counterpart failed, without quoting an exception or a response.
+- One check per pass for `pdftotext`: when it is missing, French Constitutional Court counterparts are held as `PDFTOTEXT_UNAVAILABLE` with a single warning, and no PDF is downloaded and no language model loaded for them.
+- A Constitutional Court judgment that JuPortal gives no date takes the date printed in its own numbered Dutch or French heading, when court, number, year and roll label all match.
+
+### Changed
+
+- A French Constitutional Court counterpart is refused with `PRIMARY_DATE_MISSING` while its primary judgment has no date; the primary is untouched and the counterpart stays retryable.
+
 ## [1.5.6] - 2026-12-13
 
 ### Added
