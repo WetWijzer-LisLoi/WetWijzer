@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.8] - 2026-12-13
+
+### Added
+
+- Each weekly JuPortal pass writes the keys of the decisions it could not fetch to a private file beside the discovery state (`<state>.NL.errors`, `<state>.FR.errors`), keys only and checked against the withdrawal registry, replaced after every completed pass and empty after a clean one.
+
 ## [1.5.7] - 2026-12-13
 
 ### Added
