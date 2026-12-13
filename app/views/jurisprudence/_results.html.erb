@@ -56,7 +56,7 @@
             }
             subjects = c[:subject_matter].to_s.split(',').map(&:strip).reject(&:empty?)
             locale = case I18n.locale when :fr then :fr when :de then :nl when :en then :nl else :nl end
-            court_display = c[:court].to_s.split('/').first.strip
+            court_display = c[:court].to_s.partition('/').first.strip
           %>
           <a href="<%= jurisprudence_path(c[:case_number], language_id: c[:document_language_id]) %>"
              data-turbo-frame="_top"

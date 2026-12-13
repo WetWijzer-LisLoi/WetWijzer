@@ -530,11 +530,13 @@ class JurisprudenceController < ApplicationController
 
     parsed.filter_map do |entry|
       next unless entry.is_a?(Hash) && entry['name'].present?
+      # Older Council imports read a page footer as an extra signatory.
+      next if entry['name'].to_s.squish.match?(/\AECLI BE RVSCE (?:ARR|ORD)\z/i)
 
       { name: entry['name'].to_s, surname: entry['surname'].to_s, office: entry['office'].to_s }
     end
-  rescue JSON::ParserError => e
-    Rails.logger.warn("[Jurisprudence] unreadable bench: #{e.message}")
+  rescue JSON::ParserError
+    Rails.logger.warn('[Jurisprudence] unreadable bench')
     []
   end
 

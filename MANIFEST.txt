@@ -1076,6 +1076,7 @@ public/vite/assets/application-CavVb-x_.js
 public/vite/assets/application-Cb7_8Pgu.css
 public/vite/assets/application-CcCEGaTi.js
 public/vite/assets/application-CcLxC4GL.css
+public/vite/assets/application-CeMor1Gd.css
 public/vite/assets/application-CgmpfuNz.css
 public/vite/assets/application-CjVMxN0p.js
 public/vite/assets/application-Cjraq5ht.js
@@ -1114,6 +1115,7 @@ public/vite/assets/application-DMomJYuI.js
 public/vite/assets/application-DOHuBpHw.css
 public/vite/assets/application-DQZJgscu.css
 public/vite/assets/application-DQgxQ4cU.js
+public/vite/assets/application-DR60025u.js
 public/vite/assets/application-DRC8r2NI.js
 public/vite/assets/application-DUHs-b9K.js
 public/vite/assets/application-DVuTuW6K.css

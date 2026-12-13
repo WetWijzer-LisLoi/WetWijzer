@@ -412,12 +412,11 @@ module JurisprudenceHelper
     return ecli unless parts.length >= 4
 
     court_code = parts[2].to_s.upcase
+    return BelgianCourtService.court_name(:raad_van_state, locale) if %w[RVS RVST RSCE RVSCE].include?(court_code)
+
     court_names = {
       'GHCC' => { nl: 'Grondwettelijk Hof', fr: 'Cour constitutionnelle' },
       'CASS' => { nl: 'Hof van Cassatie', fr: 'Cour de cassation' },
-      'RVS' => { nl: 'Raad van State', fr: "Conseil d'État" },
-      'RVST' => { nl: 'Raad van State', fr: "Conseil d'État" },
-      'RSCE' => { nl: 'Raad van State', fr: "Conseil d'État" },
       'APP' => { nl: 'Hof van Beroep', fr: "Cour d'appel" },
       'ARBH' => { nl: 'Arbeidshof', fr: 'Cour du travail' },
       'EAAB' => { nl: 'Rechtbank eerste aanleg', fr: 'Tribunal de première instance' },

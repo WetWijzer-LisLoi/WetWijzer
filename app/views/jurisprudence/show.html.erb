@@ -207,14 +207,17 @@
           answer. Office-holders are named: they sign in an official capacity and
           the source publishes them. %>
       <% if @case[:bench].present? %>
-        <div class="mb-3">
-          <h3 class="text-sm font-medium text-gray-500 dark:text-gray-300/70 mb-1">
+        <div class="mb-4">
+          <h3 id="bench-heading" class="text-sm font-medium text-gray-500 dark:text-gray-300/70 mb-1">
             <% case I18n.locale when :fr %>Composition<% when :de %>Besetzung<% when :en %>Bench<% else %>Zetel<% end %>
           </h3>
-          <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700 dark:text-gray-300">
+          <ul aria-labelledby="bench-heading" role="list" class="flex flex-wrap gap-6 gap-y-2 text-sm">
             <% @case[:bench].each do |member| %>
-              <li>
-                <span class="font-medium"><%= member[:name] %></span><% if member[:office].present? %><span class="text-gray-500 dark:text-gray-400">, <%= member[:office] %></span><% end %>
+              <li class="min-w-0 max-w-full break-inside-avoid [overflow-wrap:anywhere]">
+                <span class="block font-medium text-gray-900 dark:text-gray-100"><%= member[:name] %></span>
+                <% if member[:office].present? %>
+                  <span class="block text-xs text-gray-600 dark:text-gray-400"><%= member[:office] %></span>
+                <% end %>
               </li>
             <% end %>
           </ul>
@@ -388,6 +391,8 @@
         <h3 class="font-medium text-gray-900 dark:text-(--accent-500)">
           <% if advisory_opinion?(@case) %>
             <% case I18n.locale when :fr %>Questions sur cet avis ?<% when :de %>Fragen zu diesem Gutachten?<% when :en %>Questions about this opinion?<% else %>Vragen over dit advies?<% end %>
+          <% elsif raadvst_order?(@case) %>
+            <% case I18n.locale when :fr %>Questions sur cette ordonnance ?<% when :de %>Fragen zu diesem Beschluss?<% when :en %>Questions about this order?<% else %>Vragen over deze beschikking?<% end %>
           <% else %>
             <% case I18n.locale when :fr %>Questions sur cet arrêt?<% when :de %>Fragen zu diesem Urteil?<% when :en %>Questions about this ruling?<% else %>Vragen over dit arrest?<% end %>
           <% end %>

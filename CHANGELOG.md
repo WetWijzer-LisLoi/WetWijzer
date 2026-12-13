@@ -8,6 +8,22 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-13
+
+### Added
+
+- A registry of withdrawn decisions that every intake path reads before it writes. The JuPortal scraper, the Council of State's own lane and the repair merges refuse a judgment or opinion whose key is in `/var/lib/wetwijzer/withdrawals/active.keys`: a numbered Council judgment or order whatever year it was filed under, an opinion in both languages, a Cassation report by series, volume and ordinal. A shipment is checked whole before its first row is written. On production a missing, empty or malformed registry stops the intake; a run that only deletes stays possible.
+- `--defer-council` for the weekly JuPortal window sets the Council of State keys aside before anything is downloaded.
+- The weekly JuPortal unit (`scripts/ops/ww-juris-weekly.service`) runs both language passes with `--defer-council` and reads the registry through `JURIS_WITHDRAWAL_KEYS`.
+- Two read-only checks that print counts only: an address screen over the fields and translations of judgments (per court, per Cassation series and volume year), and an audit of the legislation links stored for reviewed decisions.
+
+### Fixed
+
+- A Council of State order is called an order in the question prompt on all four sites, the court's name follows the site's language for every Council code, and the stored source link of a newly built order carries the order series the Council's site needs to serve it.
+- The bench of a Council decision no longer lists the decision's own identifier as a member. Clerk and chair are paired with their office in Dutch and French orders, and each member is shown on a line with that office.
+- A Council order opens with its docket and decision number together above the parties, and its body reads as paragraphs from the first recital to the signatures, no longer as one word per line.
+- The respondent state of a foreign-court citation stays in the text when the party before it is initialled.
+
 ## [1.5.4] - 2026-12-12
 
 ### Fixed
