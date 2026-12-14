@@ -28,6 +28,44 @@ module JurisprudenceReferenceHelper
   CITY_NAMES = Regexp.union(CITY.keys)
   # Not in the V&A list of abbreviations: written in full, in Dutch (RS1: "Raad voor de Journalistiek 14 november 2013").
   VICTIMS = 'Commissie voor financiële hulp aan slachtoffers van opzettelijke gewelddaden en aan de occasionele redders'
+  # The French names of the DBRC's courts: the decree of 4 April 2014 (2014035564, art. 2), and for the former
+  # environmental college the French acts that name it (2008035341, art. 9, among others).
+  DBRC_FRENCH = {
+    'Raad voor Vergunningsbetwistingen' => 'Conseil pour les Contestations des Autorisations',
+    'Milieuhandhavingscollege' => 'Collège de maintien environnemental',
+    'Handhavingscollege' => 'Collège de maintien',
+    'Raad voor Verkiezingsbetwistingen' => 'Conseil des Contestations électorales',
+    'Raad voor betwistingen inzake studievoortgangsbeslissingen' =>
+      'Conseil de règlement des différends en matière de décisions sur la progression des études'
+  }.freeze
+  DBRC_STUDY_FR = Regexp.escape(DBRC_FRENCH['Raad voor betwistingen inzake studievoortgangsbeslissingen'])
+  # A DBRC key: the court and its decision number (the rulings print no ECLI). The number in a reference is the one
+  # the ruling's heading prints, read from the heading the loader stores as the summary; the key's own only without it.
+  DBRC_KEY = /\A(?:RVVB|MHHC|HHC|RVERKB|RSTVB):[A-Z0-9][A-Z0-9-]{2,24}\z/
+  # Each key prefix belongs to exactly one court (Astra 2026-12-14 20:11:32Z).
+  DBRC_COURTS = { 'RVVB' => 'Raad voor Vergunningsbetwistingen', 'MHHC' => 'Milieuhandhavingscollege',
+                  'HHC' => 'Handhavingscollege', 'RVERKB' => 'Raad voor Verkiezingsbetwistingen',
+                  'RSTVB' => 'Raad voor betwistingen inzake studievoortgangsbeslissingen' }.freeze
+  # A summary that is only the ruling's heading ("ARREST van 12 januari 2021 met nummer RvVb-A-2021-0123") is no summary.
+  DBRC_HEADING = %r{\A(?:tussen)?(?:arrest|beschikking|beslissing|uitspraak|besluit)(?:\s+van\s+\d{1,2}\s+\p{L}+\s+\d{4})?
+                    \s+met\s+nummer\s+[[:alnum:]][[:alnum:]/.-]*\.?\z}ix
+  # The decision numbers each court prints, whole (the shared list: test/fixtures/files/dbrc_number_forms.json, which
+  # scripts/dbrc/dbrc_build.py reads too). A roll number ("15/MHHC/12-M") is no decision number.
+  DBRC_NUMBER_FORMS = {
+    'RVVB' => [%r{\ARvVb[-/](?<l>A|S|UDN|B|C)[-/](?<p>\d{4})[-/](?<n>\d{3,4})\z}i,
+               %r{\A(?<l>A|S|UDN|B|C)/(?<p>\d{4})/(?<n>\d{3,4})\z}, /\ARVVB-(?<p>\d{4})-(?<n>\d{3,4})\z/i],
+    'MHHC' => [%r{\AMHHC[-/](?<l>[MI])[-/](?<p>\d{4})[-/](?<n>\d{3,4})\z}i],
+    'HHC' => [%r{\AHHC[-/](?<l>[MI])[-/](?<p>\d{4})[-/](?<n>\d{3,4})\z}i, /\AHHC-(?<p>\d{4})-(?<n>\d{3,4})\z/i],
+    'RVERKB' => [%r{\ARVERKB[-/](?<p>\d{4})[-/](?<n>\d{3,4})\z}i, %r{\AR\.Verkb\.(?<p>\d{4})/(?<n>\d{3,4})\z}i],
+    'RSTVB' => [/\ARSTVB-(?<p>\d{4})-(?<n>\d{3,4})\z/i]
+  }.freeze
+  # The key each court's numbers give, and nothing else.
+  DBRC_KEY_SUFFIX = { 'RVVB' => /\A(?:(?:A|S|UDN|B|C)-)?\d{4}-\d{3,4}\z/, 'MHHC' => /\A[MI]-\d{4}-\d{3,4}\z/,
+                      'HHC' => /\A(?:[MI]-)?\d{4}-\d{3,4}\z/, 'RVERKB' => /\A\d{4}-\d{3,4}\z/,
+                      'RSTVB' => /\A\d{4}-\d{3,4}\z/ }.freeze
+  # The number marker of a heading, and the whole token after it.
+  DBRC_NUMBER_MARKER = /(?:met\s+nummer|(?<![[:alpha:]])nr\.?)/i
+  DBRC_NUMBER_TOKEN = /#{DBRC_NUMBER_MARKER}\s*:?\s*(\S+)/i
   # [pattern on the stored court name, Dutch abbreviation or full Dutch name ('%s' takes the Dutch city)].
   COURTS = [
     [/\A(?:Raad van State|Conseil d'État)\z/, 'RvS'],
@@ -53,6 +91,14 @@ module JurisprudenceReferenceHelper
     # and those its predecessor published, filed under the institution each heading names.
     [/\A(?:Autoriteit voor Financiële Diensten en Markten|Autorité des services et marchés financiers)\z/, 'FSMA'],
     [/\A(?:Commissie voor het Bank-, Financie- en Assurantiewezen|Commission bancaire, financière et des assurances)\z/, 'CBFA'],
+    # The Flemish administrative courts of the DBRC, from their own publication since 2026-12-14 (open item 67): each
+    # under the short name its decision numbers print (RvVb-A-1920-0123, MHHC/M/2016/0123, HHC-M-2021-0123,
+    # RVERKB/2018/0123, RSTVB-2021-0123). French names: the decree of 4 April 2014 (2014035564, art. 2).
+    [/\A(?:Raad voor Vergunningsbetwistingen|Conseil pour les Contestations des Autorisations)\z/, 'RvVb'],
+    [/\A(?:Milieuhandhavingscollege|Collège de maintien environnemental)\z/, 'MHHC'],
+    [/\A(?:Handhavingscollege|Collège de maintien)\z/, 'HHC'],
+    [/\A(?:Raad voor Verkiezingsbetwistingen|Conseil des Contestations électorales)\z/, 'RVERKB'],
+    [/\A(?:Raad voor betwistingen inzake studievoortgangsbeslissingen|#{DBRC_STUDY_FR})\z/, 'RSTVB'],
     [/\ACommissie voor financiële hulp aan slachtoffers van opzettelijke gewelddaden en aan de occasionele redders\z/, VICTIMS],
     [/\ACommission pour l'aide financière aux victimes d'actes intentionnels de violence et aux sauveteurs occasionnels\z/, VICTIMS]
   ].freeze
@@ -67,6 +113,7 @@ module JurisprudenceReferenceHelper
     text = clean_jurisprudence_summary(summary, truncate: false).to_s.gsub(/\s+/, ' ').strip
     return [:empty, nil] if text.empty?
     return [:placeholder, nil] if text.match?(SUMMARY_PLACEHOLDER)
+    return [:title, nil] if text.match?(DBRC_HEADING)
 
     title = text[SUMMARY_TITLE]
     return [:summary, text] unless title
@@ -143,18 +190,57 @@ module JurisprudenceReferenceHelper
   GERMAN_APPEAL_CITY = { 'Antwerpen' => 'Antwerpen', 'Brussel' => 'Brüssel', 'Bruxelles' => 'Brüssel', 'Gent' => 'Gent',
                          'Gand' => 'Gent', 'Liège' => 'Lüttich', 'Mons' => 'Mons' }.freeze
   GERMAN_LABOUR_CITY = { 'Liège' => 'Lüttich', 'Mons' => 'Mons' }.freeze
-  FRENCH_COURT_LABEL = /\A(?:Cour|Tribunal|Conseil|Commission|Autorité)\b/
-  DUTCH_COURT_LABEL = /\A(?:Hof|Raad|Arbeidshof|Arbeidsrechtbank|Rechtbank|Ondernemingsrechtbank|Nederlandstalige|Commissie|Gegevensbeschermingsautoriteit|Grondwettelijk|Belgische Mededingingsautoriteit|Autoriteit voor Financiële Diensten en Markten)\b/
+  FRENCH_COURT_LABEL = /\A(?:Cour|Tribunal|Conseil|Commission|Autorité|Collège)\b/
+  DUTCH_COURT_LABEL = /\A(?:Hof|Raad|Arbeidshof|Arbeidsrechtbank|Rechtbank|Ondernemingsrechtbank|Nederlandstalige|Commissie|Gegevensbeschermingsautoriteit|Grondwettelijk|Belgische Mededingingsautoriteit|Autoriteit voor Financiële Diensten en Markten|Milieuhandhavingscollege|Handhavingscollege)\b/
 
   # { heading:, text:, aria:, copied:, failed: } for the interface language, or nil without a readable ECLI.
   def jurisprudence_reference(record, locale = I18n.locale)
     locale = locale.to_sym
+    if record[:case_number].to_s.strip.match?(DBRC_KEY)
+      text = jurisprudence_dbrc_reference(record, PLAIN_LABELS.key?(locale) ? locale : :en)
+      return text && PLAIN_LABELS.fetch(PLAIN_LABELS.key?(locale) ? locale : :en).merge(text: text)
+    end
     if locale == :nl && (citation = jurisprudence_dutch_citation(record))
       return VNA_LABELS.merge(text: citation)
     end
 
     text = jurisprudence_plain_reference(record, PLAIN_LABELS.key?(locale) ? locale : :en)
     text && PLAIN_LABELS.fetch(PLAIN_LABELS.key?(locale) ? locale : :en).merge(text: text)
+  end
+
+  # "RvVb 12 januari 2021, nr. RvVb-A-2021-0123": the court's short name in Dutch, its decree name in French, its Dutch
+  # name in German and English (no other is attested); the date; the number as the heading prints it.
+  def jurisprudence_dbrc_reference(record, locale)
+    day = Date.iso8601(record[:decision_date].to_s) rescue nil # rubocop:disable Style/RescueModifier
+    name = record[:court].to_s.strip
+    prefix, suffix = record[:case_number].to_s.strip.split(':', 2)
+    # The court of the key's prefix only, a key of that court's own form, and a printed number only when it is a whole
+    # number of that court giving this very key; the key's own only when the heading prints no number at all.
+    return unless day && DBRC_COURTS[prefix] == name && DBRC_KEY_SUFFIX.fetch(prefix).match?(suffix.to_s)
+
+    summary = record[:summary].to_s
+    token = summary[DBRC_NUMBER_TOKEN, 1]
+    # A heading that names a number marker but no number is no heading without one (Astra 2026-12-14 20:24:10Z).
+    return if token.nil? && summary.match?(DBRC_NUMBER_MARKER)
+    return if token && jurisprudence_dbrc_number_key(prefix, token) != "#{prefix}:#{suffix}"
+
+    number = token ? token.sub(/[.,;:]\z/, '') : suffix
+    case locale
+    when :nl then "#{jurisprudence_dutch_court(name, day)} #{jurisprudence_plain_day(day, :nl)}, nr. #{number}"
+    when :fr then "#{DBRC_FRENCH.fetch(name)}, #{jurisprudence_plain_day(day, :fr)}, #{NUMBER_WORD[:fr]} #{number}"
+    else "#{name}, #{jurisprudence_plain_day(day, locale)}, #{NUMBER_WORD.fetch(locale)} #{number}"
+    end
+  end
+
+  # The case key a printed number gives under a court ("RvVb-A-2021-0123" and "A/2021/0123" under RVVB give
+  # RVVB:A-2021-0123), or nil when it is no whole number of that court's forms. A closing mark is no part of it.
+  def jurisprudence_dbrc_number_key(prefix, printed)
+    token = printed.to_s.sub(/[.,;:]\z/, '')
+    form = DBRC_NUMBER_FORMS.fetch(prefix, []).lazy.filter_map { |pattern| pattern.match(token) }.first
+    return unless form
+
+    letter = form.names.include?('l') ? form[:l].upcase : nil
+    "#{prefix}:#{[letter, form[:p], form[:n]].compact.join('-')}"
   end
 
   def jurisprudence_plain_reference(record, locale)
@@ -242,6 +328,7 @@ module JurisprudenceReferenceHelper
       return 'Conseil de la concurrence' if name == 'Raad voor de Mededinging'
       return 'Autorité des services et marchés financiers' if name == 'Autoriteit voor Financiële Diensten en Markten'
       return 'Commission bancaire, financière et des assurances' if name == 'Commissie voor het Bank-, Financie- en Assurantiewezen'
+      return DBRC_FRENCH[name] if DBRC_FRENCH.key?(name)
       return COURT_FR_VICTIMS if name == VICTIMS
       return nil if name.match?(/entreprise/i) && day < Date.new(2018, 11, 1)
 

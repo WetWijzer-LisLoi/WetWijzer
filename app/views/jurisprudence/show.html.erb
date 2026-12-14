@@ -19,7 +19,9 @@
 <% appeal_info = court_appeal_info(@case[:court]) %>
 
 <%# Chatbot context: enables the floating widget to offer case analysis. The page's key and the language of the text
-    shown go with a question about this decision (page_context, LegalChatbot::ViewedDocument; Sol 2026-11-30 04:01:06Z). %>
+    shown go with a question about this decision (page_context, LegalChatbot::ViewedDocument; Sol 2026-11-30 04:01:06Z).
+    Not on a DBRC ruling, nor the block that asks the chatbot about it, until that is approved (dbrc_case?). %>
+<% unless dbrc_case?(@case) %>
 <meta name="chatbot-context"
       data-context-type="jurisprudence"
       data-context-reference="<%= @case[:case_number] %>"
@@ -28,6 +30,7 @@
       data-case-number="<%= @case[:case_number] %>"
       data-case-date="<%= @case[:decision_date] %>"
       data-case-subject="<%= @case[:subject_matter] %>">
+<% end %>
 
 <style nonce="<%= content_security_policy_nonce %>">
   /* Tighten short intro lines (party names, addresses) - full paragraphs keep normal spacing */
@@ -53,7 +56,7 @@
         <button type="button"
                 data-copy-text="<%= @case[:case_number] %>"
                 class="source-detail-action shrink-0 inline-flex items-center gap-1.5 px-2 py-1.5 text-xs md:text-sm font-medium rounded-lg text-(--accent-700) dark:text-(--accent-400) hover:bg-(--accent-500)/10 border border-(--accent-500)/20 transition-colors duration-150"
-                title="<%= case I18n.locale when :fr then 'Copier ECLI' when :de then 'ECLI kopieren' when :en then 'Copy ECLI' else 'Kopieer ECLI' end %>">
+                title="<%= case_key_copy_title(@case[:case_number]) %>">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
           </svg>
@@ -380,6 +383,7 @@
   <% end %>
 
   <!-- Ask chatbot -->
+  <% unless dbrc_case?(@case) %>
   <div class="p-4 bg-linear-to-r from-(--accent-50) to-(--accent-100)/30 dark:from-(--accent-900)/20 dark:to-midnight rounded-xl border border-(--accent-200) dark:border-(--accent-800)/30">
     <div class="flex items-center gap-4">
       <div class="shrink-0">
@@ -408,6 +412,7 @@
       </a>
     </div>
   </div>
+  <% end %>
 
   <!-- GDPR: Pseudonymization notice + takedown link -->
   <div class="p-4 bg-amber-50/50 dark:bg-amber-900/10 rounded-xl border border-amber-200/50 dark:border-amber-800/30">

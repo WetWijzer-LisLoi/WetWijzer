@@ -1087,19 +1087,21 @@ module ParliamentaryHelper
     all_lines = result.lines
     quoted_headings = jurisprudence_quoted_headings(all_lines)
     subheadings = jurisprudence_subheading_indices(all_lines)
+    members = jurisprudence_opinion_members(all_lines) if case_number.to_s.start_with?('RVSADV:')
+    opinion_prose = jurisprudence_opinion_prose(all_lines, members) if members&.any?
     text_lines = all_lines.map(&:strip).reject(&:empty?)
     long_lines = text_lines.count { |l| l.length > 160 }
     one_line_paragraphs = text_lines.size.between?(5, long_lines * 4) # five lines or more, a quarter of them long
     previous_plain = nil
-    reference_end = -1
+    consumed_through = -1
 
     all_lines.each_with_index do |line, line_index|
-      next if line_index <= reference_end
+      next if line_index <= consumed_through
 
       stripped = line.strip
 
       if stripped.empty?
-        flush_text.call
+        flush_text.call unless opinion_prose&.include?(line_index)
         next
       end
 
@@ -1213,14 +1215,16 @@ module ParliamentaryHelper
         end
       end
 
-      if in_intro && !party_block
+      # Some opinions have no section title. A confirmed closing roster
+      # is still distinct from the court name at the top of the document.
+      if in_intro && !party_block && !members&.key?(line_index) && !opinion_prose&.include?(line_index)
         # A bare "A. 123.456/II-12.345" only belongs here after the decision
         # date. Otherwise require a docket label. Keep the line indices for
         # the heading detectors and leave the usual gap after the pair.
         if stripped.match?(/\A(?:n[°ºor]|in\b|en\b|dans\b)/i) &&
            (reference = JURISPRUDENCE_COUNCIL_REFERENCE.match(all_lines[line_index, 5].join))
           flush_para.call
-          reference_end = line_index + reference[0].count("\n")
+          consumed_through = line_index + reference[0].count("\n")
           html_parts << tag.p(reference[:decision].squish, class: 'text-center text-gray-700 dark:text-gray-300 mb-1') if reference[:decision]
           html_parts << tag.p(reference[:docket].squish, class: 'text-center text-gray-700 dark:text-gray-300 mb-4')
           next
@@ -1266,6 +1270,38 @@ module ParliamentaryHelper
       # CONTEXTE" is a heading whose PDF simply put a wide tab-stop there.
       if signature_mode || stripped.sub(/\A[IVXLC]+\.\s+/, '').match?(/\t{2,}| {4,}/)
         current_para << escaped
+
+      # The rapporteur can be named mid-sentence. Keep the introduction to
+      # the name, its office and the rest of the sentence in the same flow.
+      elsif opinion_prose&.include?(line_index)
+        if intro_mode && !party_block
+          intro_mode = false
+          unsectioned_prose = true
+        end
+        current_para << escaped
+
+      # The signature labels can follow the last sentence without a blank.
+      # Keep the trailing comma and the signature together, outside the report.
+      elsif opinion_prose&.include?(line_index - 1) && !members.key?(line_index) &&
+            stripped.match?(/\A(?:DE|LE) \p{Lu}{5,16}(?:\s+[-–—]\s+(?:DE|LE) \p{Lu}{5,16})?,\z/)
+        flush_para.call
+        current_para << escaped
+
+      # Some older opinions end with members and offices without a closing
+      # formula. Keep each entry separate and resume normal heading detection
+      # immediately afterwards, including for any appended provisions.
+      elsif members&.key?(line_index)
+        flush_para.call
+        consumed_through = members.fetch(line_index)
+        entry = all_lines[line_index..consumed_through].map(&:strip).join(' ')
+        if jurisprudence_opinion_entry_continues?(all_lines, line_index, consumed_through)
+          # Suppress the false heading, but do not finish the paragraph in
+          # the middle of an office, a signature or the sentence after it.
+          current_para << ERB::Util.html_escape(entry)
+          opinion_prose << (consumed_through + 1)
+        else
+          html_parts << tag.p(entry, class: 'mb-3')
+        end
 
       # A quoted decision has its own numbering inside the court's facts.
       # It must not close that section or take over the judgment's outline.
@@ -2885,6 +2921,209 @@ module ParliamentaryHelper
 
     line.match?(/\A[IVXLC]+\.(?:\d+\.)?\s+\S/) || (line.match?(/\A[A-Z]\.\s+[[:upper:]]/) && line.length < 60) ||
       (line.match?(/\A[A-ZÉÈÊÀÂÙÛÔÎÇÖ\s\-'.]{8,}\z/) && line.length < 80)
+  end
+
+  # Initials alone also introduce real lettered and Roman sections. Require
+  # nearby comma-delimited member lines in the closing part of an opinion,
+  # with an office following at least one of the names.
+  def jurisprudence_opinion_members(lines)
+    member = /\A\p{Lu}\.\s+\p{Lu}[\p{Lu}’' .‐‑–-]+,(?:\s+\p{Ll}.*)?\z/
+    start = [lines.size - 40, 0].max
+    rows = (start...lines.size).select { |i| lines[i].strip.match?(member) }
+    entries = {}
+    groups = rows.slice_when do |a, b|
+      b - a > 4 || lines[(a + 1)...b].any? { |line| line.present? && !line.strip.match?(/\A\p{Ll}/) }
+    end
+    groups.each do |group|
+      # Two lettered titles followed by commas can also occur together.
+      # Look for a second initial on a row with a lower-case office.
+      next if group.size < 2
+      next unless group.any? { |i| lines[i].strip.match?(/\A\p{Lu}\.\s+\p{Lu}(?:\.|\s*[-‐‑–])[^,]*,\s+\p{Ll}/) }
+
+      group.each { |i| entries[i] = jurisprudence_office_end(lines, i) }
+      # A damaged line of initials can resemble a title. Keep its exact
+      # characters in a separate paragraph without assigning a name or role.
+      following = entries[group.last] + 1
+      fragment = lines[following].to_s.strip
+      if fragment.match?(/\A\p{Lu}\.\s+\p{Lu}[\p{P}\p{S} ]{1,6}\p{Ll}? *\d[\p{P}\p{S} ]*\z/) && fragment.match?(/[^\p{L}\d. ]/)
+        entries[following] = following
+        following += 1
+      end
+      jurisprudence_opinion_signature_labels(lines, following, entries)
+    end
+    jurisprudence_opinion_bilingual_signatures(lines, entries) if entries.any?
+    entries
+  end
+
+  # In the closing report an honorific and an initial can look exactly like
+  # two initials in the roster. Use the sentence on either side of the name
+  # to distinguish the two, even within a single group of candidates.
+  def jurisprudence_opinion_prose(lines, members)
+    prose = Set.new
+    members.each_key do |i|
+      line = lines[i].strip
+      next unless line.match?(/\A\p{Lu}\..*,/)
+
+      # An initials-only fragment without an office does not justify
+      # cutting the surrounding paragraph into one fragment per line.
+      if line.match?(JURISPRUDENCE_INITIALS_ONLY) && members[i] == i
+        prose << i
+        next
+      end
+
+      previous = i - 1
+      previous -= 1 while previous >= 0 && lines[previous].blank?
+      # An initial and surname ending in a comma, with the office below,
+      # start a separate roster row even after an isolated honorific.
+      next if previous < i - 1 && line.end_with?(',')
+
+      last = lines[previous].split.last if previous >= 0
+      if last && (JURISPRUDENCE_CONTINUATION_WORDS.include?(last.downcase) || last.match?(/\A(?:heer|mevrouw|mevr\.?|dhr\.?|H{1,2}\.|M{1,2}\.|Mme\.?|Monsieur|Madame)\z/i))
+        # A PDF can leave a blank between the linking word and the name.
+        prose.merge((previous + 1)..i)
+      elsif line.match?(/,\s+\p{Ll}.*\p{Ll}\.\s+\p{Lu}\p{Ll}/)
+        prose << i
+      end
+    end
+    jurisprudence_opinion_report_names(lines, members.keys.min, prose)
+    prose
+  end
+
+  # A list introduced by a plural honorific can span more than one line.
+  # A final name in the concordance sentence has no comma or office.
+  def jurisprudence_opinion_report_names(lines, start, prose)
+    enumeration = false
+    ([start - 1, 1].max...lines.size).each do |i|
+      line = lines[i].strip
+      previous = lines[i - 1].strip
+      first = previous.match?(/\b(?:door de|par)\z/i) && line.match?(/\A(?:HH|MM)\.\s+\p{Lu}\..*,\s+\p{Ll}/)
+      further = enumeration && line.match?(/\A\p{Lu}\.\s+\p{Lu}[\p{Lu}’' .‐‑–-]+,\s+\p{Ll}/)
+      final = previous.match?(/\b(?:door de|door|par|de|van)\z/i) && line.match?(/\A[MH]\.\s*\p{Lu}\.(?:-\p{Lu}\.)?\s+\p{Lu}[\p{Lu}’' ‐‑–-]+\.\z/)
+      prose << i if further || final
+      enumeration = (first || further) && line.match?(/,(?:\s+(?:en|et))?\z/)
+    end
+  end
+
+  def jurisprudence_office_end(lines, index)
+    last = index
+    # When the name or first continuation ends in a comma, allow two
+    # short lines. Do not join across a blank, a bullet or a sentence end.
+    2.times do |offset|
+      tail = lines[last + 1].to_s.strip
+      break if lines[last].strip.match?(JURISPRUDENCE_SENTENCE_END)
+      break if offset.positive? && !lines[index].strip.end_with?(',') && !lines[last].strip.end_with?(',')
+      break unless tail.match?(/\A\p{Ll}[\p{L}’'-]*(?: +[\p{L}’'-]+){0,5}[.,;]?\z/)
+
+      last += 1
+    end
+    last
+  end
+
+  def jurisprudence_opinion_entry_continues?(lines, first, last)
+    ending = lines[last].strip
+    return false if ending.match?(JURISPRUDENCE_SENTENCE_END)
+
+    tail = lines[last + 1].to_s.strip
+    return false if tail.empty? || tail.match?(/\A\p{Ll}[)°]\s/)
+    return true if ending.end_with?(',') && tail.match?(/\A\(\p{Ll}/)
+
+    # A wrapped role can end mid-word or continue past the short lines
+    # already grouped with the member. Preserve an intervening initial.
+    (first < last || ending.end_with?(',')) && tail.match?(/\A(?:\p{Ll}|\p{Lu}\.\s+\p{Ll}[\p{Ll}-]+,)/)
+  end
+
+  # Older French capitals also appear without accents. Keep both spellings
+  # so an omitted accent does not consume the one permitted OCR difference.
+  OPINION_SIGNATURE_LABELS = [
+    'DE GRIFFIER', 'DE VOORZITTER', 'DE SECRETARIS', 'DE AUDITEUR',
+    'LE GREFFIER', 'LE PRÉSIDENT', 'LE PRESIDENT', 'LE SECRÉTAIRE', 'LE SECRETAIRE'
+  ].freeze
+  OPINION_BILINGUAL_ROLES = (OPINION_SIGNATURE_LABELS + ['DE EERSTE VOORZITTER', 'LE PREMIER PRÉSIDENT', 'LE PREMIER PRESIDENT']).freeze
+  OPINION_COMPACT_LABELS = OPINION_SIGNATURE_LABELS.map { |label| label.delete(' ') }.freeze
+  OPINION_PAIRED_OFFICES = {
+    'LE GREFFIER' => %w[DEGRIFFIER], 'DE GRIFFIER' => %w[LEGREFFIER],
+    'LE PRÉSIDENT' => %w[DEVOORZITTER], 'LE PRESIDENT' => %w[DEVOORZITTER], 'DE VOORZITTER' => %w[LEPRÉSIDENT LEPRESIDENT]
+  }.freeze
+
+  # A bilingual office may wrap before its final word. Only take undotted
+  # signatures at the very end, never section titles followed by provisions.
+  def jurisprudence_opinion_bilingual_signatures(lines, entries)
+    previous_end = nil
+    (entries.keys.min...lines.size).each do |i|
+      line = lines[i].strip
+      next unless line.match?(/\A(?:DE|LE) .+\s+[-–—]\s+(?:DE|LE)\b/)
+
+      last = line.end_with?(',') ? i : i + 1
+      label = lines[i..last].map(&:strip).join(' ')
+      next unless label.end_with?(',')
+
+      roles = label.delete_suffix(',').split(/\s+[-–—]\s+/, 2)
+      next unless roles.map { |role| role.split.first }.sort == %w[DE LE]
+      next unless roles.all? { |role| OPINION_BILINGUAL_ROLES.include?(role) }
+
+      # A complete, comma-terminated label is already ordinary text. It
+      # needs no new paragraph boundary unless two labels run together.
+      # Only a wrapped first half can otherwise become a false heading.
+      entries[i] = last if last > i || previous_end == i - 1
+      previous_end = last
+      names = ((last + 1)...lines.size).select { |j| lines[j].present? }
+      next unless names.size.between?(1, 2) && names.all? { |j| lines[j].strip.match?(/\A\p{Lu}\.(?:-\p{Lu}\.)?\s+\p{Lu}[\p{Lu}’' ‐‑–-]+\.?\z/) }
+
+      names.each { |j| entries[j] = j }
+    end
+  end
+
+  def jurisprudence_opinion_signature_labels(lines, start, entries)
+    previous_label = nil
+    (start...lines.size).each do |i|
+      line = lines[i].strip
+      next if line.empty?
+
+      # Some paired offices have spaces or an apostrophe inside the word.
+      # Compare only the letters for the companion label, preserving the OCR.
+      companion = previous_label && jurisprudence_companion_office?(previous_label, line)
+      if companion || OPINION_SIGNATURE_LABELS.include?(line) || jurisprudence_damaged_signature_label?(lines, i, line)
+        entries[i] = i
+        previous_label = line
+        next
+      end
+
+      # Some editions print both offices on one line. Only the next
+      # signature belongs to them. Appended sections keep their headings.
+      if line.match?(/\A(?:DE|LE) .+,\z/) && line.delete_suffix(',').split(/\s+[-–—]\s+/, 2).all? { |part| OPINION_SIGNATURE_LABELS.include?(part) }
+        previous_label = line
+        next
+      end
+      if previous_label && line.match?(/\A\p{Lu}\.\s+\p{Lu}[\p{Lu}’' .‐‑–-]+\.\z/)
+        entries[i] = i
+      elsif jurisprudence_heading_line?(line) || line.match?(JURISPRUDENCE_BLOCK_START)
+        break
+      end
+      previous_label = nil
+    end
+  end
+
+  def jurisprudence_companion_office?(previous_label, line)
+    compact = line.delete_suffix(',').delete(" .'’")
+    return true if OPINION_COMPACT_LABELS.include?(compact)
+
+    translations = OPINION_PAIRED_OFFICES[previous_label]
+    return false unless translations && line.match?(/\A[\p{Lu} ]+[.'’][\p{Lu} ]+,\z/)
+
+    require 'did_you_mean/levenshtein'
+    translations.any? { |label| DidYouMean::Levenshtein.distance(label, compact) == 1 }
+  end
+
+  # A dotted line or signature marker corroborates a single OCR error in an office
+  # label. Only its styling changes. Never replace the source spelling.
+  def jurisprudence_damaged_signature_label?(lines, index, line)
+    return false unless line.match?(/\A(?:DE|LE) \p{Lu}{5,12}\z/)
+
+    following = lines[(index + 1)..].find(&:present?)&.strip
+    return false unless following&.match?(/\A(?:\.{3,}|…+)\z|\A\((?i:get\.|sign\.|s\.|signé)\)\s+\p{Lu}\./)
+
+    require 'did_you_mean/levenshtein'
+    OPINION_SIGNATURE_LABELS.any? { |label| DidYouMean::Levenshtein.distance(label, line) == 1 }
   end
 
   # A single run of isolated words in an otherwise structured caption is

@@ -1150,7 +1150,13 @@ class JurisprudenceController < ApplicationController
     ['Vredegerecht', :vredegerecht, :vredegerecht],
     ['Politierechtbank', :politierechtbank, :politierechtbank],
     ['Beslagrechter', /Beslagrechter|Juge des saisies/i, :beslagrechter],
-    ['Handhavingscollege', /Handhavingscollege/i, :handhavingscollege]
+    # The DBRC's courts, each by its exact name: "Handhavingscollege" is also the end of its predecessor's name.
+    ['Handhavingscollege', /\AHandhavingscollege\z/i, :handhavingscollege],
+    ['Milieuhandhavingscollege', /\AMilieuhandhavingscollege\z/i, :milieuhandhavingscollege],
+    ['Raad voor Vergunningsbetwistingen', /\ARaad voor Vergunningsbetwistingen\z/i, :raad_voor_vergunningsbetwistingen],
+    ['Raad voor Verkiezingsbetwistingen', /\ARaad voor Verkiezingsbetwistingen\z/i, :raad_voor_verkiezingsbetwistingen],
+    ['Raad voor betwistingen inzake studievoortgangsbeslissingen', /\ARaad voor betwistingen inzake studievoortgangsbeslissingen\z/i,
+     :raad_studievoortgangsbeslissingen]
   ].freeze
 
   # The categories that are not shared courts keep their own patterns. `exclude` is what keeps the Council's two
@@ -1170,7 +1176,13 @@ class JurisprudenceController < ApplicationController
       include: Search::JurisprudenceFilters.like_patterns(COUNCIL_LEGISLATION_NAMES)
     },
     'Beslagrechter' => { include: ['%Beslagrechter%', '%Juge des saisies%'] },
-    'Handhavingscollege' => { include: ['%Handhavingscollege%'] }
+    'Handhavingscollege' => { include: ['Handhavingscollege'] },
+    'Milieuhandhavingscollege' => { include: ['Milieuhandhavingscollege'] },
+    'Raad voor Vergunningsbetwistingen' => { include: ['Raad voor Vergunningsbetwistingen'] },
+    'Raad voor Verkiezingsbetwistingen' => { include: ['Raad voor Verkiezingsbetwistingen'] },
+    'Raad voor betwistingen inzake studievoortgangsbeslissingen' => {
+      include: ['Raad voor betwistingen inzake studievoortgangsbeslissingen']
+    }
   }.freeze
 
   # The LIKE patterns of a category, compared with ESCAPE '\'. A shared court has those of its names; another value,

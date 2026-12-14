@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.10] - 2026-12-14
+
+### Added
+
+- The case-law pages know the five Flemish administrative courts of the DBRC: the Raad voor Vergunningsbetwistingen, the Handhavingscollege, the Milieuhandhavingscollege, the Raad voor Verkiezingsbetwistingen and the Raad voor betwistingen inzake studievoortgangsbeslissingen. They get a court filter ("Raad voor Vergunningsbetwistingen en de andere Vlaamse bestuursrechtscolleges"), their French names, and exact court matching in search. A ruling's page shows the reference as these courts print it (for example "RvVb 12 januari 2021, nr. RvVb-A-2021-0123"), a button that copies the decision number (these rulings carry no ECLI), and no chatbot prompt. No ruling of these courts is published yet.
+
+### Fixed
+
+- In the closing part of a Council of State advisory opinion, the rows of the chamber's members and their offices are paragraphs of their own instead of headings. A name inside the rapporteur or coordination sentence stays in that sentence, and signature labels and signed names stay out of the outline.
+
 ## [1.5.9] - 2026-12-14
 
 ### Fixed

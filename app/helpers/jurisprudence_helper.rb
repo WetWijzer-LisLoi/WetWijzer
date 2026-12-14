@@ -351,6 +351,12 @@ module JurisprudenceHelper
     'Ondernemingsrechtbank' => :ondernemingsrechtbank,
     'Beslagrechter' => :beslagrechter,
     'Handhavingscollege' => :handhavingscollege,
+    # Each DBRC court by its own exact name: "Milieuhandhavingscollege" ends in its successor's name (Astra
+    # 2026-12-14 20:11:32Z), and none of the four carries an appeal route.
+    'Milieuhandhavingscollege' => :milieuhandhavingscollege,
+    'Raad voor Vergunningsbetwistingen' => :raad_voor_vergunningsbetwistingen,
+    'Raad voor Verkiezingsbetwistingen' => :raad_voor_verkiezingsbetwistingen,
+    'Raad voor betwistingen inzake studievoortgangsbeslissingen' => :raad_studievoortgangsbeslissingen,
     'Vredegerecht' => :vredegerecht,
     'Politierechtbank' => :politierechtbank
   }.freeze
@@ -439,11 +445,30 @@ module JurisprudenceHelper
 
   def court_label_display(label, locale = I18n.locale)
     code = label.to_s.strip
+    # The DBRC's rulings are all Dutch: the French site names the court as the decree's French text does.
+    return JurisprudenceReferenceHelper::DBRC_FRENCH[code] if locale.to_sym == :fr && JurisprudenceReferenceHelper::DBRC_FRENCH.key?(code)
     return label unless code.match?(BARE_COURT_CODE)
 
     key = Search::JurisprudenceFilters.court_key_for(code, Search::JurisprudenceFilters::COURTS.values)
     name = key && BelgianCourtService.court_name(key, locale)
     name ? "#{name} (#{code})" : label
+  end
+
+  # A ruling of the DBRC's courts (keys RVVB:, MHHC:, HHC:, RVERKB:, RSTVB:). The chatbot is not offered on them until
+  # its source and key support are approved (Astra 2026-12-14 20:04:52Z).
+  def dbrc_case?(record)
+    record && record[:case_number].to_s.strip.match?(JurisprudenceReferenceHelper::DBRC_KEY)
+  end
+
+  # The copy button's title: an ECLI is copied as such; any other key is the decision's number in this corpus.
+  def case_key_copy_title(key, locale = I18n.locale)
+    ecli = key.to_s.start_with?('ECLI:')
+    case locale.to_sym
+    when :fr then ecli ? 'Copier ECLI' : 'Copier le numéro'
+    when :de then ecli ? 'ECLI kopieren' : 'Nummer kopieren'
+    when :en then ecli ? 'Copy ECLI' : 'Copy number'
+    else ecli ? 'Kopieer ECLI' : 'Kopieer nummer'
+    end
   end
 
   # A court a /laws link names outright (juris_court=PIBRL), which the menu's family keys do not hold: an option of its
@@ -452,7 +477,7 @@ module JurisprudenceHelper
   # blank value or one longer than any court name gives none.
   def kept_juris_court_option(value)
     value = value.to_s
-    return [] if value.strip.empty? || value.length > 200 || %w[privacy_authority competition_authority financial_authority].include?(value) ||
+    return [] if value.strip.empty? || value.length > 200 || %w[privacy_authority competition_authority financial_authority flemish_administrative_courts].include?(value) ||
                  Search::JurisprudenceFilters::COURTS.key?(value)
 
     [[court_label_display(value), value]]
@@ -496,6 +521,11 @@ module JurisprudenceHelper
 
     # Try exact match first
     return name if COURT_KEY_MAP.key?(name)
+
+    # A DBRC court by its Dutch or French name, trimmed and case-folded, before any substring: each is its own entry,
+    # and none of them borrows another's appeal (Astra 2026-12-14 20:19:53Z).
+    dbrc = Search::JurisprudenceFilters.dbrc_names(name)
+    return dbrc.first if dbrc
 
     # Try pattern matching: the Dutch key, or a name of the shared alias table (Dutch, French, older names and their
     # punctuation), as the case-law court filter matches them.

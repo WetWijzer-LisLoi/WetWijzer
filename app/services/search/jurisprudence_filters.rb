@@ -71,10 +71,19 @@ module Search
       when 'financial_authority'
         # FSMA's settlements and sanctions, its predecessor's included (open item 67): keys FSMA:<file name>.
         return ["cases.case_number GLOB 'FSMA:*'", []]
+      when 'flemish_administrative_courts'
+        # The five courts of the DBRC (open item 67): keys <court>:<decision number>, the RvVb's above all.
+        return ["(cases.case_number GLOB 'RVVB:*' OR cases.case_number GLOB 'MHHC:*' OR cases.case_number GLOB 'HHC:*' " \
+                "OR cases.case_number GLOB 'RVERKB:*' OR cases.case_number GLOB 'RSTVB:*')", []]
       when 'raad_van_state'
         return ["(cases.case_number GLOB 'RVSADV:*' OR cases.case_number GLOB 'ECLI:BE:RVSCE:*' " \
                 "OR court LIKE '%Raad van State%' OR court LIKE '%Conseil d%tat%')", []]
       end
+
+      # A DBRC court by its own Dutch or French name exactly: "Handhavingscollege" is also the end of its
+      # predecessor's name (Astra 2026-12-14 20:19:53Z).
+      dbrc = dbrc_names(value)
+      return ["cases.court IN (#{Array.new(dbrc.size, '?').join(', ')})", dbrc] if dbrc
 
       key = COURTS[value]
       names = key ? court_names(key) : [value]
@@ -94,6 +103,12 @@ module Search
       ["cases.court IN (#{Array.new(rows.size, '?').join(', ')})", rows.map(&:first)]
     rescue SQLite3::Exception
       nil
+    end
+
+    # The Dutch and French names of the DBRC court a value names, trimmed and case-folded, or nil.
+    def dbrc_names(value)
+      folded = value.to_s.strip.downcase
+      JurisprudenceReferenceHelper::DBRC_FRENCH.find { |dutch, french| [dutch, french].any? { |name| name.downcase == folded } }
     end
 
     # A court's Dutch and French names with its older names and punctuation variants, as the corpus writes them. The

@@ -158,6 +158,48 @@ class BelgianCourtService
       appeal_deadline_days: 60,
       description_nl: 'Vlaamse administratieve handhaving',
       description_fr: 'Exécution administrative flamande'
+    },
+    # The DBRC's other courts (decree of 4 April 2014, 2014035564, art. 2; the former environmental college as the
+    # French acts name it). No appeal route is given: none has been checked for them.
+    milieuhandhavingscollege: {
+      level: 2,
+      category: :administrative,
+      name_nl: 'Milieuhandhavingscollege',
+      name_fr: 'Collège de maintien environnemental',
+      appeal_to: nil,
+      appeal_deadline_days: nil,
+      description_nl: 'Vlaamse milieuhandhaving, voorganger van het Handhavingscollege',
+      description_fr: 'Maintien environnemental flamand, prédécesseur du Collège de maintien'
+    },
+    raad_voor_vergunningsbetwistingen: {
+      level: 2,
+      category: :administrative,
+      name_nl: 'Raad voor Vergunningsbetwistingen',
+      name_fr: 'Conseil pour les Contestations des Autorisations',
+      appeal_to: nil,
+      appeal_deadline_days: nil,
+      description_nl: 'Beroepen tegen vergunningsbeslissingen in Vlaanderen',
+      description_fr: "Recours contre les décisions d'autorisation en Flandre"
+    },
+    raad_voor_verkiezingsbetwistingen: {
+      level: 2,
+      category: :administrative,
+      name_nl: 'Raad voor Verkiezingsbetwistingen',
+      name_fr: 'Conseil des Contestations électorales',
+      appeal_to: nil,
+      appeal_deadline_days: nil,
+      description_nl: 'Betwistingen over lokale en provinciale verkiezingen in Vlaanderen',
+      description_fr: 'Contestations des élections locales et provinciales en Flandre'
+    },
+    raad_studievoortgangsbeslissingen: {
+      level: 2,
+      category: :administrative,
+      name_nl: 'Raad voor betwistingen inzake studievoortgangsbeslissingen',
+      name_fr: 'Conseil de règlement des différends en matière de décisions sur la progression des études',
+      appeal_to: nil,
+      appeal_deadline_days: nil,
+      description_nl: 'Betwistingen over studievoortgangsbeslissingen in het Vlaamse hoger onderwijs',
+      description_fr: "Différends sur les décisions de progression des études dans l'enseignement supérieur flamand"
     }
   }.freeze
 
