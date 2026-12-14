@@ -740,11 +740,14 @@ module ParliamentaryHelper
     JURISPRUDENCE_COURT_OPENER,
     /\A(?:La Cour|Le Conseil d['’][ÉE]tat|De Raad(?: van State)?)(?:\s+(?:décide|beslist))?\s*[:,]?\z/i
   )
+  # A named council can also be a party. Only a sentence with a verb
+  # establishes that the court's reasoning has started.
+  JURISPRUDENCE_COUNCIL_PROSE = /De\s+Raad\s+(?:voor\s+Vreemdelingenbetwistingen|van\s+State)\s+(?:heeft|miskent|wijst|oordeelt|stelt|verwerpt|beslist|acht|onderzoekt|overweegt)\b/
   # The first recital can follow the last party without any section heading.
   # Require the procedural formula, not just a court, party or initial.
   JURISPRUDENCE_RECITAL = /
     \A(?:\d{1,3}\.\s+)?(?:
-      Vu\b | Gelet\s+op\b | Gezien\b | Overwegende\s+dat\b |
+      #{JURISPRUDENCE_COUNCIL_PROSE} | Vu\b | Gelet\s+op\b | Gezien\b | Overwegende\s+dat\b |
       (?:Attendu|Consid[ée]rant)\s+qu(?:e\b|['’]) |
       Het\s+cassatieberoep(?:\s*,|\s+(?:strekt|is|werd|wordt)\b) |
       Le\s+pourvoi(?:\s+en\s+cassation)?\s+est\s+dirig[ée]\b |
@@ -935,6 +938,12 @@ module ParliamentaryHelper
     result.gsub!('<<', '«')
     result.gsub!('>>', '»')
 
+    # A decision noun can be emphasised on its own PDF line inside a
+    # sentence. Require both the preceding modifier and a lowercase continuation.
+    result.gsub!(/\b(bestreden|aangevochten|betwiste)[ \t]*\n{1,2}[ \t]*(BESLISSING|BESLUIT)[ \t]*\n{1,2}[ \t]*(?=[[:lower:]]{2})/, '\1 \2 ')
+    # A wrapped "De Raad" would otherwise render as a standalone heading.
+    result.gsub!(/^[ \t]*#{JURISPRUDENCE_COUNCIL_PROSE}/, &:squish)
+
     # The blocks as the source has them: a block that continues the sentence of
     # the block before joins it, a paragraph number joins its text, a heading's
     # short wrapped tail joins the heading.
@@ -988,12 +997,14 @@ module ParliamentaryHelper
     # all - a reader saw dim little prose with mid-document lines centred bold
     # white. Kept deliberately narrow: a bare all-caps line is NOT listed here,
     # because that is what a court name in a real masthead looks like.
-    section_start = lambda do |s|
+    section_start = lambda do |s, next_line|
       next false if s.match?(JURISPRUDENCE_INITIALS_ONLY) # a party "C. D." in the masthead is a name
 
       # A party surname after a single initial can look like a Roman section.
       next false if party_block && s.match?(/\A[IVXLC]\.\s+\p{Lu}{2,}[\p{Lu}'’-]*[,;]?\z/) &&
                     !s.sub(/\A[IVXLC]\.\s+/, '').match?(JURISPRUDENCE_BODY_TITLE)
+      next false if party_block && s.match?(/\A[IVXLC]\.\s+(?:(?i:de|den|der|van|von|du|des|la|le)\s+){1,3}\p{Lu}[\p{Lu}'’-]+[,;]?\z/) &&
+                    (next_line.match?(JURISPRUDENCE_PARTY_LABEL) || next_line.match?(/\A(?:bijgestaan|vertegenwoordigd|assist[ée]e?s?|repr[ée]sent[ée]e?s?|vertreten)\b/i))
 
       s.match?(/\A[IVXLC]+\.\s+\S/) ||        # "I. OBJET", "I.\tRECHTSPLEGING"
         s.match?(/\A[IVXLC]+\.\d+\.\s+\S/) || # "V.1. Thèse de la partie requérante"
@@ -1153,7 +1164,7 @@ module ParliamentaryHelper
         emit_section_heading.call(escaped, 'text-base italic text-gray-900 dark:text-white')
         next
       end
-      if intro_mode && !signature_mode && (stripped.match?(JURISPRUDENCE_RECITAL) ||
+      if intro_mode && !signature_mode && (jurisprudence_recital_start?(all_lines, line_index, stripped, case_number) ||
                                            stripped.match?(JURISPRUDENCE_SIGNATURE_OPENER) ||
                                            (party_block && stripped.match?(JURISPRUDENCE_PARTY_END)) ||
                                            jurisprudence_prose_start?(all_lines, line_index, stripped, party_block))
@@ -1178,7 +1189,7 @@ module ParliamentaryHelper
       # ends the masthead; without that guard the intro swallows them forever.
       bullet = stripped.match?(/\A[•◦○➢►▪■]\s+\S/) ||
                (stripped.match?(/\A-\s+\S/) && (@in_bullet_list || last_ended_colon))
-      in_intro = intro_mode && !section_start.call(stripped)
+      in_intro = intro_mode && !section_start.call(stripped, all_lines[line_index + 1].to_s.strip)
       if in_intro
         # A party name can be just as capitalised as a court name, and can
         # wrap over several lines. Keep the introduction's line breaks.
@@ -1219,13 +1230,13 @@ module ParliamentaryHelper
         # Exclude reference numbers with digits/slashes (e.g., "A. 232.515/VI-21.944")
         alpha_chars = stripped.gsub(/[^a-zA-ZÀ-ÖØ-öø-ÿ]/, '')
         upper_ratio = alpha_chars.empty? ? 0 : alpha_chars.gsub(/[^A-ZÀ-ÖØ-Ý]/, '').length.to_f / alpha_chars.length
-        if stripped.length >= 10 && upper_ratio > 0.75 && stripped.match?(/[A-Z]{3,}/) && !stripped.match?(/\d{2,}/)
+        if stripped == 'STAATSRAT' || (stripped.length >= 10 && upper_ratio > 0.75 && stripped.match?(/[A-Z]{3,}/) && !stripped.match?(/\d{2,}/))
           flush_para.call
           html_parts << "<p class=\"text-center font-bold text-gray-900 dark:text-white mb-1\">#{escaped}</p>"
           next
 
         # "ARRÊT" / "ARREST" / "BESCHIKKING" standalone → centered, bold, larger
-        elsif stripped.match?(/\A(?:ARRÊT|ARREST|BESCHIKKING|JUGEMENT|VONNIS)\z/i)
+        elsif stripped.match?(/\A(?:ARRÊT|ARREST|BESCHIKKING|JUGEMENT|VONNIS|URTEIL|BESCHLUSS|ENTSCHEID)\z/i)
           flush_para.call
           html_parts << "<p class=\"text-center font-bold text-lg text-gray-900 dark:text-white mt-4 mb-4\">#{escaped}</p>"
           next
@@ -2909,6 +2920,22 @@ module ParliamentaryHelper
       out << run.join(' ')
     end
     out
+  end
+
+  # Look only within this block. A PDF may give every word of the opening
+  # formula its own line, including "Le pourvoi en cassation est dirigé".
+  def jurisprudence_recital_start?(lines, index, line, case_number)
+    return true if line.match?(JURISPRUDENCE_RECITAL)
+    return false if line.length > 64
+
+    opening = lines[index, 6].take_while(&:present?)
+    return false unless opening.size > 1 && opening.join.lstrip.match?(JURISPRUDENCE_RECITAL)
+    return true unless case_number.to_s.start_with?('ARRCASS:')
+
+    # Printed volumes can include a wrapped formula before the headnote.
+    # Prefer the nearby court opening. A later ruling in the same volume
+    # must not suppress a genuine opening hundreds of lines earlier.
+    lines[index + 1, 120].none? { |following| following.match?(/\A[ \t]*(?:HET HOF|LA COUR)\b/) }
   end
 
   # Older reports and opinions can start directly with the reasoning. Check

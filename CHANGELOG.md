@@ -8,6 +8,15 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.9] - 2026-12-14
+
+### Fixed
+
+- A judgment's procedural opening that the source wraps over several lines after the party list (Dutch, French and German), including a sentence that opens with a council and a verb, reads as body text on the case page and in the Word, Typst and ODT downloads, no longer as part of the caption. In the printed Cassation volumes a wrapped formula that still stands before the court's own opening words stays in the caption.
+- A party's compound surname after a Roman initial, followed by its representation line, stays with the party and no longer opens a section.
+- A decision noun printed on a line of its own inside a sentence stays in that sentence.
+- The German masthead `STAATSRAT` and the short decision types (`URTEIL`, `BESCHLUSS`, `ENTSCHEID`) keep their own centred lines above the parties.
+
 ## [1.5.8] - 2026-12-13
 
 ### Added
