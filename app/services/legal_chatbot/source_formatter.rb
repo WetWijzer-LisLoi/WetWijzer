@@ -86,7 +86,7 @@ module LegalChatbot
 
     # Format jurisprudence results as source citations
     def format_jurisprudence(cases)
-      cases.map do |c|
+      JurisprudenceEligibility.eligible_cases(cases).map do |c|
         ecli = c[:case_number]
         court_name = c[:court]
 

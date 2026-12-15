@@ -441,7 +441,7 @@ module LegalChatbot
       log_retrieval_degradation(sources, degraded_sources, retrieval_searches, t_search) if degraded_sources.any?
 
       leg_articles = all_results[:legislation] || []
-      jur_cases = all_results[:jurisprudence] || []
+      jur_cases = JurisprudenceEligibility.eligible_cases(all_results[:jurisprudence])
       # Decisions the question names that the case-law index does not hold (JurisprudenceSearch#missing_references):
       # the context says so, so no other decision is read as if it were the one asked for.
       missing_cases = sources.include?(:jurisprudence) ? Array(jurisprudence_search_svc.try(:missing_references)) : []
@@ -1249,7 +1249,8 @@ module LegalChatbot
     # The viewed document read as its page shows it, or nil when its source does not hold it (or cannot be read).
     def viewed_document_row(viewed)
       if viewed.source == :jurisprudence
-        jurisprudence_search_svc.viewed_case_for(viewed)
+        row = jurisprudence_search_svc.viewed_case_for(viewed)
+        row unless row && JurisprudenceEligibility.excluded_row?(row)
       else
         parliamentary_search_svc.viewed_document_for(viewed)
       end

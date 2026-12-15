@@ -25,14 +25,15 @@ module LegalChatbot
 
     # Build context from jurisprudence results (external DB format)
     def build_jurisprudence_context(cases, question: nil, max_chars: 2000)
-      cases.map.with_index do |c, index|
+      JurisprudenceEligibility.eligible_cases(cases).map.with_index do |c, index|
         lang_label = actual_source_language(c)
         text = source_passages(c, question, max_chars)
+        case_number = source_record_field(c, :case_number)
 
         <<~CONTEXT
-          [Bron #{index + 1} - #{case_source_label(c[:case_number])} (#{lang_label})]
-          #{case_identity_lines(c[:case_number], c[:court]).join("\n")}
-          Datum: #{c[:decision_date]}
+          [Bron #{index + 1} - #{case_source_label(case_number)} (#{lang_label})]
+          #{case_identity_lines(case_number, source_record_field(c, :court)).join("\n")}
+          Datum: #{source_record_field(c, :decision_date)}
 
           #{text}
         CONTEXT
@@ -59,14 +60,14 @@ module LegalChatbot
         CONTEXT
       end
 
-      cases.each_with_index do |c, index|
+      JurisprudenceEligibility.eligible_cases(cases).each_with_index do |c, index|
         lang_label = actual_source_language(c)
-        case_number = c.respond_to?(:case_number) ? c.case_number : c[:case_number]
-        court = c.respond_to?(:court) ? c.court : c[:court]
+        case_number = source_record_field(c, :case_number)
+        court = source_record_field(c, :court)
         parts << <<~CONTEXT
           [Bron #{offset + articles.size + index + 1} - #{case_source_label(case_number, juris_label)} (#{lang_label})]
           #{case_identity_lines(case_number, court).join("\n")}
-          Datum: #{c.respond_to?(:decision_date) ? c.decision_date : c[:decision_date]}
+          Datum: #{source_record_field(c, :decision_date)}
 
           #{source_passages(c, question, max_chars)}
         CONTEXT

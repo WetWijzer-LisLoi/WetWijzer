@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.12] - 2026-12-15
+
+### Changed
+
+- Rulings of the Flemish administrative courts (the Raad voor Vergunningsbetwistingen and the other DBRC colleges) are for reading only. The chatbot does not look them up, quote or summarise them, and the weekly update keeps them out of the chatbot's search index. No such ruling is published on the site yet.
+
 ## [1.5.11] - 2026-12-15
 
 ### Fixed

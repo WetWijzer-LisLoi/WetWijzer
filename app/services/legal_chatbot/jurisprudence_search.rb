@@ -240,8 +240,7 @@ module LegalChatbot
       source_db = jurisprudence_source_db
       named = named_cases(question, source_db)
       named = [viewed, *named].uniq { |row| row[:case_number] } if viewed
-      named = named.first(limit)
-      return named if named.any?
+      return JurisprudenceEligibility.eligible_cases(named).first(limit) if named.any?
 
       # FAISS service (fast path) - request more to filter by threshold
       candidate_limit = [limit * 8, 32].max.clamp(1, MAX_CANDIDATES)
@@ -265,6 +264,7 @@ module LegalChatbot
         case_data = source_db.execute("SELECT #{CASE_COLUMNS} FROM cases WHERE id = ?", [case_id]).first
 
         next unless case_data
+        next if JurisprudenceEligibility.excluded?(case_data[1])
 
         candidate = case_candidate(case_data, similarity)
         begin
@@ -307,7 +307,7 @@ module LegalChatbot
 
     # Build jurisprudence context from external DB results
     def build_context(cases, question: nil, max_chars: 2000)
-      cases.map.with_index do |c, index|
+      JurisprudenceEligibility.eligible_cases(cases).map.with_index do |c, index|
         lang_label = { 1 => 'NL', 2 => 'FR', 3 => 'DE' }[c[:language_id].to_i] || 'unknown'
         text = SourcePassageExcerpt.excerpt(c[:full_text], question, max_chars: max_chars, summary: c[:summary],
                                                                      court: c[:court], labels: c[:considerations])
@@ -346,7 +346,7 @@ module LegalChatbot
 
     # Format jurisprudence sources from external DB results
     def format_sources(cases)
-      cases.map do |c|
+      JurisprudenceEligibility.eligible_cases(cases).map do |c|
         # Build WetWijzer URL using ECLI case_number, fallback to JuPortal URL if available
         wetwijzer_url = c[:case_number] ? "https://wetwijzer.be#{self.class.page_path(c[:case_number], c[:page_language_id])}" : nil
         juportal_url = c[:url].presence
@@ -382,6 +382,8 @@ module LegalChatbot
     # as page_language_id, so its card and its links open that version (Sol 2026-12-01 02:22:23Z). In the shape of a
     # decision the question names. nil when the database does not hold the key.
     def viewed_case_for(viewed, db: nil, include_text: true)
+      return nil if JurisprudenceEligibility.excluded?(viewed.reference)
+
       own = db.nil?
       db ||= SQLite3::Database.new(self.class.site_cases_db_path, readonly: true)
       db.busy_timeout = 3000

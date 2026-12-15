@@ -572,6 +572,7 @@ class LegalChatbotService
     # brought it, is dropped here, so it can never be read as evidence, nor
     # labelled 'FR' by the binary label below.
     articles = Array(articles).reject { |article| german_row_source?(article) && !german_original_source?(article) }
+    cases = LegalChatbot::JurisprudenceEligibility.eligible_cases(cases)
 
     # Complete blocks only (r47): the caller passes the sources
     # admit_statutory_sources admitted; nothing here excerpts or cuts.
