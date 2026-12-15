@@ -8,6 +8,12 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.11] - 2026-12-15
+
+### Fixed
+
+- The privacy rules for Council of State judgments and advisory opinions no longer stall on a long run of initials. The initials pass could retry every grouping of such a run, and one ruling held it for over an hour; each initial is now read once. The weekly import of the Council's new decisions uses the same rules.
+
 ## [1.5.10] - 2026-12-14
 
 ### Added
