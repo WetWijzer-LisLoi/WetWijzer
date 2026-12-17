@@ -7,6 +7,9 @@ module LawsHelper
   # past this many rows implementing decisions or updates start collapsed.
   LARGE_TOC_ENTRIES = 300
   LARGE_LIST_ROWS = 50
+  # The reviewed wording notice's classes (laws/_reviewed_wording_notice), for the notice of a part left out.
+  LAW_NOT_INCLUDED_NOTICE_CLASS = 'not-prose mt-3 rounded-lg border border-yellow-200 bg-yellow-50 p-2 text-xs ' \
+                                  'text-yellow-800 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200'
 
   # WW-WER-01: the table of contents as its logical entries (LawTocEntries),
   # computed once per request for both renderings, the main card and the
@@ -19,6 +22,18 @@ module LawsHelper
 
   def large_law_toc?(content)
     law_toc_entries(content).size > LARGE_TOC_ENTRIES
+  end
+
+  # Astra 2026-12-16 12:03:51Z: beside a row of which Justel left a part out (an image, a table or an annex that
+  # stands only in the Belgian Official Gazette; LawNotIncludedNotices), say that it is not available as text, with
+  # the printed Gazette reference. Classic gets its own plain markup, like the reviewed wording notice.
+  def law_not_included_notice(text, classic: false)
+    references = LawNotIncludedNotices.references([text])
+    return if references.empty?
+
+    tag.aside(t('law_not_included_notice.body', references: references.join('; ')),
+              class: classic ? 'classic-flash' : LAW_NOT_INCLUDED_NOTICE_CLASS,
+              role: 'note', lang: I18n.locale, data: { law_not_included: true })
   end
 
   def large_law_list?(count)

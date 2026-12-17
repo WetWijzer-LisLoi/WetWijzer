@@ -8,6 +8,24 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.13] - 2026-12-17
+
+### Added
+
+- Law pages say where Justel left a table, a figure, a form or an annex out of the consolidated text and points to the Official Gazette instead ("Beeld niet opgenomen om technische redenen, zie B.St. ..."). A notice beside the article names the Gazette reference, the summary of a law says that part is only in the Gazette, and the chatbot reads such a note as text it does not have: never as the provision itself, and never as a sign that a rule is absent. A note that cannot be read with certainty is left as it stands.
+
+### Changed
+
+- Rulings of the Flemish administrative courts of the DBRC are now on the site: 2,440 by 16 December, readable and searchable by court and by their text (1.5.12 said none was published yet). They remain for reading only; the chatbot does not use them.
+
+### Fixed
+
+- DBRC rulings now show their sections. Their PDFs print a section's Roman number on a line of its own before its title, which kept the court's header styling over much of the ruling (503 of the 2,440 rulings); the number now opens its section. The courts' page footers ("RvVb - 12", "MHHC - 1") no longer stand between the paragraphs.
+
+### Security
+
+- Vite, the tool that builds the site's scripts and styles, is updated from 8.1.6 to 8.1.7 for advisory GHSA-p4f5-76q4-ffq7 (critical: a Vite development server reachable over the network could be made to run code). Production never runs that server and serves files built in advance; rebuilt with 8.1.7 they are byte for byte the same, so the site itself does not change.
+
 ## [1.5.12] - 2026-12-15
 
 ### Changed

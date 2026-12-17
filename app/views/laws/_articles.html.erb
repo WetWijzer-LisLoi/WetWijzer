@@ -474,6 +474,9 @@
                 <% end %>
               </div>
             </div>
+            <%# A part Justel left out, beside the text the copy reads (#article-text-*), never inside it; a held row and
+                the history pilot's frame show none (Astra 2026-12-16 15:00:49Z). %>
+            <%= law_not_included_notice(article.article_text) unless history || @reviewed_article_holds&.include?(article.article_title) %>
             
             <% if reviewed_variant %>
               <details class="my-2 text-sm" data-reviewed-history>

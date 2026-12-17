@@ -355,6 +355,7 @@ app/services/jurisprudence_search_service.rb
 app/services/law_annulment.rb
 app/services/law_annulment/notices.rb
 app/services/law_common_names.rb
+app/services/law_not_included_notices.rb
 app/services/law_search_citation.rb
 app/services/law_search_constants.rb
 app/services/law_search_service.rb
@@ -833,6 +834,7 @@ config/locales/german_text_public.yml
 config/locales/guidance.yml
 config/locales/invoice_delivery.yml
 config/locales/law_german_edition.yml
+config/locales/law_not_included_notice.yml
 config/locales/legal_tables.yml
 config/locales/localization_release.yml
 config/locales/mobile_dock.yml

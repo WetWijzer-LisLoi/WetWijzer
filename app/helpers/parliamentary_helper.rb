@@ -683,6 +683,21 @@ module ParliamentaryHelper
 
   JURISPRUDENCE_PAGE_FOOTER = %r{\A[IVXLC]+[a-z]{0,2}\s*[-–]\s*\d[\d.]*\s*[-–]\s*\d{1,3}\s*[/\\]\s*\d{1,3}\z}
   JURISPRUDENCE_MARGIN_STAMP = /\A‡\s?(?:[A-Z]{2}-)?[A-Z\[\]^_]{9}-[A-Z\[\]^_]{0,7}‡?\z/
+  # The DBRC's colleges (open item 67; Astra 2026-12-16 22:19:51Z). Their PDFs put a section's Roman number on a line
+  # of its own, a blank line, then its title ("I.", "", "VOORWERP VAN DE VORDERING"): read as one heading here, or
+  # the masthead never ends (503 of 2,440 live rulings rendered 20 or more kept line breaks in masthead styling). A
+  # title is all capitals within 100 characters, or a capital and 60 characters at most, not ending in a full stop, a
+  # comma or a semicolon ("Voorwerp van het beroep"); a lower-case line after the number is running text and stays
+  # where it is. Their page footer, exactly "RvVb - 12", "RSTVB - 3", "HHC - 2" or "MHHC - 1" on a line of its own
+  # (14,228 lines in 1,516 live rulings; 19 lines of other shapes, such as "RVVB - 9", stay text), is page furniture,
+  # taken out before any join, so a number before a footer never takes the footer for its title (Astra 23:09:02Z).
+  # No /x: extended mode would drop the literal spaces.
+  DBRC_SPLIT_ROMAN_HEADING = Regexp.new('^([ \t]*[IVXLC]{1,5}\.)[ \t]*\n(?:[ \t]*\n){0,2}[ \t]*' \
+                                        '(?=(?:\p{Lu}[^\n\p{Ll}]{1,98}[^,;\s]|\p{Lu}[^\n]{1,58}[^.,;\s])[ \t]*$)')
+  # A lone "I." can also be a party's initial in a masked name ("mevrouw J.", "[...]", "I.", "VAN", "M.,"): a name's
+  # fragment is no title (dbrc_section_title?). Titles do open with these words ("TEN GRONDE", "DE TUSSENKOMST").
+  DBRC_NAME_PARTICLE = /\A(?:van|vanden|vander|de|den|der|von|du|des|la|le|ter|ten)\z/i
+  DBRC_PAGE_FOOTER = /\A(?:RvVb|RSTVB|M?HHC) - \d{1,3}\z/
 
   # A symbol font's glyphs, which the PDF text extraction carries as the
   # private-use code points Symbol and Wingdings use (U+F020-U+F0FF), shown as
@@ -798,6 +813,25 @@ module ParliamentaryHelper
     /\ASo\s+verkündet/i
   )
 
+  # A DBRC text's exact page footers out first (whole lines; form feeds are line breaks by then), then each section's
+  # Roman number on its own line joins the title after it (DBRC_SPLIT_ROMAN_HEADING), unless that line is a name's
+  # fragment, not a title: no word of four letters, initials only, or a run of particles alone or before an initial
+  # ("VAN", "VAN M.,", "VAN VANDEN M."; Astra 2026-12-16 23:09:02Z).
+  def dbrc_split_roman_headings(text)
+    text = text.lines.reject { |line| line.strip.match?(DBRC_PAGE_FOOTER) }.join
+    text.gsub(DBRC_SPLIT_ROMAN_HEADING) do
+      match = Regexp.last_match
+      dbrc_section_title?(text[match.end(0)..][/\A[^\n]*/].strip) ? "#{match[1]} " : match[0]
+    end
+  end
+
+  def dbrc_section_title?(title)
+    return false unless title.match?(/\p{L}{4,}/) && !title.match?(JURISPRUDENCE_INITIALS_ONLY)
+
+    rest = title.split.drop_while { |word| word.match?(DBRC_NAME_PARTICLE) }
+    !(rest.size < title.split.size && (rest.empty? || rest.first.match?(JURISPRUDENCE_INITIALS_ONLY)))
+  end
+
   # Clean jurisprudence full text for display.
   # Strips repeating page headers, page numbers, and OCR artifacts from scanned court decisions.
   # When rich_text with [[IMG:filename|WxH]] markers is provided, renders images inline.
@@ -811,6 +845,8 @@ module ParliamentaryHelper
     # First pass: strip form feed characters and normalize; a symbol font's
     # glyphs become the characters they draw.
     text = text.gsub("\f", "\n").gsub("\r\n", "\n").gsub(SYMBOL_FONT_GLYPH, SYMBOL_FONT_GLYPHS)
+    dbrc = case_number.to_s.match?(JurisprudenceReferenceHelper::DBRC_KEY)
+    text = dbrc_split_roman_headings(text) if dbrc
 
     lines = text.lines.map(&:rstrip)
     # A judgment that prints its own ECLI on every page: the line is furniture

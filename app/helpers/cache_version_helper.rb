@@ -168,6 +168,8 @@ module CacheVersionHelper
     app/helpers/laws_helper.rb
     app/helpers/article_references_helper.rb
     app/services/law_toc_entries.rb
+    app/services/law_not_included_notices.rb
+    config/locales/law_not_included_notice.yml
     app/models/reviewed_wording.rb
     config/reviewed_wordings.json
     config/locales/reviewed_wording.yml

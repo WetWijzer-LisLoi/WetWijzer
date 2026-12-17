@@ -22,6 +22,8 @@ module LegalChatbot
     # a link, HTML element, Markdown emphasis/code, or a misleading display direction.
     UNSAFE_TEXT = %r{\]\s*[\[(]|\[[^\]]+\]:|[<>`*\u202A-\u202E\u2066-\u2069]|https?://|www\.}i
     ARTICLE_LABEL = %r{\A(?:(?:art(?:ikel|icle)?\.?\s*|§\s*)\d[[:alnum:]./-]*|article\s+(?:unique|premier)\b|enig\s+artikel\b|einziger\s+artikel\b)}i
+    # The rows of an edition that may hold a note that Justel left a part out; LawNotIncludedNotices decides.
+    NOTE_CANDIDATES = "article_text LIKE '%opgenomen%' OR article_text LIKE '%repris%'"
 
     module_function
 
@@ -50,7 +52,10 @@ module LegalChatbot
 
       rows = Article.for_language_and_content(language_id, context.reference)
       quotes = article_extracts(rows.where(article_type: 'ART'))
-      return if quotes.empty?
+      # Astra 2026-12-16 12:03:51Z: before its extracts, an edition with a part that is not available as text says so,
+      # even when that part is all there is to quote (2018012985: its one article refers to an annex in images).
+      missing = missing_references(rows).filter_map { |reference| safe_text(reference, 120) }
+      return if quotes.empty? && missing.empty?
 
       title = safe_text(Legislation.generate_short_title(law.title).to_s.sub(/\s*\(NOTE\s*:\s*Consultation des versions antérieures\b.*\)\s*\z/im, ''), 330)
       return if title.blank?
@@ -63,13 +68,39 @@ module LegalChatbot
       sections = section_headings(headings)
       path = Rails.application.routes.url_helpers.law_path(context.reference, language_id: language_id)
       outline, extracts, original, link, languages = LABELS.fetch(language.to_s, LABELS.fetch('en'))
-      blocks = ["**#{title}**", "#{original} (#{languages.fetch(language_id - 1)}) · NUMAC #{context.reference}"]
+      notice = missing_notice(missing, language) if missing.any?
+      blocks = ["**#{title}**", "#{original} (#{languages.fetch(language_id - 1)}) · NUMAC #{context.reference}", *notice]
       blocks.push("**#{outline}**", sections.map { |heading| "- #{heading}" }.join("\n")) if sections.any?
-      blocks.push("**#{extracts}**", quotes.map { |quote| "> #{quote}" }.join("\n\n"), "[#{link}](#{path})")
+      blocks.push("**#{extracts}**", quotes.map { |quote| "> #{quote}" }.join("\n\n")) if quotes.any?
+      blocks.push("[#{link}](#{path})")
       source = { type: 'WETGEVING', source: 'legislation', source_kind: 'legislation', title: title, law_title: title,
                  numac: context.reference, language: context.language.upcase, url: path }
-      { answer: blocks.join("\n\n"), source: source, context: [title, *sections, *quotes].join("\n") }
+      { answer: blocks.join("\n\n"), source: source, context: [title, *notice, *sections, *quotes].join("\n") }
     end
+
+    def missing_notice(references, language)
+      locale = LABELS.key?(language.to_s) ? language.to_s : 'en'
+      I18n.t('law_not_included_notice.summary', locale: locale, references: references.join('; '))
+    end
+    private_class_method :missing_notice
+
+    # The Gazette references of the notes in the text that applies now, in every row, numbered or not, sampled or
+    # not: the whole variant group of each row that may hold one is resolved first (a replacement can remove a note),
+    # in one pass for the edition, then each version in force is read through its in-force text (Astra 2026-12-16
+    # 15:04:17Z: a future-only note warned; 15:37:08Z: one pending-law lookup).
+    def missing_references(rows)
+      candidates = rows.where(NOTE_CANDIDATES).pluck(:id).to_set
+      return [] if candidates.empty?
+
+      ids = rows.pluck(:id, :article_title)
+                .group_by { |_, title| FutureLaw.title_key(FutureLaw.base_title(title)) }.values
+                .select { |group| group.any? { |id, _| candidates.include?(id) } }
+                .flatten(1).map(&:first)
+      texts = FutureLaw.in_force_versions(rows.where(id: ids).to_a)
+                       .map { |article| FutureLaw.in_force_text(article.article_text).first }
+      LawNotIncludedNotices.references(texts)
+    end
+    private_class_method :missing_references
 
     # For long acts pick examples across the whole act, including the end. Fetch full
     # text only for those provisions and their variants, so commencement checks can
@@ -96,7 +127,8 @@ module LegalChatbot
         next unless article
 
         text, = FutureLaw.in_force_text(article.article_text)
-        body = text.to_s.split(/^\s*[-_]{4,}\s*$/, 2).first.to_s.squish
+        # A note that a part is left out is no extract; the prose beside it is (the notice above names the part).
+        body = LawNotIncludedNotices.without_notes(text).split(/^\s*[-_]{4,}\s*$/, 2).first.to_s.squish
         substance = body.sub(ARTICLE_LABEL, '').strip
         next unless substance.match?(/\p{L}{2,}/)
         next if substance.match?(%r{\A[.\s]*(?:N/?A|null)[.\s]*\z}i)

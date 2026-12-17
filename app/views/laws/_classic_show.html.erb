@@ -207,6 +207,7 @@
             <%= classic_contain_tables(linkify_law_citations(safe_db_content(article.article_text.to_s, art_type))) %>
           <% end %>
         </div>
+        <%= law_not_included_notice(article.article_text, classic: true) unless @reviewed_article_holds&.include?(article.article_title) %>
         <% if (wording = @reviewed_wordings&.entry(article.article_title)) %>
           <%= render 'laws/reviewed_wording_notice', wording: wording, classic: true %>
         <% end %>

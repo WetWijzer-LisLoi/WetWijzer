@@ -437,6 +437,17 @@
           </div>
         <% end %>
 
+        <%# A part Justel left out: one notice per column, read from the whole body, outside the cells the copy reads;
+            a held row shows none (Astra 2026-12-16 15:00:49Z). %>
+        <% missing_nl = (law_not_included_notice(text_nl) unless @comparison_holds.fetch(1).include?(title_nl)) %>
+        <% missing_fr = (law_not_included_notice(text_fr) unless @comparison_holds.fetch(2).include?(title_fr)) %>
+        <% if missing_nl || missing_fr %>
+          <div class="flex gap-0">
+            <div class="flex-1 px-2 pb-2 border-r border-gray-100 dark:border-gray-700"><%= missing_nl %></div>
+            <div class="flex-1 px-2 pb-2"><%= missing_fr %></div>
+          </div>
+        <% end %>
+
         <%# Open item 59: a reviewed wording's notice under its column, as on the law page. %>
         <% wording_nl = article_nl && @comparison_wordings&.dig(1)&.entry(article_nl.article_title) %>
         <% wording_fr = article_fr && @comparison_wordings&.dig(2)&.entry(article_fr.article_title) %>

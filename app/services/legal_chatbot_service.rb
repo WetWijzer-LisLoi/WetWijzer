@@ -1319,7 +1319,11 @@ class LegalChatbotService
 
     law_label = @language == 'fr' ? 'LOI' : 'WET'
     lang_label = article[:language_id] == 1 ? 'NL' : 'FR'
-    text = ensure_utf8(article[:article_text]).to_s
+    # A note that Justel left a part out reads as text that is not available, with its Gazette reference: never as
+    # the provision, never as proof that a rule is absent. Here, so statutory_units measures the block the model reads
+    # (Astra 2026-12-16 12:03:51Z, 15:00:49Z; LawNotIncludedNotices). The stored row, the link and the guards' source
+    # are unchanged.
+    text = LawNotIncludedNotices.evidence_text(ensure_utf8(article[:article_text]).to_s)
     numac = article[:numac]
     law_title = ensure_utf8(article[:law_title])
     article_title = ensure_utf8(article[:article_title])

@@ -1,0 +1,18 @@
+# A part that Justel left out of the consolidated text and that stands only in the Belgian Official Gazette
+# (LawNotIncludedNotices): the reader's notice beside the row, and the law summary's line before its extracts.
+nl:
+  law_not_included_notice:
+    body: "Dit deel is niet als tekst beschikbaar: het staat niet in de geconsolideerde tekst en is alleen in het Belgisch Staatsblad bekendgemaakt (%{references})."
+    summary: "Niet als tekst beschikbaar: een deel van deze wetgeving staat niet in de geconsolideerde tekst en is alleen in het Belgisch Staatsblad bekendgemaakt (%{references}). Deze samenvatting dekt dat deel niet."
+fr:
+  law_not_included_notice:
+    body: "Cette partie n'est pas disponible sous forme de texte : elle ne figure pas dans le texte consolidé et n'est publiée qu'au Moniteur belge (%{references})."
+    summary: "Non disponible sous forme de texte : une partie de cette législation ne figure pas dans le texte consolidé et n'est publiée qu'au Moniteur belge (%{references}). Ce résumé ne couvre pas cette partie."
+de:
+  law_not_included_notice:
+    body: "Dieser Teil ist nicht als Text verfügbar: Er steht nicht im konsolidierten Text und ist nur im Belgischen Staatsblatt veröffentlicht (%{references})."
+    summary: "Nicht als Text verfügbar: Ein Teil dieser Rechtsvorschrift steht nicht im konsolidierten Text und ist nur im Belgischen Staatsblatt veröffentlicht (%{references}). Diese Zusammenfassung umfasst diesen Teil nicht."
+en:
+  law_not_included_notice:
+    body: "This part is not available as text: it is not in the consolidated text and is published only in the Belgian Official Gazette (%{references})."
+    summary: "Not available as text: part of this legislation is not in the consolidated text and is published only in the Belgian Official Gazette (%{references}). This summary does not cover that part."
