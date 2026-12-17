@@ -8,6 +8,16 @@ A section's date is set when the candidate is sealed for review, and the sealed 
 
 ## [Unreleased]
 
+## [1.5.14] - 2026-12-17
+
+### Fixed
+
+- In the homepage list of frequently used legislation, each section of the Code of Criminal Procedure has its own row. Article ranges stay with their titles on narrow screens.
+
+### Added
+
+- The 11 March 2026 criminal procedure harmonisation act is linked in the homepage criminal law section.
+
 ## [1.5.13] - 2026-12-17
 
 ### Added
